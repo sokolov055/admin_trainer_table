@@ -551,7 +551,7 @@ async function tryEndpointNow(url, payload, timeoutMs) {
 }
 
 /** Чего нельзя повторять GET-ом: данные ушли бы в адрес и журналы */
-const POST_ONLY = new Set(['health.daily.sync', 'health.access.set', 'health.access.revoke', 'health.workouts.sync']);
+const POST_ONLY = new Set(['health.daily.sync', 'health.access.set', 'health.access.revoke', 'health.workouts.sync', 'trainer.self.accept']);
 function noGet(action) {
   const a = String(action || '');
   return a.startsWith('diary.') || POST_ONLY.has(a);

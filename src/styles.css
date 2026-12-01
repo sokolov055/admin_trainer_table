@@ -2719,6 +2719,15 @@ th.sticky, td.sticky {
   accent-color: var(--accent);
 }
 
+.trainer-self-consent {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.trainer-self-consent p {
+  margin: 0;
+}
+
 .consent a { color: var(--accent); }
 
 .consent__note {

@@ -2777,7 +2777,16 @@ const MOCK = {
     return { restored: ids.length };
   },
   // «Мои тренировки»: карточка самого тренера — в демо №99 (своей нет в списке клиентов)
-  'trainer.self': () => ({ clientRow: 99, name: 'Константин' }),
+  'trainer.self': () => {
+    if (new URLSearchParams(window.location.search).get('mockSelfConsent') === '1' && sessionStorage.getItem('mock_trainer_self_consent') !== '1') {
+      throw Object.assign(new Error('Подтвердите согласие, чтобы открыть «Мои тренировки».'), { code: 409 });
+    }
+    return { clientRow: 99, name: 'Константин' };
+  },
+  'trainer.self.accept': () => {
+    sessionStorage.setItem('mock_trainer_self_consent', '1');
+    return { consent: true, version: '2026-12-01' };
+  },
   // Похожие: одна демо-группа — общее, своя копия и вписанное руками
   'library.exercises.similar': () => (demoMerged ? { groups: [] } : { groups: [{ keep: 9001, items: [
     { kind: 'library', id: 9001, name: 'Жим лёжа', common: true, mine: false, clients: 5, templates: 2 },

@@ -402,7 +402,7 @@ export default function ProgramAssign({ template, owner, backText = 'К прог
     return () => { alive = false; };
   }, [template]);
   const clients = useData('trainer.clients', {}, []);
-  const self = useSelfCard(owner);
+  const self = useSelfCard(true);
   const [client, setClient] = useState(null);
   const [done, setDone] = useState(null);
 

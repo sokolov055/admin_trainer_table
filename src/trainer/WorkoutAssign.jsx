@@ -20,7 +20,7 @@ import './programs-lib.css';
  */
 export default function WorkoutAssign({ template, owner, backText, onBack }) {
   const clients = useData('trainer.clients', {}, []);
-  const self = useSelfCard(owner);
+  const self = useSelfCard(true);
   const [client, setClient] = useState(null);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');

@@ -38,6 +38,7 @@ import { ChatInbox, TrainerChats, IconChats, useChatBadge, useChatInbox } from '
 import { accountOf } from '../offline-account.js';
 import AppMenu from '../AppMenu.jsx';
 import LookActions from '../LookActions.jsx';
+import TrainerSelfConsent from './TrainerSelfConsent.jsx';
 
 // Игры тяжёлые (картинки, звук) — грузятся, только когда открыли вкладку
 const MyGames = lazyPage(() => import('./MyGames.jsx'));
@@ -93,10 +94,9 @@ const ALL_TABS = [
 const MENU = [
   // Журнал тренировок клиента — все его занятия по месяцам, свободные и
   // отменённые; то же занятие, что в «Выполненных» его программы
-  // Свои тренировки тренера — как у клиента, но правит он сам. Пока
-  // только владельцу: данные о здоровье других тренеров — после
-  // юридической проверки (docs/legal/2026-09-28-my-workouts.md)
-  { id: 'my-workouts', label: 'Мои тренировки', Icon: IconPlan, owner: true, tone: 'var(--accent-fill)' },
+  // Свои тренировки тренера — как у клиента, но правит он сам. Для других
+  // тренеров доступ после отдельного согласия на их собственные данные.
+  { id: 'my-workouts', label: 'Мои тренировки', Icon: IconPlan, tone: 'var(--accent-fill)' },
   // «Клиентская версия» — не в меню, а кнопкой в карточке каждого клиента
   // (решение владельца 01.10.2026): заходят в неё через карточку
   // Панель владельца сервиса (FT-562): аналитика, тренеры, тарифы, флаги,
@@ -547,6 +547,7 @@ function MyWorkouts() {
   const sections = useKeptTabs(view, MY_VIEWS.map((v) => v.value), { keepScroll: false });
 
   if (self.loading && !self.card) return <Loading lead={false} rows={4} />;
+  if (self.error && self.error.code === 409) return <TrainerSelfConsent onAccepted={self.reload} />;
   if (self.error) return <ErrorState error={self.error} onRetry={self.reload} />;
   if (!self.card) return null;
 

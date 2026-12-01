@@ -64,7 +64,7 @@ const output = await build({
         if (args.path === 'ui') return {
           loader: 'jsx',
           contents: `import React from 'react';
-            export const BackButton=()=>null; export const SubNav=({children})=>children; export const Chips=()=>null; export const Segmented=()=>null; export const Empty=()=>null; export const ErrorState=()=>null; export const Loading=()=>null; export const Search=()=>null;
+            export const BackButton=()=>null; export const SubNav=({children})=>children; export const Chips=()=>null; export const Segmented=()=>null; export const Empty=()=>null; export const ErrorState=()=>null; export const Loading=()=>null; export const Search=()=>null; export const Note=({children})=><div>{children}</div>;
             export const Drawer=({children})=><div>{children}</div>; export const Section=({children})=><section>{children}</section>; export const Panel=({children})=><div>{children}</div>;`,
         };
         if (args.path === 'icons') return {
@@ -162,6 +162,7 @@ test('тренер не владелец: календарь не пересчи
   assert.ok(labels.includes('Настройки'));
   assert.ok(!labels.includes('Логи'));
   assert.ok(!labels.includes('Управление'), 'панели владельца у тренера нет');
+  assert.ok(labels.includes('Мои тренировки'), 'свои тренировки доступны обычному тренеру');
 
   tree.unmount();
 
@@ -173,6 +174,56 @@ test('тренер не владелец: календарь не пересчи
   assert.ok(ownerLabels.includes('Управление'), 'у владельца — есть');
   // Логи — вкладкой в «Управлении», отдельного пункта меню нет (FT-562)
   assert.ok(!ownerLabels.includes('Логи'));
+  tree.unmount();
+  delete globalThis.__calendarRefreshHarness;
+});
+
+test('«Мои тренировки»: отдельное согласие не отмечено заранее и открывает раздел после сохранения', async () => {
+  let consented = false;
+  const calls = [];
+  globalThis.__calendarRefreshHarness = {
+    apiMutate(action, params) {
+      calls.push([action, params]);
+      if (action === 'trainer.self.accept') {
+        consented = true;
+        return Promise.resolve({ consent: true, version: params.version });
+      }
+      if (action === 'trainer.self' && !consented) return Promise.reject(Object.assign(new Error('Подтвердите согласие.'), { code: 409 }));
+      if (action === 'trainer.self') return new Promise(() => {});
+      return Promise.resolve({});
+    },
+  };
+
+  let tree;
+  await act(async () => {
+    tree = renderer.create(React.createElement(TrainerApp, { me: { name: 'Мария', owner: false } }));
+  });
+  const mineLabel = tree.root.findAll((node) => node.props && node.props.className === 'app-menu__tile-label')
+    .find((node) => node.children.join('') === 'Мои тренировки');
+  let action = mineLabel;
+  while (action && typeof action.props.onClick !== 'function') action = action.parent;
+  assert.ok(action, 'пункт меню кликабельный');
+  await act(async () => {
+    action.props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  const checkbox = tree.root.findByType('input');
+  const button = tree.root.findAllByType('button').find((node) => /Продолжить/.test(node.children.join('')));
+  assert.equal(checkbox.props.checked, false, 'галочка пуста');
+  assert.equal(button.props.disabled, true, 'кнопка заблокирована без согласия');
+  await act(async () => checkbox.props.onChange({ target: { checked: true } }));
+  assert.equal(button.props.disabled, false);
+  await act(async () => {
+    button.props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  assert.deepEqual(calls.find(([action]) => action === 'trainer.self.accept')[1], {
+    accept: true, version: '2026-12-01', device: calls.find(([action]) => action === 'trainer.self.accept')[1].device,
+  });
+  assert.ok(consented);
   tree.unmount();
   delete globalThis.__calendarRefreshHarness;
 });
