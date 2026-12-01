@@ -1245,15 +1245,16 @@ button, input, select, textarea { font-family: inherit; }
 .look-actions__switch {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(2, 44px);
-  width: 88px;
+  grid-template-columns: repeat(2, 52px);
+  width: 104px;
   height: 44px;
   align-items: center;
-  padding: 3px;
+  padding: 2px;
   border: 0;
-  border-radius: var(--radius);
-  background: var(--surface-sunken);
-  color: var(--text-muted);
+  border-radius: 999px;
+  background: #d8dadd;
+  color: #25272b;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / .13);
   cursor: pointer;
   transition: background-color var(--dur) var(--ease-out), transform var(--dur-press) var(--ease-out);
 }
@@ -1263,18 +1264,22 @@ button, input, select, textarea { font-family: inherit; }
 .look-actions__switch-thumb {
   position: absolute;
   z-index: 0;
-  top: 3px;
-  left: 3px;
-  width: 41px;
-  height: 38px;
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  top: 2px;
+  left: 2px;
+  width: 50px;
+  height: 40px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .22), inset 0 0 0 1px rgb(255 255 255 / .7);
   transition: transform var(--dur-nav) var(--ease-ios), background-color var(--dur) var(--ease-out);
 }
 
+.look-actions__switch--dark { background: #292b2e; color: #f7f7f3; }
+
 .look-actions__switch--dark .look-actions__switch-thumb {
-  transform: translateX(41px);
+  transform: translateX(50px);
+  background: #050608;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .55), inset 0 0 0 1px rgb(255 255 255 / .04);
 }
 
 .look-actions__switch-icon {
@@ -1282,14 +1287,19 @@ button, input, select, textarea { font-family: inherit; }
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 41px;
-  height: 38px;
+  width: 50px;
+  height: 40px;
   pointer-events: none;
   transition: color var(--dur-fast) var(--ease-out);
 }
 
 .look-actions__switch:not(.look-actions__switch--dark) .look-actions__switch-icon--sun,
-.look-actions__switch--dark .look-actions__switch-icon--moon { color: var(--accent-ink); }
+.look-actions__switch--dark .look-actions__switch-icon--moon { color: inherit; }
+
+.look-actions__switch:not(.look-actions__switch--dark) .look-actions__switch-icon--moon,
+.look-actions__switch--dark .look-actions__switch-icon--sun {
+  opacity: .92;
+}
 
 .look-actions__switch--forced { cursor: default; opacity: .62; }
 
