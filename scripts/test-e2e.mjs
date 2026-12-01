@@ -1513,8 +1513,7 @@ test('FT-567: видимый «назад» и Back браузера на экр
     await phone.goto(origin + '/?mockRole=trainer');
     await openTabOn(phone, 'Сводка');
     await phone.getByRole('tab', { name: 'Деньги', exact: true }).click();
-    await phone.getByText('История и остальные показатели', { exact: true }).click();
-    await phone.getByRole('button', { name: 'Учёт расходов', exact: true }).click();
+    await phone.getByRole('button', { name: 'Вписать расход', exact: true }).click();
     assert.equal(await title(), 'Расходы');
     await phone.getByRole('button', { name: 'Назад: Сводка' }).click();
     await phone.getByRole('tab', { name: 'Деньги', exact: true }).waitFor({ timeout: 5000 });

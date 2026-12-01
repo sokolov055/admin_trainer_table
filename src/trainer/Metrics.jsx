@@ -610,6 +610,13 @@ export function Finance({ onExpenses }) {
         <strong className="overview-pace__value">{format(now.profit, '₽')}</strong>
         <p className="overview-pace__hint">Выручка за занятия минус расходы</p>
       </Panel>
+      {onExpenses && (
+        <div className="summary-expense-action">
+          <button type="button" className="button button--primary button--block" onClick={onExpenses}>
+            Вписать расход
+          </button>
+        </div>
+      )}
 
       <Section>
         {!now.trainings && !now.revenue && !now.expenses && !now.cash && !now.bank
@@ -629,7 +636,6 @@ export function Finance({ onExpenses }) {
         {now.profit != null && before.profit != null &&
           <p className="small muted">{signed(now.profit - before.profit, period)} · изменение к {period.against}</p>}
         <MetricChart group="finance" id={picked} spec={FINANCE[picked]} state={state} compact />
-        {onExpenses && <button type="button" className="button button--ghost" onClick={onExpenses}>Учёт расходов</button>}
         <Panel>
           <Rows>
             {row('profit')}

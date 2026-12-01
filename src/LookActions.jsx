@@ -32,17 +32,20 @@ export default function LookActions({ onAppearance }) {
     <div className="look-actions" aria-label="Оформление">
       <button
         type="button"
-        className="icon-button look-actions__button"
+        className={'look-actions__switch' + (toDark ? '' : ' look-actions__switch--dark') + (forced ? ' look-actions__switch--forced' : '')}
         aria-label={forced ? `Тема задана оформлением: ${forced === 'dark' ? 'тёмная' : 'светлая'}` : (toDark ? 'Включить тёмную тему' : 'Включить светлую тему')}
+        aria-pressed={!toDark}
         title={forced ? `Тема «${forced === 'dark' ? 'тёмная' : 'светлая'}» задана выбранным оформлением` : (toDark ? 'Тёмная тема' : 'Светлая тема')}
         disabled={!!forced}
         onClick={toggle}
       >
-        {toDark ? <IconMoon size={20} /> : <IconSunrise size={20} />}
+        <span className="look-actions__switch-thumb" aria-hidden="true" />
+        <span className="look-actions__switch-icon look-actions__switch-icon--sun" aria-hidden="true"><IconSunrise size={18} /></span>
+        <span className="look-actions__switch-icon look-actions__switch-icon--moon" aria-hidden="true"><IconMoon size={18} /></span>
       </button>
       <button
         type="button"
-        className="icon-button look-actions__button"
+        className="icon-button look-actions__appearance"
         aria-label="Оформление"
         title="Цвета и темы"
         onClick={onAppearance}
