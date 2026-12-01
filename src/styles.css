@@ -1245,11 +1245,11 @@ button, input, select, textarea { font-family: inherit; }
 .look-actions__switch {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(2, 52px);
-  width: 104px;
-  height: 44px;
+  grid-template-columns: repeat(2, 56px);
+  width: 112px;
+  height: 52px;
   align-items: center;
-  padding: 2px;
+  padding: 0;
   border: 0;
   border-radius: 999px;
   background: #d8dadd;
@@ -1264,10 +1264,10 @@ button, input, select, textarea { font-family: inherit; }
 .look-actions__switch-thumb {
   position: absolute;
   z-index: 0;
-  top: 2px;
-  left: 2px;
+  top: 3px;
+  left: 3px;
   width: 50px;
-  height: 40px;
+  height: 46px;
   border-radius: 999px;
   background: #fff;
   box-shadow: 0 1px 2px rgb(0 0 0 / .22), inset 0 0 0 1px rgb(255 255 255 / .7);
@@ -1277,7 +1277,7 @@ button, input, select, textarea { font-family: inherit; }
 .look-actions__switch--dark { background: #292b2e; color: #f7f7f3; }
 
 .look-actions__switch--dark .look-actions__switch-thumb {
-  transform: translateX(50px);
+  transform: translateX(56px);
   background: #050608;
   box-shadow: 0 1px 3px rgb(0 0 0 / .55), inset 0 0 0 1px rgb(255 255 255 / .04);
 }
@@ -1288,13 +1288,31 @@ button, input, select, textarea { font-family: inherit; }
   display: grid;
   place-items: center;
   width: 50px;
-  height: 40px;
+  height: 46px;
+  justify-self: center;
   pointer-events: none;
   transition: color var(--dur-fast) var(--ease-out);
 }
 
+.look-actions__sun {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.look-actions__moon {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+
 .look-actions__switch:not(.look-actions__switch--dark) .look-actions__switch-icon--sun,
 .look-actions__switch--dark .look-actions__switch-icon--moon { color: inherit; }
+
+.look-actions__switch--dark .look-actions__switch-icon--sun { color: #f5c15b; }
 
 .look-actions__switch:not(.look-actions__switch--dark) .look-actions__switch-icon--moon,
 .look-actions__switch--dark .look-actions__switch-icon--sun {

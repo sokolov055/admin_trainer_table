@@ -1,7 +1,25 @@
 import React, { useState } from 'react';
 import { forcedScheme, withColorShift } from './palettes.js';
 import { getThemeMode, haptic, setThemeMode } from './telegram.js';
-import { IconMoon, IconPalette, IconSunrise } from './icons.jsx';
+import { IconPalette } from './icons.jsx';
+
+function ThemeSun() {
+  return (
+    <svg className="look-actions__sun" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="4.1" />
+      <path d="M12 1.7v3M12 19.3v3M1.7 12h3M19.3 12h3M4.7 4.7l2.1 2.1M17.2 17.2l2.1 2.1M19.3 4.7l-2.1 2.1M6.8 17.2l-2.1 2.1" />
+    </svg>
+  );
+}
+
+function ThemeMoon() {
+  return (
+    <svg className="look-actions__moon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M19.7 15.2A8.4 8.4 0 0 1 8.8 4.3a8.6 8.6 0 1 0 10.9 10.9Z" />
+      <path d="m17.7 3.2.6 1.5 1.6.6-1.6.6-.6 1.6-.6-1.6-1.5-.6 1.5-.6Z" />
+    </svg>
+  );
+}
 
 function currentScheme() {
   const mode = forcedScheme() || getThemeMode();
@@ -40,8 +58,8 @@ export default function LookActions({ onAppearance }) {
         onClick={toggle}
       >
         <span className="look-actions__switch-thumb" aria-hidden="true" />
-        <span className="look-actions__switch-icon look-actions__switch-icon--sun" aria-hidden="true"><IconSunrise size={18} /></span>
-        <span className="look-actions__switch-icon look-actions__switch-icon--moon" aria-hidden="true"><IconMoon size={18} /></span>
+        <span className="look-actions__switch-icon look-actions__switch-icon--sun" aria-hidden="true"><ThemeSun /></span>
+        <span className="look-actions__switch-icon look-actions__switch-icon--moon" aria-hidden="true"><ThemeMoon /></span>
       </button>
       <button
         type="button"
