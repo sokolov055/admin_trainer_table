@@ -65,7 +65,7 @@ test('FT-586: черновик, восстановленная очередь и
   }
 });
 
-test('FT-586 ревью: f → u сохраняет чат; 403 не повторяется после reload/online', async () => {
+test('FT-586 ревью: f → u сохраняет чат; 408/401 повторяются, 403 не повторяется после reload/online', async () => {
   const root = resolve(import.meta.dirname, '..');
   // Подменяем только транспорт ChatThread/ChatList. Компоненты, метки и хранилище настоящие.
   const bundle = await build({
@@ -119,6 +119,21 @@ test('FT-586 ревью: f → u сохраняет чат; 403 не повто�
     await p.getByRole('button',{name:'Открыть чат',exact:true}).click();
     assert.equal(await field.inputValue(),'Черновик временной метки');
     await p.waitForFunction(()=>Number(localStorage.getItem('review:requests'))===2);
+    for (const code of [408, 401]) {
+      await p.evaluate(code=>localStorage.setItem('review:code',String(code)),code);
+      let before=await p.evaluate(()=>Number(localStorage.getItem('review:requests')));
+      await p.getByRole('button',{name:'Не отправлено · Повторить',exact:true}).click();
+      await p.waitForFunction(({id,before})=>Number(localStorage.getItem('review:requests'))===before+1
+        && JSON.parse(localStorage.getItem('fit:chat-outbox:'+id))[0].rejected===false,{id,before});
+      before+=1;
+      await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+      await p.waitForFunction(n=>Number(localStorage.getItem('review:requests'))===n+1,before);
+      before+=1;
+      await p.reload();
+      await p.getByRole('button',{name:'Открыть чат',exact:true}).click();
+      await p.waitForFunction(n=>Number(localStorage.getItem('review:requests'))===n+1,before);
+      await p.getByRole('button',{name:'Не отправлено · Повторить',exact:true}).waitFor();
+    }
     await p.evaluate(()=>localStorage.setItem('review:code','403'));
     await p.getByRole('button',{name:'Не отправлено · Повторить',exact:true}).click();
     await p.waitForFunction(id=>JSON.parse(localStorage.getItem('fit:chat-outbox:'+id))[0].rejected===true,id);

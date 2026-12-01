@@ -206,7 +206,8 @@ export function adoptChatAccount(from, to) {
 
 export function failedDelivery(error) {
   const code = Number(error?.code) || 0;
-  return { pending: false, failed: true, rejected: code >= 400 && code < 500 && code !== 429,
+  // 401 — восстановление входа; 408/429 — временный отказ, а не запрет сообщения.
+  return { pending: false, failed: true, rejected: code >= 400 && code < 500 && ![401, 408, 429].includes(code),
     error: error?.message || 'Не получилось отправить сообщение.' };
 }
 

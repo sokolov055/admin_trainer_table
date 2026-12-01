@@ -160,3 +160,19 @@ test('FT-586 ревью #2: постоянный отказ переживает
     assert.equal(m.autoRetry({ failed: true, ...m.failedDelivery({ code: 0 }) }), true);
   } finally { globalThis.window = original; }
 });
+
+test('FT-586: 408 и 401 допускают повтор после восстановления очереди', () => {
+  const original = globalThis.window;
+  const values = new Map();
+  globalThis.window = { localStorage: { getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,v), removeItem: k => values.delete(k) } };
+  try {
+    const id = m.chatId(null, '', 'uMine');
+    for (const code of [408, 401]) {
+      m.saveOutbox(id, [{ localId: 'retry-' + code, text: 'Текст остаётся', ...m.failedDelivery({ code, message: 'Временный отказ' }) }]);
+      const [item] = m.loadOutbox(id);
+      assert.equal(item.rejected, false, String(code));
+      assert.equal(m.autoRetry(item), true, String(code));
+      assert.equal(item.localId, 'retry-' + code);
+    }
+  } finally { globalThis.window = original; }
+});

@@ -44,11 +44,12 @@ globalThis.fetch = async (url, init = {}) => {
 };
 
 // Как в соседних тестах: собираем esbuild — api.js читает import.meta.env Vite
+store.set('auth_token_v1', 'test-session');
 const output = await build({ entryPoints: ['src/api.js'], bundle: true, write: false, format: 'cjs', platform: 'node',
   define: { 'import.meta.env.VITE_MOCK': '"0"', 'import.meta.env.VITE_API_URL': '"https://api.test/"', 'import.meta.env.PROD': 'false', 'import.meta.env.DEV': 'false' } });
 const mod = { exports: {} };
 vm.runInThisContext('(function(require,module,exports){' + output.outputFiles[0].text + '\n})')(createRequire(import.meta.url), mod, mod.exports);
-const { api, apiMutate, apiBatch, apiFresh } = mod.exports;
+const { api, apiMutate, apiBatch, apiFresh, apiOnce } = mod.exports;
 
 test('после записи и без связи кабинет открывается на последнем известном', async () => {
   const fresh = await api('me', {}, { fresh: true });
@@ -121,4 +122,22 @@ test('цель клиента (client.focus) без связи — из сохр
   const offline = await apiFresh('client.focus', {});
   assert.equal(offline.offline, true, 'без связи — сохранённое, а не ошибка');
   assert.deepEqual(offline.data, seen.data, 'карточка «Ваша цель» получает те же данные');
+});
+
+test('FT-586: apiOnce передаёт 401, но очищает вход только при sessionInvalid', async () => {
+  const saved = globalThis.fetch;
+  let sessionInvalid = false;
+  const tokens = [];
+  globalThis.fetch = async (_url, init) => {
+    tokens.push(JSON.parse(init.body).token);
+    return { ok: true, json: async () => ({ ok: false, code: 401, error: 'Нужен вход', sessionInvalid }) };
+  };
+  try {
+    await assert.rejects(apiOnce('chat.send', { text: 'Не потерять', localId: '401-test' }), e => e.code === 401);
+    assert.equal(store.get('auth_token_v1'), 'test-session', 'обычный 401 сохраняет вход');
+    sessionInvalid = true;
+    await assert.rejects(apiOnce('chat.send', { text: 'Не потерять', localId: '401-test' }), e => e.code === 401);
+    assert.equal(store.has('auth_token_v1'), false, 'недействительная сессия очищается');
+    assert.deepEqual(tokens, ['test-session', 'test-session']);
+  } finally { globalThis.fetch = saved; }
 });
