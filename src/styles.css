@@ -3394,6 +3394,8 @@ code {
   gap: var(--space-2);
 }
 
+.pay-kind { margin-bottom: var(--space-4); }
+
 .pay-field { flex: 1 1 auto; min-width: 0; }
 .pay-field--narrow { flex: 0 0 96px; }
 
@@ -3472,6 +3474,12 @@ code {
   border: 1px solid var(--critical-line);
   border-radius: var(--radius-sm);
   color: var(--critical-text);
+}
+
+.pay-confirm--free {
+  background: var(--info-fill);
+  border-color: var(--info-line);
+  color: var(--info-text);
 }
 
 .pay-confirm__actions {

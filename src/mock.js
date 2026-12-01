@@ -41,6 +41,7 @@ const daysAhead = (n, time) => {
 // Правки расписания в демо живут до перезагрузки страницы. Этого хватает,
 // чтобы проверить создание и перетаскивание тем же путём, что в приложении.
 const DEMO_SCHEDULE_CHANGES = new Map();
+const DEMO_FREE_PACKAGES = [];
 
 /** Профиль демо-клиента: пустой, чтобы экран показывал именно заполнение */
 const demoProfile = {
@@ -1895,11 +1896,15 @@ const MOCK = {
     row: 3,
     balance: 12000,
     price: 3000,
-    trainingsLeft: 4,
+    trainingsLeft: 4 + DEMO_FREE_PACKAGES.reduce((sum, p) => sum + p.remaining, 0),
+    freeTrainingsLeft: DEMO_FREE_PACKAGES.reduce((sum, p) => sum + p.remaining, 0),
     // Главная, этап 1: «4 из 8» билетиками, «с Еленой», «хватит до» по темпу
     packageCount: 8,
     trainerName: 'Елена Соколова',
-    packageEnding: { known: true, left: 4, perWeek: 2, soon: false, out: false },
+    packageEnding: (() => {
+      const free = DEMO_FREE_PACKAGES.reduce((sum, p) => sum + p.remaining, 0);
+      return { known: true, left: 4 + free, paid: 4, free, perWeek: 2, soon: false, out: false };
+    })(),
     pause: pauseView(demoPause),
     // Плитки главной (этап 2): вес за месяц и месяц квадратиками
     home: (() => {
@@ -2957,6 +2962,17 @@ const MOCK = {
 
   'payment.list': () => ({
     payments: [
+      ...DEMO_FREE_PACKAGES.map((p) => ({
+        id: `free:${p.id}`,
+        packageId: p.id,
+        kind: 'free',
+        date: p.date,
+        amount: 0,
+        count: p.count,
+        used: 0,
+        remaining: p.remaining,
+        cancellable: true,
+      })),
       { id: 'P12', date: daysAgo(3), client: 'Анна Морозова', amount: 30000, cancellable: true },
       { id: 'P8', date: daysAgo(34), client: 'Анна Морозова', amount: 30000, cancellable: true },
       { id: '', date: daysAgo(70), client: 'Анна Морозова', amount: 28000, cancellable: false },
@@ -2977,6 +2993,19 @@ const MOCK = {
       amount: Math.round((params.price || 0) * (params.count || 0)),
       clientName: 'Анна Морозова',
     };
+  },
+
+  'payment.free.create': (params) => {
+    const count = Math.max(1, Math.min(200, Math.round(Number(params.count) || 1)));
+    const id = Date.now();
+    DEMO_FREE_PACKAGES.unshift({ id, count, remaining: count, date: new Date().toISOString() });
+    return { ok: true, packageId: id, count, remaining: DEMO_FREE_PACKAGES.reduce((sum, p) => sum + p.remaining, 0) };
+  },
+  'payment.free.cancel': (params) => {
+    const index = DEMO_FREE_PACKAGES.findIndex((p) => p.id === Number(params.packageId));
+    const found = index >= 0 ? DEMO_FREE_PACKAGES.splice(index, 1)[0] : null;
+    if (!found) throw new Error('Бесплатный пакет уже отменён.');
+    return { ok: true, packageId: found.id, count: found.count, remaining: DEMO_FREE_PACKAGES.reduce((sum, p) => sum + p.remaining, 0) };
   },
 
   'online.products': () => ({ products: ONLINE_PRODUCTS.map((p) => ({ ...p })) }),

@@ -133,9 +133,10 @@ export function PackageCard({ data, mode, onGo }) {
   const own = !payer;
   const money = payer ? payer.balance : data.balance;
   const left = payer ? payer.trainingsLeft : data.trainingsLeft;
-  const byTrainings = left !== null && left !== undefined && money > 0;
+  const freeLeft = payer ? Number(payer.freeTrainingsLeft) || 0 : Number(data.freeTrainingsLeft) || 0;
+  const byTrainings = left !== null && left !== undefined && (money > 0 || freeLeft > 0);
   const state = data.packageEnding || {};
-  const out = !!(state.known && state.out) || data.balance < 0;
+  const out = state.known ? !!state.out : data.balance < 0;
   const soon = !!(state.known && state.soon) && !out;
   const trainer = mode === 'trainer';
   const tickets = ticketRow(out ? 0 : left, own ? data.packageCount : 0);
@@ -146,14 +147,18 @@ export function PackageCard({ data, mode, onGo }) {
   const until = !out && byTrainings && (!frozen || resume) ? enoughUntil(left, state.perWeek, resume || new Date()) : null;
 
   const hint = own
-    ? byTrainings ? formatMoney(data.balance) + ' на балансе' : data.balance < 0 ? 'Нужно пополнить' : 'Баланс исчерпан'
+    ? byTrainings
+      ? freeLeft > 0
+        ? (money > 0 ? formatMoney(money) + ' на балансе · ' : '') + freeLeft + ' бесплатно'
+        : formatMoney(data.balance) + ' на балансе'
+      : data.balance < 0 ? 'Нужно пополнить' : 'Баланс исчерпан'
     : 'Платит ' + payer.name + ' · ' + formatMoney(payer.balance) + ' на балансе';
 
   return (
     <section className={'home-pack enter' + (out ? ' home-pack--out' : soon ? ' home-pack--soon' : '')}>
       <div className="home-pack__head">
         <div>
-          <div className="lead__label">{byTrainings ? 'Оплачено вперёд' : 'Баланс'}</div>
+          <div className="lead__label">{byTrainings ? freeLeft > 0 ? 'Пакет занятий' : 'Оплачено вперёд' : 'Баланс'}</div>
           <div className="home-pack__value">
             {byTrainings
               ? <Qty value={left} unit={tickets && tickets.total > left ? 'из ' + tickets.total : plural(left, 'тренировка', 'тренировки', 'тренировок')} />
@@ -178,7 +183,7 @@ export function PackageCard({ data, mode, onGo }) {
         <div className="home-pack__note home-pack__note--out">
           <IconAlert size={16} />
           <span>
-            <strong>Оплаченные тренировки закончились.</strong>{' '}
+            <strong>{freeLeft > 0 ? 'Тренировки из пакета закончились.' : 'Оплаченные тренировки закончились.'}</strong>{' '}
             {data.balance < 0 && 'Долг ' + formatMoney(Math.abs(data.balance)) + '. '}
             {payer
               ? (trainer ? 'Напомните об оплате: платит ' + payer.name + '.' : 'Пора пополнить: платит ' + payer.name + '.')
@@ -188,7 +193,9 @@ export function PackageCard({ data, mode, onGo }) {
       ) : soon ? (
         <div className="home-pack__note home-pack__note--soon">
           <strong>
-            {left === 1 ? 'Осталась одна оплаченная тренировка.' : 'Осталось ' + left + ' ' + plural(left, 'тренировка', 'тренировки', 'тренировок') + '.'}
+            {left === 1
+              ? freeLeft > 0 ? 'Осталась одна тренировка.' : 'Осталась одна оплаченная тренировка.'
+              : 'Осталось ' + left + ' ' + plural(left, 'тренировка', 'тренировки', 'тренировок') + '.'}
           </strong>{' '}
           {payer
             ? (trainer ? 'Напомните об оплате: платит ' + payer.name + '.' : 'Пора пополнить: платит ' + payer.name + '.')

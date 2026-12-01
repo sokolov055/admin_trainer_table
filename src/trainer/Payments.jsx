@@ -35,15 +35,19 @@ function BalanceLead({ client }) {
   if (client.splitOf) {
     const money = client.splitBalance;
     const left = client.splitTrainingsLeft;
+    const free = client.splitFreeTrainingsLeft || 0;
     return (
       <Lead
         label="Баланс пары"
         value={formatMoney(money)}
         tone={money < 0 ? 'critical' : money > 0 ? 'good' : undefined}
-        hint={'платит ' + client.splitPayerName + (left !== null && left !== undefined ? ' · осталось ' + left + ' ' + plural(left, 'тренировка', 'тренировки', 'тренировок') : '')}
+        hint={'платит ' + client.splitPayerName
+          + (left !== null && left !== undefined ? ' · осталось ' + left + ' ' + plural(left, 'тренировка', 'тренировки', 'тренировок') : '')
+          + (free > 0 ? ' · бесплатно ' + free : '')}
         facts={[
           { label: 'Цена одному', value: formatMoney(client.price) },
           { label: 'В пакете', value: formatNumber(client.count) },
+          ...(free > 0 ? [{ label: 'Бесплатно осталось', value: formatNumber(free) }] : []),
         ]}
       />
     );
@@ -68,6 +72,7 @@ function BalanceLead({ client }) {
       facts={[
         { label: 'Цена ' + per, value: formatMoney(client.price) },
         { label: 'В пакете', value: formatNumber(client.count) },
+        ...((client.freeCount || 0) > 0 ? [{ label: 'Бесплатно осталось', value: formatNumber(client.freeCount) }] : []),
       ]}
     />
   );
@@ -76,6 +81,12 @@ function BalanceLead({ client }) {
 export function Payments({ client }) {
   const [price, setPrice] = useState(String(client.price || ''));
   const [count, setCount] = useState(String(client.count || ''));
+  const [packageKind, setPackageKind] = useState('paid');
+  const [freeCount, setFreeCount] = useState('4');
+  const [confirmFree, setConfirmFree] = useState(false);
+  const [freeRemaining, setFreeRemaining] = useState(
+    client.splitOf ? Number(client.splitFreeTrainingsLeft) || 0 : Number(client.freeCount) || 0,
+  );
 
   const [busy, setBusy] = useState(false);
   // Ошибка — у того, что её вызвало: 'pay', 'online' или номер платежа.
@@ -97,6 +108,8 @@ export function Payments({ client }) {
 
   const amount = Math.round((parseFloat(price) || 0) * (parseInt(count, 10) || 0));
   const canPay = amount > 0 && !busy;
+  const freeAmount = parseInt(freeCount, 10) || 0;
+  const canGive = freeAmount > 0 && freeAmount <= 200 && !busy;
 
   const pay = async () => {
     setBusy(true);
@@ -119,17 +132,42 @@ export function Payments({ client }) {
     }
   };
 
-  const cancel = async (paymentId) => {
+  const give = async () => {
+    setBusy(true);
+    setError(null);
+    setDone(null);
+    try {
+      const res = await apiMutate('payment.free.create', {
+        clientRow: client.row,
+        count: freeAmount,
+      });
+      setConfirmFree(false);
+      setFreeRemaining((left) => left + res.count);
+      setDone({ kind: 'free', count: res.count, id: res.packageId });
+      history.reload();
+    } catch (err) {
+      setError({ at: 'free', error: err });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancel = async (payment) => {
     setBusy(true);
     setError(null);
     setDone(null);
 
     try {
-      const res = await apiMutate('payment.cancel', { paymentId });
-      setDone({ kind: 'cancelled', amount: res.amount, id: paymentId });
+      const free = payment.kind === 'free';
+      const res = await apiMutate(free ? 'payment.free.cancel' : 'payment.cancel',
+        free ? { packageId: payment.packageId } : { paymentId: payment.id });
+      if (free) setFreeRemaining((left) => Math.max(0, left - res.count));
+      setDone(free
+        ? { kind: 'free-cancelled', count: res.count, id: res.packageId }
+        : { kind: 'cancelled', amount: res.amount, id: payment.id });
       history.reload();
     } catch (err) {
-      setError({ at: paymentId, error: err });
+      setError({ at: payment.id, error: err });
     } finally {
       setBusy(false);
     }
@@ -137,7 +175,11 @@ export function Payments({ client }) {
 
   return (
     <>
-      <BalanceLead client={client} />
+      <BalanceLead client={{
+        ...client,
+        freeCount: freeRemaining,
+        splitFreeTrainingsLeft: client.splitOf ? freeRemaining : client.splitFreeTrainingsLeft,
+      }} />
 
       {client.online && (
         <OnlinePay
@@ -155,9 +197,16 @@ export function Payments({ client }) {
 
       {/* ---------- проведение оплаты ---------- */}
       {!client.online && (
-      <Section title="Провести оплату" note="цена и количество подставлены из карточки">
+      <Section title="Добавить пакет" note="оплата денег или выдача занятий бесплатно">
         <Panel pad>
-          <div className="pay-inputs">
+          <div className="chips pay-kind" role="group" aria-label="Тип пакета">
+            <button type="button" className={'chip' + (packageKind === 'paid' ? ' chip--active' : '')}
+              disabled={busy} onClick={() => { setPackageKind('paid'); setConfirmFree(false); }}>Платный</button>
+            <button type="button" className={'chip' + (packageKind === 'free' ? ' chip--active' : '')}
+              disabled={busy} onClick={() => { setPackageKind('free'); setError(null); }}>Бесплатный</button>
+          </div>
+
+          {packageKind === 'paid' && <div className="pay-inputs">
             <label className="pay-field">
               <span className="pay-field__label">Цена за тренировку</span>
               <input
@@ -183,26 +232,58 @@ export function Payments({ client }) {
                 disabled={busy}
               />
             </label>
-          </div>
+          </div>}
+
+          {packageKind === 'free' && (
+            <label className="pay-field">
+              <span className="pay-field__label">Тренировок бесплатно</span>
+              <input
+                className="pay-field__input"
+                type="number"
+                min="1"
+                max="200"
+                inputMode="numeric"
+                value={freeCount}
+                onChange={(e) => setFreeCount(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+          )}
 
           {/* Сумма крупно и до нажатия: ошибку в цене замечают здесь,
               а не через месяц при сверке кассы */}
           <div className="pay-total">
-            <span className="pay-total__label">К оплате</span>
-            <span className="pay-total__value">{amount > 0 ? formatMoney(amount) : '—'}</span>
+            <span className="pay-total__label">{packageKind === 'free' ? 'В кассу' : 'К оплате'}</span>
+            <span className="pay-total__value">{packageKind === 'free' ? '0 ₽' : amount > 0 ? formatMoney(amount) : '—'}</span>
           </div>
 
-          <button
-            className="button button--primary button--block"
-            onClick={pay}
-            disabled={!canPay}
-          >
-            {busy ? 'Проводим…' : 'Провести оплату'}
-          </button>
-          {failed('pay') && <div className="pay-note"><Note tone="critical">Не провелось: {failed('pay').message}</Note></div>}
+          {!confirmFree && (
+            <button
+              className="button button--primary button--block"
+              onClick={packageKind === 'free' ? () => setConfirmFree(true) : pay}
+              disabled={packageKind === 'free' ? !canGive : !canPay}
+            >
+              {busy ? 'Проводим…' : packageKind === 'free' ? 'Выдать бесплатно' : 'Провести оплату'}
+            </button>
+          )}
+          {confirmFree && (
+            <div className="pay-confirm pay-confirm--free">
+              <div className="small">
+                Выдать {freeAmount} {plural(freeAmount, 'занятие', 'занятия', 'занятий')} бесплатно?
+                Касса, выручка и денежный баланс не изменятся.
+              </div>
+              <div className="pay-confirm__actions">
+                <button type="button" className="button button--primary" onClick={give} disabled={!canGive}>Выдать</button>
+                <button type="button" className="button button--ghost" onClick={() => setConfirmFree(false)} disabled={busy}>Вернуться</button>
+              </div>
+            </div>
+          )}
+          {failed(packageKind === 'free' ? 'free' : 'pay') && <div className="pay-note"><Note tone="critical">Не получилось: {failed(packageKind === 'free' ? 'free' : 'pay').message}</Note></div>}
 
           <p className="small muted" style={{ marginTop: 10, marginBottom: 0 }}>
-            Изменится касса месяца, баланс клиента и журнал платежей.
+            {packageKind === 'free'
+              ? 'В истории останется бесплатный пакет с нулевой суммой.'
+              : 'Изменится касса месяца, баланс клиента и журнал платежей.'}
           </p>
         </Panel>
       </Section>
@@ -215,7 +296,11 @@ export function Payments({ client }) {
             {done.kind === 'paid'
               ? `Оплата ${formatMoney(done.amount)} проведена, №${done.id}`
                 + (done.until ? ` · по ${onlineDay(done.until)}` : '')
-              : `Платёж №${done.id} отменён, ${formatMoney(done.amount)} возвращены`}
+              : done.kind === 'free'
+                ? `Бесплатный пакет №${done.id} выдан: ${done.count} ${plural(done.count, 'занятие', 'занятия', 'занятий')}`
+                : done.kind === 'free-cancelled'
+                  ? `Начисление ${done.count} ${plural(done.count, 'занятия', 'занятия', 'занятий')} отменено`
+                  : `Платёж №${done.id} отменён, ${formatMoney(done.amount)} возвращены`}
           </span>
           <button type="button" className="button button--ghost" onClick={() => setDone(null)}>Скрыть</button>
         </div>,
@@ -223,12 +308,12 @@ export function Payments({ client }) {
       )}
 
       {/* ---------- история ---------- */}
-      <Section title="История платежей">
+      <Section title="История пакетов и оплат">
         {history.loading && <Loading lead={false} rows={3} />}
         {history.error && <ErrorState error={history.error} onRetry={history.reload} />}
 
         {history.data && history.data.payments.length === 0 && (
-          <Empty icon={IconMoney} title="Платежей пока нет" text="Первая оплата появится здесь." />
+          <Empty icon={IconMoney} title="Операций пока нет" text="Первая оплата или бесплатный пакет появятся здесь." />
         )}
 
         {history.data && history.data.payments.map((p) => (
@@ -248,18 +333,25 @@ export function Payments({ client }) {
  */
 function PaymentRow({ payment, busy, onCancel, error = null }) {
   const [confirming, setConfirming] = useState(false);
+  const free = payment.kind === 'free';
 
   return (
     <div className="item item--static">
       <div className="item__top">
-        <span className="item__name">{formatMoney(payment.amount)}</span>
+        <span className="item__name">
+          {free
+            ? payment.count + ' ' + plural(payment.count, 'занятие', 'занятия', 'занятий') + ' бесплатно'
+            : formatMoney(payment.amount)}
+        </span>
         <span className="muted small nowrap">{formatDate(payment.date)}</span>
       </div>
 
       <div className="item__meta">
+        {free && <span>Выдано тренером · осталось {payment.remaining}</span>}
         {payment.product && <span>Онлайн-ведение «{payment.product}»</span>}
-        {payment.id && <span>№{payment.id}</span>}
-        {!payment.cancellable && <Tag>старая запись, без отмены</Tag>}
+        {payment.id && !free && <span>№{payment.id}</span>}
+        {free && !payment.cancellable && <Tag>пакет уже начали использовать</Tag>}
+        {!free && !payment.cancellable && <Tag>старая запись, без отмены</Tag>}
       </div>
 
       {payment.cancellable && !confirming && (
@@ -277,16 +369,18 @@ function PaymentRow({ payment, busy, onCancel, error = null }) {
       {confirming && (
         <div className="pay-confirm">
           <div className="small">
-            Отменить платёж на {formatMoney(payment.amount)}? {payment.product
-              ? 'Срок ведения вернётся к прежнему, если его с тех пор не продлевали.'
-              : 'Касса и баланс клиента вернутся к прежним значениям.'}
+            {free
+              ? `Отменить начисление ${payment.remaining} ${plural(payment.remaining, 'занятия', 'занятия', 'занятий')}? Клиент больше не сможет их использовать.`
+              : <>Отменить платёж на {formatMoney(payment.amount)}? {payment.product
+                ? 'Срок ведения вернётся к прежнему, если его с тех пор не продлевали.'
+                : 'Касса и баланс клиента вернутся к прежним значениям.'}</>}
           </div>
           {/* Отменённый платёж обратно не вернуть — только внести заново:
               красная кнопка и сразу за ней «Отмена», как везде (аудит 24.10.2026) */}
           <div className="pay-confirm__actions">
             <button
               className="button button--critical"
-              onClick={() => { setConfirming(false); onCancel(payment.id); }}
+              onClick={() => { setConfirming(false); onCancel(payment); }}
               disabled={busy}
             >
               {busy ? 'Отменяем…' : 'Да, отменить'}

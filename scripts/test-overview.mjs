@@ -76,7 +76,7 @@ vm.runInThisContext('(function(require,module,exports){' + output.outputFiles[0]
 );
 
 
-const { Overview, ticketRow, enoughUntil, topGroups } = module.exports;
+const { Overview, Payments, ticketRow, enoughUntil, topGroups } = module.exports;
 
 /* ==========================================================================
  * Инструменты
@@ -229,6 +229,49 @@ test('ответ без нового поля не ломает экран', () 
   const tree = draw(data);
 
   assert.match(screen(tree), /Оплачено вперёд/, 'экран цел');
+});
+
+test('FT-829: подарочные занятия показываются без запроса оплаты', () => {
+  const tree = draw(overview({
+    balance: 0,
+    trainingsLeft: 4,
+    freeTrainingsLeft: 4,
+    packageEnding: { known: true, left: 4, paid: 0, free: 4, perWeek: 2, soon: false, out: false },
+  }));
+  const text = screen(tree);
+  assert.match(text, /Пакет занятий/);
+  assert.match(text, /4 бесплатно/);
+  assert.doesNotMatch(text, /Оплаченные тренировки закончились|Нужно пополнить/);
+});
+
+test('FT-829: тренер выдаёт бесплатный пакет отдельным действием', async () => {
+  const calls = [];
+  globalThis.__overview = {
+    useData: () => ({
+      loading: false,
+      error: null,
+      data: { payments: [] },
+      reload() {},
+    }),
+    apiMutate: async (action, params) => {
+      calls.push([action, params]);
+      return { count: params.count, packageId: 17 };
+    },
+  };
+  let tree;
+  act(() => {
+    tree = renderer.create(React.createElement(Payments, {
+      client: { row: 3, name: 'Анна', price: 3000, count: 8, balance: 6000 },
+    }));
+  });
+  const button = (name) => tree.root.findAllByType('button')
+    .find((node) => textOf(node.props.children).replace(/\s+/g, ' ').trim() === name);
+  act(() => button('Бесплатный').props.onClick());
+  act(() => button('Выдать бесплатно').props.onClick());
+  await act(async () => button('Выдать').props.onClick());
+  assert.deepEqual(calls, [['payment.free.create', { clientRow: 3, count: 4 }]]);
+  assert.match(screen(tree), /В кассу 0 ₽/);
+  act(() => tree.unmount());
 });
 
 /* ==========================================================================
