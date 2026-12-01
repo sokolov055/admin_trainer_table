@@ -695,7 +695,7 @@ test('три игры доступны тестовому клиенту и ск
   await page.getByRole('button', { name: 'Меню', exact: true }).click();
   await page.getByRole('button', { name: /^Игры/ }).click();
   await page.getByRole('button', { name: /На самокате до зала/ }).click();
-  await page.locator('.menu__item').first().waitFor({ state: 'hidden' });
+  await page.locator('.app-menu__tile').first().waitFor({ state: 'hidden' });
   const shell = await page.locator('.game-shell--scooter').evaluate(el => {
     const box = el.getBoundingClientRect();
     const header = document.querySelector('.app__header');
@@ -733,7 +733,7 @@ test('три игры доступны тестовому клиенту и ск
   try {
     await normal.goto(origin + '?mockPlank=0');
     await normal.getByRole('button', { name: 'Меню', exact: true }).click();
-    await normal.waitForFunction(() => !Array.from(document.querySelectorAll('.menu__item')).some(el => el.textContent.includes('Тренер в планке')));
+    await normal.waitForFunction(() => !Array.from(document.querySelectorAll('.app-menu__tile')).some(el => el.textContent.includes('Тренер в планке')));
     assert.equal(await normal.getByRole('button', { name: /Тренер в планке/ }).count(), 0);
     assert.equal(await normal.getByRole('button', { name: /На самокате до зала/ }).count(), 0);
     assert.equal(await normal.getByRole('button', { name: /Три в ряд/ }).count(), 0);
@@ -1091,7 +1091,7 @@ test('клиент: журнала в меню нет, свободная тре
 test('клиент: «Как пользоваться» открывается из меню', async () => {
   await page.goto(origin);
   await page.getByRole('button', { name: 'Меню', exact: true }).click();
-  await page.locator('.menu__item').filter({ hasText: 'Как пользоваться' }).click();
+  await page.locator('.app-menu__tile').filter({ hasText: 'Как пользоваться' }).click();
   // План трёх разборов, п. 5: меню открывает экран с турами и инструкцией,
   // строка инструкции — историю с этого кадра
   await assert.doesNotReject(page.getByText('Короткие туры', { exact: true }).waitFor({ timeout: 10000 }));
@@ -1100,6 +1100,24 @@ test('клиент: «Как пользоваться» открывается �
   await assert.doesNotReject(viewer.getByRole('heading', { name: 'Вход' }).waitFor({ timeout: 5000 }), 'первый кадр — «Вход»');
   await viewer.getByRole('button', { name: 'Закрыть' }).click();
   await viewer.waitFor({ state: 'detached', timeout: 5000 });
+});
+
+test('тема и оформление всегда открываются из шапки', async () => {
+  const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU' });
+  const phone = await context.newPage();
+  try {
+    await phone.addInitScript(() => localStorage.setItem('auth_token_v1', 'demo-session'));
+    await phone.goto(origin);
+    const theme = phone.getByRole('button', { name: /Включить (тёмную|светлую) тему/ });
+    await theme.waitFor({ timeout: 20000 });
+    const before = await phone.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    await theme.click();
+    await phone.waitForFunction((value) => document.documentElement.getAttribute('data-theme') !== value, before);
+    await phone.getByRole('button', { name: 'Оформление', exact: true }).click();
+    await phone.locator('#root .app__title', { hasText: 'Оформление' }).waitFor({ timeout: 5000 });
+  } finally {
+    await context.close();
+  }
 });
 
 /**
@@ -1401,10 +1419,6 @@ test('глазами клиента — из карточки, и обратно
 });
 
 /**
- * Журнал тренировок — в боковом меню тренера (28.09.2026): выбрал клиента
- * по имени — открылся его журнал.
- */
-/**
  * Видимые возвраты (FT-567): на экранах меню, в занятии и в рационе есть
  * кнопка «назад», и она, жест, системный Back и Back браузера ведут в одно
  * место. Раньше из «Настроек» уйти можно было только жестом, а Back
@@ -1493,17 +1507,17 @@ test('FT-567: видимый «назад» и Back браузера на экр
       await build.waitFor({ timeout: 5000 });
     }
 
-    // Тренер: из «Расходов» — к разделу, откуда пришёл
+    // Тренер: учёт расходов живёт внутри «Сводки → Деньги»
     await phone.goto(origin + '/?mockRole=trainer');
     await phone.evaluate(() => localStorage.setItem('auth_token_v1', 'demo-session'));
     await phone.goto(origin + '/?mockRole=trainer');
-    await openTabOn(phone, 'Расписание');
-    await menu(/Расходы/);
+    await openTabOn(phone, 'Сводка');
+    await phone.getByRole('tab', { name: 'Деньги', exact: true }).click();
+    await phone.getByText('История и остальные показатели', { exact: true }).click();
+    await phone.getByRole('button', { name: 'Учёт расходов', exact: true }).click();
     assert.equal(await title(), 'Расходы');
-    await phone.getByRole('button', { name: 'Назад: Расписание' }).click();
-    // У расписания своей шапки нет (19.10.2026): строка месяца и сетка на весь экран
-    await phone.locator('.cal-screen .cal-top__title').waitFor({ timeout: 5000 });
-    assert.equal(await phone.locator('#root .app__header').first().isVisible(), false, 'шапка приложения над календарём не стоит');
+    await phone.getByRole('button', { name: 'Назад: Сводка' }).click();
+    await phone.getByRole('tab', { name: 'Деньги', exact: true }).waitFor({ timeout: 5000 });
 
     // Расписание → занятие → сразу программа этого клиента
     await openTabOn(phone, 'Расписание');
@@ -1538,7 +1552,7 @@ test('FT-567: видимый «назад» и Back браузера на экр
 
 const openTabOn = (p, label) => p.getByRole('button', { name: label, exact: true }).click();
 
-test('журнал тренировок открывается из меню по имени клиента', async () => {
+test('история тренировок открывается из карточки клиента', async () => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ru-RU', hasTouch: true, isMobile: true });
   const phone = await context.newPage();
   phone.on('pageerror', (error) => consoleErrors.push(String(error)));
@@ -1547,18 +1561,19 @@ test('журнал тренировок открывается из меню п�
     await phone.evaluate(() => localStorage.setItem('auth_token_v1', 'demo-session'));
     await phone.goto(origin + '/?mockRole=trainer');
 
-    await phone.getByRole('button', { name: 'Меню', exact: true }).click();
-    await phone.getByRole('button', { name: /Журнал тренировок/ }).click();
-    await phone.getByText('Выберите клиента — откроются все его занятия').waitFor({ timeout: 10000 });
-    await phone.waitForFunction(() => document.body.style.overflow !== 'hidden', null, { timeout: 5000 });
-
     const first = phone.locator('#root main:not([hidden]) .item').first();
     const name = (await first.locator('.item__name').textContent()).trim();
     await first.click();
-    await phone.getByRole('button', { name: 'Начать свободную тренировку' }).waitFor({ timeout: 10000 });
-    await assert.doesNotReject(phone.locator('#root').getByRole('heading', { name: 'Журнал · ' + name }).waitFor({ timeout: 5000 }), 'журнал этого клиента');
-    await phone.getByRole('button', { name: 'К списку клиентов' }).click();
-    await phone.getByText('Выберите клиента — откроются все его занятия').waitFor({ timeout: 5000 });
+    await phone.getByRole('tab', { name: 'Тренировки', exact: true }).click();
+    await phone.getByRole('tab', { name: /^Сделано/ }).click();
+    assert.ok(await phone.locator('.pc-sum, .pc-empty').count(), 'история или честное пустое состояние');
+    await assert.doesNotReject(phone.locator('#root .app__title', { hasText: name }).waitFor({ timeout: 5000 }), 'открыта карточка нужного клиента');
+    const weights = phone.getByRole('button', { name: 'Посмотреть веса' }).first();
+    if (await weights.count()) {
+      await weights.click();
+      await phone.getByRole('button', { name: 'Ещё', exact: true }).click();
+      await phone.getByRole('menuitem', { name: 'Удалить занятие', exact: true }).waitFor({ timeout: 5000 });
+    }
     if (process.env.SHOT_JOURNAL) await phone.screenshot({ path: process.env.SHOT_JOURNAL });
   } finally {
     await context.close();
@@ -1737,10 +1752,9 @@ test('мои тренировки: программа, прогресс, пит�
       }
     }
 
-    await phone.getByRole('button', { name: 'Меню', exact: true }).click();
-    await phone.getByRole('button', { name: /Журнал тренировок/ }).click();
-    await phone.getByText('Я · Константин').click();
-    await phone.getByRole('button', { name: 'К списку клиентов' }).waitFor({ timeout: 10000 });
+    await phone.getByRole('tab', { name: 'Тренировки', exact: true }).click();
+    await phone.getByRole('tab', { name: /^Сделано/ }).click();
+    assert.ok(await phone.locator('.pc-sum, .pc-empty').count(), 'в Мои тренировки есть история или пустое состояние');
   } finally {
     await context.close();
   }
@@ -2308,7 +2322,7 @@ test('отдых, свёрнутый у тренера, доживает до к
     // сначала «назад» к программе
     await phone.getByRole('button', { name: /^Назад/ }).first().click();
     await phone.getByRole('button', { name: 'Меню', exact: true }).click();
-    await phone.getByRole('button', { name: /Журнал тренировок/ }).click();
+    await phone.getByRole('button', { name: /^Настройки/ }).click();
     await phone.locator('.rest-pill').waitFor({ timeout: 5000 });
     if (process.env.SHOT_REST_PILL) await phone.screenshot({ path: process.env.SHOT_REST_PILL });
     await phone.clock.fastForward(200000);

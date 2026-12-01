@@ -12,7 +12,7 @@ import { Payments } from './Payments.jsx';
 import { Stories } from '../stories.jsx';
 import { TelegramTransferCard } from '../AuthTransfer.jsx';
 import { APP_VERSION } from '../version.js';
-import { BackButton, Chips, Drawer, Empty, ErrorState, Loading, Search, Section, Segmented, SubNav } from '../ui.jsx';
+import { BackButton, Chips, Empty, ErrorState, Loading, Search, Section, Segmented, SubNav } from '../ui.jsx';
 import { useData } from '../useData.js';
 import { apiMutate } from '../api.js';
 import { haptic } from '../telegram.js';
@@ -22,10 +22,9 @@ import { useKeptTabs } from '../keptTabs.js';
 import { useViewMotion, byOrder } from '../viewMotion.js';
 import NavTabs from '../NavTabs.jsx';
 import {
-  IconUsers, IconChart, IconSliders, IconMenu, IconClose, IconPhone, IconSearch, IconMoney,
-  IconPlan, IconCalendar, IconKey, IconProgress, IconEye, IconPalette, IconPlus, IconUserPlus, IconLink,
+  IconUsers, IconChart, IconSliders, IconMenu, IconPhone, IconSearch,
+  IconPlan, IconCalendar, IconKey, IconEye, IconPalette, IconPlus, IconUserPlus, IconLink,
 } from '../icons.jsx';
-import { WorkoutJournal } from '../client/screens.jsx';
 import { Deferred, lazyPage } from '../lazy.js';
 import Library, { LIBRARY_PANES } from './Library.jsx';
 import Schedule from './Schedule.jsx';
@@ -33,10 +32,12 @@ import Admin, { ADMIN_PANES, ADMIN_GROUPS, adminGroupOf, adminPanesOf } from './
 import TrainerProfile from './TrainerProfile.jsx';
 import Appearance from '../Appearance.jsx';
 import { screensNote } from '../native-bridge.js';
-import { useSelfCard, selfPick } from './selfCard.js';
+import { useSelfCard } from './selfCard.js';
 import './trainer.css';
 import { ChatInbox, TrainerChats, IconChats, useChatBadge, useChatInbox } from '../chat/ChatList.jsx';
 import { accountOf } from '../offline-account.js';
+import AppMenu from '../AppMenu.jsx';
+import LookActions from '../LookActions.jsx';
 
 // Игры тяжёлые (картинки, звук) — грузятся, только когда открыли вкладку
 const MyGames = lazyPage(() => import('./MyGames.jsx'));
@@ -95,20 +96,17 @@ const MENU = [
   // Свои тренировки тренера — как у клиента, но правит он сам. Пока
   // только владельцу: данные о здоровье других тренеров — после
   // юридической проверки (docs/legal/2026-09-28-my-workouts.md)
-  { id: 'my-workouts', label: 'Мои тренировки', note: 'Своя программа, прогресс и питание', Icon: IconPlan, owner: true },
-  { id: 'journal', label: 'Журнал тренировок', note: 'Все занятия клиента', Icon: IconProgress },
-  { id: 'expenses', label: 'Расходы', note: 'Аренда, реклама — всё, что съедает прибыль', Icon: IconMoney },
-  // Профиль для каталога (FT-548): клиенты видят его после проверки владельцем
-  { id: 'profile', label: 'Мой профиль', note: 'Как вас увидят клиенты в каталоге', Icon: IconUsers },
+  { id: 'my-workouts', label: 'Мои тренировки', Icon: IconPlan, owner: true, tone: 'var(--accent-fill)' },
   // «Клиентская версия» — не в меню, а кнопкой в карточке каждого клиента
   // (решение владельца 01.10.2026): заходят в неё через карточку
   // Панель владельца сервиса (FT-562): аналитика, тренеры, тарифы, флаги,
   // логи. Заявки тренеров и журнал действий теперь здесь же — вкладками
-  { id: 'admin', label: 'Управление', note: 'Аналитика, тренеры, тарифы, флаги, вид, версии', Icon: IconKey, owner: true },
-  // Тема и персональные цвета (21.10.2026) — тем же экраном, что у клиента
-  { id: 'appearance', label: 'Оформление', note: 'Тема и персональные цвета', Icon: IconPalette },
-  { id: 'settings', label: 'Настройки', note: 'Уведомления и выход', Icon: IconSliders },
+  { id: 'admin', label: 'Управление', Icon: IconKey, owner: true, tone: 'var(--goal-mass)' },
+  { id: 'settings', label: 'Настройки', note: 'Уведомления и выход', Icon: IconSliders, tone: 'var(--goal-tone)' },
 ];
+const PROFILE = { id: 'profile', label: 'Мой профиль', Icon: IconUsers };
+const APPEARANCE = { id: 'appearance', label: 'Оформление', Icon: IconPalette };
+const EXPENSES = { id: 'expenses', label: 'Расходы' };
 
 /** Клиенты: работающие и ушедшие — один список людей в двух состояниях,
  *  поэтому это подразделы одного раздела, а не соседние вкладки. */
@@ -168,7 +166,7 @@ function TrainerPanel({ me }) {
   // «Управление» — только когда сервер сам сказал owner: true: старый сервер
   // этих действий не знает, и пункт отвечал бы ошибкой
   const MENU_ITEMS = forRole(MENU, owner).filter((m) => m.id !== 'admin' || (me && me.owner === true));
-  const VIEWS = TABS.concat(MENU_ITEMS);
+  const VIEWS = TABS.concat(MENU_ITEMS, [PROFILE, APPEARANCE, EXPENSES]);
   const DASH = forRole(DASH_PANES, owner);
   const [view, setView] = useState('clients');
   const [clientPane, setClientPane] = useState('active');
@@ -385,6 +383,7 @@ function TrainerPanel({ me }) {
                 )}
               </div>
             )}
+            <LookActions onAppearance={() => go('appearance')} />
             <button
               className="icon-button"
               onClick={() => { setMenuOpen(true); haptic(); }}
@@ -514,7 +513,6 @@ function TrainerPanel({ me }) {
       {inMenu && (
       <main className="app__body" key={view}>
         {view === 'my-workouts' && <MyWorkouts />}
-        {view === 'journal' && <JournalScreen owner={owner} />}
         {view === 'expenses' && <Expenses />}
         {view === 'profile' && <TrainerProfile />}
         {view === 'admin' && owner && (
@@ -535,73 +533,17 @@ function TrainerPanel({ me }) {
 
       <TabBar tabs={TABS.map((t) => (t.id === 'chats' ? { ...t, badge: chatBadge } : t))} active={view} onSelect={go} />
 
-      <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} label="Меню">
-        <div className="menu__head">
-          <span className="menu__title">Ещё</span>
-          <button className="icon-button" onClick={() => { setMenuOpen(false); haptic(); }} aria-label="Закрыть меню">
-            <IconClose size={20} />
-          </button>
-        </div>
-
-        <div className="menu__list">
-          {MENU_ITEMS.map((m) => {
-            const Icon = m.Icon;
-            const active = m.id === view;
-            return (
-              <button
-                key={m.id}
-                className={'menu__item' + (active ? ' menu__item--active' : '')}
-                onClick={() => go(m.id)}
-                aria-current={active ? 'page' : undefined}
-              >
-                <span className="menu__icon"><Icon size={20} /></span>
-                <span className="menu__text">
-                  <span className="menu__label">{m.label}</span>
-                  <span className="menu__note">{m.note}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Версия — внизу меню, самой тихой строкой.
-            Она нужна не каждый день, а в один конкретный момент: когда
-            что-то не показывается и надо понять, та ли это сборка.
-            Поэтому место — последнее, а вид — приглушённый. */}
-        <p className="menu__version">Версия {APP_VERSION}{screensNote()}</p>
-      </Drawer>
+      <AppMenu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        profile={{ ...PROFILE, name: me.name, note: owner ? 'Владелец · открыть профиль' : 'Тренер · открыть профиль' }}
+        groups={[{ title: 'Работа', items: MENU_ITEMS }]}
+        active={view}
+        onSelect={go}
+        version={`Версия ${APP_VERSION}${screensNote()}`}
+      />
     </div>
     </>
-  );
-}
-
-/**
- * Журнал тренировок из бокового меню (решение владельца 28.09.2026):
- * выбрал клиента по имени — открылся его журнал. Это тот же журнал, что
- * по кнопке во вкладке «Тренировки» карточки: занятие одно, правка в
- * любом месте — правка его же.
- */
-function JournalScreen({ owner }) {
-  const [client, setClient] = useState(null);
-  // Свой журнал владельца — первым в списке («Мои тренировки»)
-  const self = useSelfCard(owner);
-  if (client) {
-    return (
-      <Section title={'Журнал · ' + client.name}>
-        <Deferred fallback={<Loading lead={false} rows={4} />}>
-          <WorkoutJournal key={client.row} clientRow={client.row} launch={null} backLabel="К списку клиентов" onClose={() => setClient(null)} />
-        </Deferred>
-      </Section>
-    );
-  }
-  return (
-    <ClientPicker
-      title="Журнал тренировок"
-      note="Выберите клиента — откроются все его занятия"
-      action="Открыть журнал"
-      first={selfPick(self.card)}
-      onSelect={setClient}
-    />
   );
 }
 

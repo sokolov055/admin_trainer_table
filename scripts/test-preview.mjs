@@ -120,5 +120,25 @@ test('обычный клиент остаётся на собственных �
   assert.equal(tree.root.findByProps({ 'data-screen-row': 'self' }).props['data-client-view'], 'no');
   // Перенос входа из Telegram убран вместе с Telegram (27.09.2026)
   assert.equal(tree.root.findAll((node) => text(node) === 'transfer-card').length, 0);
-  tree.unmount();
+
+  globalThis.document = {
+    body: { style: {} },
+    activeElement: null,
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  await act(async () => {
+    tree.root.findAll((node) => node.props && node.props['aria-label'] === 'Меню')[0].props.onClick();
+  });
+  const menuLabels = tree.root.findAll((node) => node.props && node.props.className === 'app-menu__tile-label')
+    .map((node) => node.children.join(''));
+  assert.ok(menuLabels.includes('Мой тренер'));
+  assert.ok(menuLabels.includes('Как пользоваться'));
+  assert.ok(menuLabels.includes('Настройки'));
+  assert.ok(!menuLabels.includes('Оформление'), 'оформление открывается из шапки, не из меню');
+  assert.ok(!menuLabels.includes('Семья'), 'семья не показывается без участников');
+  assert.ok(!menuLabels.includes('Игры'), 'игры не показываются без доступа');
+  assert.equal(tree.root.findAll((node) => node.type === 'button' && node.props['aria-label'] === 'Оформление').length, 1);
+  await act(async () => tree.unmount());
+  delete globalThis.document;
 });

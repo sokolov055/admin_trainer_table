@@ -9,10 +9,10 @@ import { useBackGesture, useTabGesture, rememberTab, captureScreen } from '../ge
 import TabBar from '../TabBar.jsx';
 import { useKeptTabs } from '../keptTabs.js';
 import { useViewMotion } from '../viewMotion.js';
-import { IconHome, IconPlan, IconProgress, IconNutrition, IconBack, IconUser, IconUsers, IconMenu, IconClose, IconSliders, IconPhone, IconLink, IconGuide, IconPalette } from '../icons.jsx';
+import { IconHome, IconPlan, IconProgress, IconNutrition, IconBack, IconUser, IconUsers, IconMenu, IconSliders, IconPhone, IconLink, IconGuide, IconPalette } from '../icons.jsx';
 import { canOpenInApp } from '../open-in-app.js';
 import { showAppHint } from '../AppHint.jsx';
-import { BackButton, Drawer, Section, SignOut, Loading } from '../ui.jsx';
+import { BackButton, Section, SignOut, Loading } from '../ui.jsx';
 import { APP_VERSION } from '../version.js';
 import { screensNote } from '../native-bridge.js';
 import Profile from './Profile.jsx';
@@ -56,6 +56,8 @@ import QuickAdd from './QuickAdd.jsx';
 import { requestQuick } from '../quick-actions.js';
 import { PlusMoments, PlusStatus, MarketingSwitch } from '../plus.jsx';
 import { setRights, useRights } from '../rights.js';
+import AppMenu from '../AppMenu.jsx';
+import LookActions from '../LookActions.jsx';
 import './overview.css';
 import './client-menu.css';
 
@@ -91,15 +93,15 @@ const TABS = [
  * «Кто я» и «как приложение себя ведёт» по-прежнему разные пункты:
  * зашедший включить уведомления не должен листать свой рост и телефон.
  */
+const PROFILE = { id: 'profile', label: 'Мои данные', note: 'Открыть профиль', Icon: IconUser };
+const APPEARANCE = { id: 'appearance', label: 'Оформление', Icon: IconPalette };
+const SETTINGS = { id: 'settings', label: 'Настройки', note: 'Уведомления, подключения, поддержка', Icon: IconSliders, tone: 'var(--goal-cut)' };
 const MENU = [
   // Журнала тренировок у клиента в меню нет (решение владельца 01.10.2026):
   // всё проведённое, со свободными тренировками и повторами, — во вкладке
-  // «Тренировки» → «Выполненные», свободная тренировка — кнопкой там же.
-  // У тренера журнал клиентов в меню остался
-  { id: 'profile', label: 'Мои данные', note: 'Рост, телефон, почта, здоровье', Icon: IconUser },
-  // Тема и персональные цвета — свой пункт (21.10.2026), а не строка настроек
-  { id: 'appearance', label: 'Оформление', note: 'Светлая или тёмная, цвета и темы', Icon: IconPalette },
-  { id: 'settings', label: 'Настройки', note: 'Уведомления, подключения, поддержка', Icon: IconSliders },
+  // «Тренировки» → «Сделано», свободная тренировка — кнопкой там же.
+  // У тренера тот же путь внутри карточки клиента; общего журнала нет.
+  SETTINGS,
 ];
 
 // Игры — общий список с «Моими тренировками» владельца (game-icons.jsx).
@@ -111,11 +113,11 @@ const GAMES = GAME_ITEMS.map((g) => ({ ...g, game: true }));
 
 // Семья — в меню, только если тренер открыл её этому человеку и в ней
 // есть кого показать. Пустой пункт «Семья» у одиночки только сбивал бы.
-const FAMILY = { id: 'family', label: 'Семья', note: 'Тренировки и прогресс близких', Icon: IconUsers };
+const FAMILY = { id: 'family', label: 'Семья', Icon: IconUsers, tone: 'var(--goal-cut)' };
 
 // Тренер и ID для привязки — только в своём кабинете: у участника пары и
 // у тренера, открывшего карточку, привязываться нечему
-const TRAINER = { id: 'trainer', label: 'Мой тренер', note: 'ID и привязка к тренеру', Icon: IconLink };
+const TRAINER = { id: 'trainer', label: 'Мой тренер', Icon: IconLink, tone: 'var(--accent-fill)' };
 
 /**
  * Чат с тренером (FT-808): только в своём кабинете — не в карточке клиента у
@@ -254,12 +256,12 @@ function ClientCabinet({ me, clientRow, preview }) {
   // Часы — только в приложении на iPhone
   const tours = mine ? tourSections({ ios: iosApp() }) : [];
   const guideFrames = ((storyTopics || []).find((t) => t.id === 'guide') || {}).frames || [];
-  const guide = { id: 'guide', label: 'Как пользоваться', note: tours.length ? 'Короткие туры и инструкция' : guideNote(storyTopics), Icon: IconGuide };
+  const guide = { id: 'guide', label: 'Как пользоваться', note: tours.length ? 'Короткие туры и инструкция' : guideNote(storyTopics), Icon: IconGuide, tone: 'var(--goal-tone)' };
   // Согласие по новым правилам ещё не подтверждено — сначала оно
   // «Глазами клиента» — меню как у клиента, с «Моим тренером» (03.10.2026)
-  const menu = [...(familyMembers.length ? [FAMILY] : []), ...MENU, ...(tours.length || hasGuide(storyTopics) ? [guide] : []), ...(own || (preview && !(me && me.member)) ? [TRAINER] : []), ...android];
+  const menu = [...(own || (preview && !(me && me.member)) ? [TRAINER] : []), ...(familyMembers.length ? [FAMILY] : []), ...(tours.length || hasGuide(storyTopics) ? [guide] : []), ...MENU];
   const games = plankEnabled ? GAMES : [];
-  const VIEWS = TABS.concat(menu, games, plankEnabled ? [GAMES_HUB] : []);
+  const VIEWS = TABS.concat([PROFILE, APPEARANCE], menu, games, plankEnabled ? [GAMES_HUB] : []);
 
   // «Мои данные» и «Настройки» открываются из меню поверх вкладок:
   // смахнуть вправо — вернуться на ту вкладку, где был человек
@@ -413,26 +415,6 @@ function ClientCabinet({ me, clientRow, preview }) {
     </>
   );
 
-  // Пункт бокового меню; игры — с картинкой (game-icons.jsx), остальные — значком
-  const menuItem = (m) => {
-    const Icon = m.Icon;
-    const active = m.id === view;
-    return (
-      <button
-        key={m.id}
-        className={'menu__item' + (m.game ? ' menu__item--game' : '') + (active ? ' menu__item--active' : '')}
-        onClick={() => (m.action ? (setMenuOpen(false), m.action()) : go(m.id))}
-        aria-current={active ? 'page' : undefined}
-      >
-        <span className="menu__icon"><Icon size={m.game ? 44 : 20} /></span>
-        <span className="menu__text">
-          <span className="menu__label">{m.label}</span>
-          <span className="menu__note">{m.note}</span>
-        </span>
-      </button>
-    );
-  };
-
   return (
     <GamesNav.Provider value={openGames}>
     <div className="app">
@@ -474,6 +456,7 @@ function ClientCabinet({ me, clientRow, preview }) {
             <p className="app__subtitle">{onTab ? current.label : me.name}</p>
           </div>
           <ChatButton />
+          <LookActions onAppearance={() => go('appearance')} />
           <button
             className="icon-button"
             onClick={() => { setMenuOpen(true); haptic(); }}
@@ -486,27 +469,15 @@ function ClientCabinet({ me, clientRow, preview }) {
         </div>
       </header>
 
-      <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} label="Меню">
-        <div className="menu__head">
-          <span className="menu__title">Ещё</span>
-          <button className="icon-button" onClick={() => { setMenuOpen(false); haptic(); }} aria-label="Закрыть меню">
-            <IconClose size={20} />
-          </button>
-        </div>
-
-        {/* Колонка значков одной ширины у всех пунктов (client-menu.css):
-            текст не прыгает между строками со значком и с картинкой игры */}
-        <div className="menu__list client-menu">
-          {menu.map(menuItem)}
-        </div>
-        {games.length > 0 && (
-          <div className="client-menu__group">
-            <div className="menu__list client-menu">{menuItem(GAMES_HUB)}</div>
-          </div>
-        )}
-
-        <p className="menu__version">Версия {APP_VERSION}{screensNote()}</p>
-      </Drawer>
+      <AppMenu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        profile={{ ...PROFILE, name: me.name }}
+        groups={[{ title: 'Разделы', items: [...menu, ...(games.length ? [{ ...GAMES_HUB, tone: 'var(--goal-lose)' }] : [])] }]}
+        active={view}
+        onSelect={go}
+        version={`Версия ${APP_VERSION}${screensNote()}`}
+      />
 
       {guideOpen && <GuideViewer topics={storyTopics} start={guideAt} onClose={() => setGuideAt(null)} onOpen={openFromStory} />}
 
@@ -650,6 +621,11 @@ function ClientCabinet({ me, clientRow, preview }) {
               {!preview && pushSupported() && <PushSetting clientRow={clientRow} legend="Уведомления с сервера" />}
             </Section>
             <Section title="Поддержка">
+              {android.length > 0 && (
+                <button type="button" className="button button--block" onClick={android[0].action}>
+                  <IconPhone size={18} />Приложение для Android
+                </button>
+              )}
               <Support disabled={!!preview} />
             </Section>
 

@@ -1230,6 +1230,187 @@ button, input, select, textarea { font-family: inherit; }
 /* Пояснение — тем же --accent-ink без прозрачности: с 70% было 2,6:1 (аудит 24.10.2026) */
 .menu__item--active .menu__note { color: var(--accent-ink); }
 
+/* Плиточное меню FT-823: действие узнаётся значком и цветом, а не строкой
+   пояснения. Сетка перестраивается сама, если «Семья» или «Игры» недоступны. */
+.look-actions {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+
+.look-actions__button {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  color: var(--text-secondary);
+}
+
+.look-actions__button:disabled {
+  cursor: default;
+  opacity: .55;
+}
+
+.app-menu__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-bottom: var(--space-3);
+  padding-left: var(--space-3);
+}
+
+.app-menu__title {
+  font-size: var(--text-md);
+  font-weight: 650;
+  letter-spacing: -0.014em;
+}
+
+.app-menu__profile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  margin-bottom: var(--space-5);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--accent-fill) 45%, var(--border));
+  border-radius: var(--radius-lg);
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  text-align: left;
+  transition: transform var(--dur-press) var(--ease-out);
+}
+
+.app-menu__profile:active,
+.app-menu__tile:active { transform: scale(0.97); }
+
+.app-menu__avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: color-mix(in srgb, white 18%, transparent);
+  font-size: var(--text-base);
+  font-weight: 750;
+}
+
+.app-menu__profile-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-menu__profile-name {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-menu__profile-note {
+  margin-top: 1px;
+  color: color-mix(in srgb, var(--accent-text) 82%, transparent);
+  font-size: var(--text-sm);
+}
+
+.app-menu__profile-arrow {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.app-menu__groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.app-menu__group-title {
+  margin: 0 0 7px;
+  padding-left: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.app-menu__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.app-menu__tile {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 116px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--menu-tile) 16%, var(--surface));
+  color: var(--text);
+  text-align: left;
+  transition: transform var(--dur-press) var(--ease-out),
+              background-color var(--dur) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.app-menu__tile::before {
+  content: '';
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  top: -34px;
+  right: -30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--menu-tile) 26%, transparent);
+  transition: transform 500ms var(--ease-out);
+}
+
+.app-menu__tile:nth-child(odd):last-child {
+  grid-column: 1 / -1;
+  min-height: 92px;
+}
+
+.app-menu__tile--active {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--menu-tile) 72%, transparent);
+}
+
+.app-menu__tile-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: var(--menu-tile);
+  color: white;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--menu-tile) 28%, transparent);
+}
+
+.app-menu__tile-label {
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-menu__tile:hover {
+    background: color-mix(in srgb, var(--menu-tile) 23%, var(--surface));
+  }
+  .app-menu__tile:hover::before { transform: scale(1.35) translate(-8px, 8px); }
+}
+
 /* ==========================================================================
    Настройка
    ========================================================================== */

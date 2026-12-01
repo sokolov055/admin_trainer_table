@@ -2511,8 +2511,13 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
                 {moreOpen && <>
                   <div className="workout__more-scrim" onClick={closeMore} aria-hidden="true" />
                   <div className={'workout__menu' + (moreLeaving ? ' workout__menu--leaving' : '')} role="menu" aria-label="Ещё">
-                    {!asClient && <button type="button" role="menuitem" className="workout__menu-item" onClick={() => { closeMore(); pickFromButton(); }}>Выбрать упражнения</button>}
-                    <button type="button" role="menuitem" className="workout__menu-item workout__menu-item--critical" onClick={() => { closeMore(); setConfirm('cancel'); }}>Отменить занятие</button>
+                    {editable && !asClient && <button type="button" role="menuitem" className="workout__menu-item" onClick={() => { closeMore(); pickFromButton(); }}>Выбрать упражнения</button>}
+                    {editable && <button type="button" role="menuitem" className="workout__menu-item workout__menu-item--critical" onClick={() => { closeMore(); setConfirm('cancel'); }}>Отменить занятие</button>}
+                    {!editable && !asClient && <button type="button" role="menuitem" className="workout__menu-item workout__menu-item--critical" onClick={() => {
+                      closeMore();
+                      erase.remove(s.id, s.id, 'Занятие удалено');
+                      store(null);
+                    }}>Удалить занятие</button>}
                   </div>
                 </>}
 </div>;
@@ -2556,6 +2561,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
               : moreMenu}
             <button type="button" className={'button workout__finish-btn' + (stats.total && !stats.pending ? ' button--primary workout__finish-btn--ready' : ' button--ghost')} onClick={() => setConfirm('complete')}>Завершить</button>
           </>}
+          {!editable && !asClient && moreMenu}
           {!editable && <button type="button" className="button button--primary workout__finish-btn" disabled={busy || !!conflict} onClick={resume}>Продолжить</button>}
         </div>
         {editable && confirm && <div className="workout__confirm" role="alertdialog" aria-label={confirm === 'complete' ? 'Завершить тренировку' : 'Отменить занятие'}>

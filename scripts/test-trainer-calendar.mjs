@@ -72,7 +72,7 @@ const output = await build({
           contents: `import React from 'react'; const I=()=> <i />;
             export const IconPlus=I; export const IconUsers=I; export const IconChart=I; export const IconLog=I; export const IconSheet=I;
             export const IconSliders=I; export const IconMenu=I; export const IconClose=I; export const IconBack=I;
-            export const IconPhone=I; export const IconSearch=I; export const IconMoney=I; export const IconRefresh=I; export const IconPlan=I; export const IconCalendar=I; export const IconKey=I; export const IconProgress=I; export const IconEye=I; export const IconPalette=I; export const IconUserPlus=I; export const IconLink=I;`,
+            export const IconPhone=I; export const IconSearch=I; export const IconMoney=I; export const IconRefresh=I; export const IconPlan=I; export const IconCalendar=I; export const IconKey=I; export const IconProgress=I; export const IconEye=I; export const IconPalette=I; export const IconMoon=I; export const IconSunrise=I; export const IconUserPlus=I; export const IconLink=I;`,
         };
         if (args.path === 'chat') return { loader: 'jsx', contents: `export const ChatInbox=({children})=>children; export const TrainerChats=()=>null; export const IconChats=()=>null; export const useChatBadge=()=>0; export const useChatInbox=()=>({ enabled: false, chats: [], unread: 0, setNavigator: ()=>{} });` };
         if (args.path === 'my-games') return { loader: 'jsx', contents: 'export default () => null;' };
@@ -92,7 +92,7 @@ const output = await build({
         if (args.path === 'appearance') return { loader: 'jsx', contents: `export default () => null;` };
         if (args.path === 'version') return { contents: `export const APP_VERSION='test';` };
         if (args.path === 'data') return { contents: `export const useData=()=>({loading:false,data:{clients:[]},error:null,reload(){}});` };
-        if (args.path === 'telegram') return { contents: `export const haptic=()=>{};` };
+        if (args.path === 'telegram') return { contents: `export const haptic=()=>{}; export const getThemeMode=()=> 'auto'; export const setThemeMode=(value)=>value;` };
         return null;
       });
     },
@@ -154,9 +154,12 @@ test('тренер не владелец: календарь не пересчи
   });
 
   assert.equal(calls, 0, 'общий пересчёт доступен только владельцу');
-  const labels = tree.root.findAll((node) => node.props && node.props.className === 'menu__label')
+  const labels = tree.root.findAll((node) => node.props && node.props.className === 'app-menu__tile-label')
     .map((node) => node.children.join(''));
-  assert.ok(labels.includes('Расходы'));
+  assert.ok(!labels.includes('Расходы'));
+  assert.ok(!labels.includes('Журнал тренировок'));
+  assert.ok(!labels.includes('Оформление'));
+  assert.ok(labels.includes('Настройки'));
   assert.ok(!labels.includes('Логи'));
   assert.ok(!labels.includes('Управление'), 'панели владельца у тренера нет');
 
@@ -165,7 +168,7 @@ test('тренер не владелец: календарь не пересчи
   await act(async () => {
     tree = renderer.create(React.createElement(TrainerApp, { me: { name: 'Константин', owner: true } }));
   });
-  const ownerLabels = tree.root.findAll((node) => node.props && node.props.className === 'menu__label')
+  const ownerLabels = tree.root.findAll((node) => node.props && node.props.className === 'app-menu__tile-label')
     .map((node) => node.children.join(''));
   assert.ok(ownerLabels.includes('Управление'), 'у владельца — есть');
   // Логи — вкладкой в «Управлении», отдельного пункта меню нет (FT-562)
