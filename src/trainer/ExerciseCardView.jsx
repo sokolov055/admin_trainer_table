@@ -8,6 +8,7 @@ import { haptic } from '../telegram.js';
 import { MachinesEditor, AlternativesEditor } from './MachinesEditor.jsx';
 import { linesOf, cardFacts, showSetup, commonNotice, removeLabel } from './exercise-view-model.js';
 import './exercises-lib.css';
+import LibraryShare from './LibraryShare.jsx';
 
 function Box({ icon, title, children, className = '' }) {
   return <section className={'elib-box ' + className}>
@@ -41,6 +42,7 @@ export default function ExerciseCardView({ exercise: e, owner, all, onBack, onEd
       <h2 className="elib-hero__name">{e.name}</h2>
       <dl className="elib-stats">{cardFacts(e).map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
     </section>
+    {e.mine && <LibraryShare kind="exercise" id={e.id} variant="inline" />}
 
     {e.media
       ? <div className="elib-media"><Media media={e.media} />{MEDIA_CAPTION[e.media.kind] && <span className="elib-media__cap">{MEDIA_CAPTION[e.media.kind]}</span>}</div>

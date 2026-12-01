@@ -11,6 +11,7 @@ import { GoalIcon } from './ProgramList.jsx';
 import { Muscles, ExerciseRow, Toggle } from './ProgramView.jsx';
 import { exercisesOf, setsOf, startsSuperset } from './workout-view-model.js';
 import './programs-lib.css';
+import LibraryShare from './LibraryShare.jsx';
 
 /**
  * Экран тренировки «Библиотеки» (этап 2 макета trainirovki-library-v2,
@@ -107,9 +108,12 @@ export default function WorkoutView({ id, onBack, onEdit, onAssign, onCopied, on
       <Hero t={t} exercises={exercises} sets={sets} minutes={minutes} programs={programs} />
 
       {t.mine && (
-        <div className="plib-togs">
-          <Toggle on={!!t.isPublic} icon={<IconUsers size={18} />} hint="скопируют с вашим именем" onChange={(v) => setFlag({ isPublic: v })}>Общая для тренеров</Toggle>
-        </div>
+        <>
+          <div className="plib-togs">
+            <Toggle on={!!t.isPublic} icon={<IconUsers size={18} />} hint="скопируют с вашим именем" onChange={(v) => setFlag({ isPublic: v })}>Общая для всех</Toggle>
+          </div>
+          <LibraryShare kind="template" id={t.id} variant="inline" />
+        </>
       )}
       {failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}
       {t.description && <p className="plib-desc">{t.description}</p>}

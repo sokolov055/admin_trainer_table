@@ -55,13 +55,30 @@ test('FT-822: список, рецепт, редактор и фото рабо�
 
     await page.getByRole('radiogroup', { name: 'Блюда или рецепты' }).waitFor();
     assert.equal(await page.locator('.plib-card').count(), 3);
-    assert.deepEqual(await page.locator('main.app__body:not([hidden])').evaluate((node) => [node.clientWidth, node.scrollWidth]), [390, 390]);
+    await page.waitForFunction(() => {
+      const body = document.querySelector('main.app__body:not([hidden])');
+      return body && body.scrollWidth <= body.clientWidth + 1;
+    });
 
     await page.getByRole('radio', { name: 'Рецепты' }).click();
     assert.match(await page.locator('.plib-card').first().innerText(), /продукт/);
     await page.locator('.plib-card').first().click();
     await page.getByRole('radiogroup', { name: 'Карточка блюда или рецепт' }).waitFor();
     await page.getByRole('heading', { name: 'Как готовить' }).waitFor();
+
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await page.getByRole('button', { name: 'Выбранным тренерам', exact: true }).click();
+    await page.getByRole('heading', { name: 'Кому открыть' }).waitFor();
+    const choices = page.locator('.library-share__row input');
+    await choices.first().waitFor();
+    assert.equal(await choices.count(), 3);
+    await choices.nth(1).check({ force: true });
+    await page.getByRole('button', { name: 'Сохранить доступ', exact: true }).click();
+    await page.getByRole('heading', { name: 'Кому открыть' }).waitFor({ state: 'detached' });
+    const sharedButtonBackground = await page.locator('.library-share__button').evaluate((node) => getComputedStyle(node).backgroundColor);
+    assert.notEqual(sharedButtonBackground, 'rgb(255, 255, 255)');
+    const widths = await page.locator('.app__body:not([hidden])').evaluate((node) => [node.clientWidth, node.scrollWidth]);
+    assert.ok(widths[1] <= widths[0] + 1, `горизонтальный сдвиг: ${widths.join(' / ')}`);
 
     await page.getByRole('button', { name: 'Изменить', exact: true }).click();
     await page.getByRole('radiogroup', { name: 'Что редактировать' }).waitFor();

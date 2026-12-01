@@ -1,0 +1,29 @@
+.library-share { display: grid; gap: var(--space-3); }
+.library-share > .small { margin: 0; }
+.library-share__button { display: flex; align-items: center; gap: var(--space-2); }
+.library-share__button > span { flex: 1; min-width: 0; }
+.library-share__button b { font: inherit; }
+.library-share__opener {
+  width: 100%; min-height: 44px; margin: 0 0 var(--space-3); display: flex; align-items: center; gap: var(--space-2);
+  padding: 10px var(--space-3); border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); color: var(--text-secondary); font: inherit; font-size: var(--text-sm); font-weight: 650; text-align: left;
+}
+.library-share__opener > svg { flex: none; color: var(--accent); }
+.library-share__opener > span { flex: 1; min-width: 0; }
+.library-share__opener b, .library-share__opener small { display: block; }
+.library-share__opener b { color: var(--text); }
+.library-share__opener small { color: var(--text-muted); font-size: var(--text-xs); font-weight: 500; }
+.library-share__list { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.library-share__row { position: relative; min-height: 52px; display: flex; align-items: center; gap: var(--space-3); padding: 9px var(--space-3); cursor: pointer; }
+.library-share__row + .library-share__row { border-top: 1px solid var(--border); }
+.library-share__avatar { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-wash); color: var(--accent-ink); font-weight: 750; }
+.library-share__name { flex: 1; min-width: 0; font-weight: 650; }
+.library-share__row input { position: absolute; opacity: 0; pointer-events: none; }
+.library-share__check { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 1.5px solid var(--field-line); border-radius: var(--radius-xs); color: var(--accent-text); }
+.library-share__row.is-on .library-share__check { border-color: var(--accent-fill); background: var(--accent-fill); }
+.library-share__row:focus-within { outline: 3px solid var(--focus); outline-offset: -3px; }
+.library-share__save { margin-top: var(--space-1); }
+
+@media (hover: hover) and (pointer: fine) {
+  .library-share__row:hover { background: var(--surface-hover); }
+}

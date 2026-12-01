@@ -23,6 +23,7 @@ import { Tiles } from './ProgramList.jsx';
 /* plib-* — общий язык списков «Программ»; meal-* — приёмы пищи */
 import './programs-lib.css';
 import './dishes-lib.css';
+import LibraryShare from './LibraryShare.jsx';
 
 /**
  * Блюда для рациона клиентов (Шаблоны → Блюда).
@@ -94,7 +95,8 @@ export default function Dishes() {
 
   const current = open ? dishes.find((d) => d.id === open) : null;
   if (current) {
-    return <DishView dish={current} initialMode={mode} onBack={() => setOpen(null)} onEdit={(nextMode) => setEditing({ ...current, mode: nextMode })} onChanged={reload} />;
+    return <DishView dish={current} initialMode={mode} onBack={() => setOpen(null)} onEdit={(nextMode) => setEditing({ ...current, mode: nextMode })}
+      onCopy={(nextMode) => setEditing({ copy: current, mode: nextMode })} onChanged={reload} />;
   }
 
   const scopeOf = (d) => d.scope || 'mine';
@@ -215,7 +217,7 @@ export default function Dishes() {
           </button>
         );
         return (
-          <SwipeRow key={d.id} className="plib-row plib-swipe" disabled={busyId === d.id} extra={swipeExtra(d)}>
+          <SwipeRow key={d.id} className="plib-row plib-swipe" disabled={busyId === d.id} extra={d.editable === false ? null : swipeExtra(d)}>
             {card}
           </SwipeRow>
         );
@@ -403,11 +405,13 @@ function DishCover({ dish, className, children }) {
   );
 }
 
-function DishView({ dish, initialMode = 'dish', onBack, onEdit, onChanged }) {
+function DishView({ dish, initialMode = 'dish', onBack, onEdit, onCopy, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
   const [mode, setMode] = useState(initialMode);
   const totalGrams = dish.items.reduce((sum, item) => sum + Number(item.grams || 0), 0);
+  const mine = dish.editable === undefined ? (dish.scope || 'mine') === 'mine' : !!dish.editable;
+  const shareable = dish.shareable === undefined ? mine : !!dish.shareable;
 
   const setStatus = async (status) => {
     setBusy(true);
@@ -494,13 +498,18 @@ function DishView({ dish, initialMode = 'dish', onBack, onEdit, onChanged }) {
         {failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}
 
         <div className="library__actions">
-          {dish.status !== 'published' && (
-            <button className="button button--primary" disabled={busy} onClick={() => setStatus('published')}>Опубликовать</button>
+          {mine ? <>
+            {dish.status !== 'published' && (
+              <button className="button button--primary" disabled={busy} onClick={() => setStatus('published')}>Опубликовать</button>
+            )}
+            <button className="button" disabled={busy} onClick={() => onEdit(mode)}>Изменить</button>
+            {dish.status !== 'hidden'
+              ? <button className="button button--ghost" disabled={busy} onClick={() => setStatus('hidden')}>Скрыть</button>
+              : <button className="button button--ghost" disabled={busy} onClick={() => setStatus('draft')}>В черновики</button>}
+            {shareable && <LibraryShare kind="dish" id={dish.id} />}
+          </> : (
+            <button className="button button--primary" disabled={busy} onClick={() => onCopy(mode)}><IconCopy size={17} />К себе</button>
           )}
-          <button className="button" disabled={busy} onClick={() => onEdit(mode)}>Изменить</button>
-          {dish.status !== 'hidden'
-            ? <button className="button button--ghost" disabled={busy} onClick={() => setStatus('hidden')}>Скрыть</button>
-            : <button className="button button--ghost" disabled={busy} onClick={() => setStatus('draft')}>В черновики</button>}
         </div>
         <p className="small muted">КБЖУ и метки считаются из состава: поправите граммы — цифры пересчитаются сами.</p>
       </Panel>

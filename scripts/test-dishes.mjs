@@ -316,7 +316,7 @@ test('лист «Новое блюдо»: копия — выбор похоже
 
 test('FT-822: «Блюда / Рецепты» и «Мои / Общие» показывают две стороны одной записи', async () => {
   list = {
-    dishes: dishes.map((dish) => ({ ...dish, scope: dish.id === 3 ? 'common' : 'mine', photo: dish.id === 1 ? '/media/dish.jpg' : '' })),
+    dishes: dishes.map((dish) => ({ ...dish, scope: dish.id === 3 ? 'common' : 'mine', editable: dish.id !== 3, photo: dish.id === 1 ? '/media/dish.jpg' : '' })),
     foods: [],
   };
   const tree = await render();
@@ -332,4 +332,5 @@ test('FT-822: «Блюда / Рецепты» и «Мои / Общие» пок�
   await act(async () => { common.props.onClick(); });
   assert.equal(cards(tree).length, 1);
   assert.match(text(cards(tree)[0]), /Запечённая рыба с овощами/);
+  assert.equal(byAria(tree, 'Скрыть «Запечённая рыба с овощами»').length, 0, 'у общей записи нет неработающего смахивания статуса');
 });

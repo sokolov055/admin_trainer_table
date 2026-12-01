@@ -1270,6 +1270,12 @@ function demoEditable(id) {
 }
 
 let demoHidden = new Set();
+const demoLibraryShares = new Map();
+const demoLibraryTrainers = [
+  { id: 21, name: 'Мария' },
+  { id: 22, name: 'Андрей' },
+  { id: 23, name: 'Кира' },
+];
 // Похожие упражнения объединены (демо): группа больше не показывается
 let demoMerged = false;
 
@@ -2838,6 +2844,17 @@ const MOCK = {
     return demoTemplateSave({ ...source, id: undefined, isPublic: false });
   },
   'library.template.fromClient': (params) => demoTemplateSave({ kind: params.kind || 'program', title: params.title, goal: params.goal, isPublic: params.isPublic, blocks: demoBlocks }),
+  'library.share.get': (params) => {
+    const key = params.kind + ':' + params.id;
+    const selected = demoLibraryShares.get(key) || new Set();
+    return { kind: params.kind, id: String(params.id), selectedCount: selected.size, trainers: demoLibraryTrainers.map((t) => ({ ...t, selected: selected.has(t.id) })) };
+  },
+  'library.share.save': (params) => {
+    const key = params.kind + ':' + params.id;
+    const selected = new Set((params.trainerIds || []).filter((id) => demoLibraryTrainers.some((t) => t.id === Number(id))).map(Number));
+    demoLibraryShares.set(key, selected);
+    return { kind: params.kind, id: String(params.id), selectedCount: selected.size };
+  },
   'plan.fromTemplate': (params) => {
     // Как сервер: назначенная программа закрывает заявку клиента на неё (FT-497)
     mockWishes.filter((w) => w.templateId === Number(params.templateId) && w.status !== 'done').forEach((w) => {

@@ -17,6 +17,7 @@ import { weeksOf, muscleLoad, gapsLine, schemeOf, clientsLine, LOAD_WORD } from 
 import { slotTones, slotClass, LOAD_GROUP_TONE } from '../data-tones.js';
 import { GoalIcon, LevelBars } from './ProgramList.jsx';
 import './programs-lib.css';
+import LibraryShare from './LibraryShare.jsx';
 
 /**
  * Экран программы «Библиотеки» (этап 2 макета templates-programs-2026-11-17,
@@ -284,10 +285,13 @@ export default function ProgramView({ id, onBack, onEdit, onAssign, onCopied, on
       <Hero t={t} />
 
       {t.mine && (
-        <div className="plib-togs">
-          <Toggle on={!!t.forClients} icon={<IconEye size={18} />} onChange={(v) => setFlag({ forClients: v })}>Видят клиенты</Toggle>
-          <Toggle on={!!t.isPublic} icon={<IconUsers size={18} />} onChange={(v) => setFlag({ isPublic: v })}>Общая</Toggle>
-        </div>
+        <>
+          <div className="plib-togs">
+            <Toggle on={!!t.forClients} icon={<IconEye size={18} />} onChange={(v) => setFlag({ forClients: v })}>Видят клиенты</Toggle>
+            <Toggle on={!!t.isPublic} icon={<IconUsers size={18} />} onChange={(v) => setFlag({ isPublic: v })}>Общая для всех</Toggle>
+          </div>
+          <LibraryShare kind="template" id={t.id} variant="inline" />
+        </>
       )}
       {failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}
       {done && <Note tone="good" icon={IconCheck}>{done}</Note>}
