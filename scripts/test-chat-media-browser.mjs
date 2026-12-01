@@ -64,6 +64,7 @@ test('FT-586: загрузка, повтор, очередь после reload, 
   // Разрешение пришло после отпускания: все треки закрыты, отправки нет.
   await page.evaluate(()=>{window.realMedia=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=async c=>{const stream=await window.realMedia(c);window.lateStream=stream;await new Promise(r=>setTimeout(r,800));return stream;};});
   let rbox=await round.boundingBox();await page.mouse.move(rbox.x+22,rbox.y+22);await page.mouse.down();await page.waitForTimeout(400);await page.mouse.up();await page.waitForTimeout(1200);
+  await page.getByText('Запись ещё не началась. Дождитесь индикатора записи и попробуйте снова.',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.lateStream.getTracks().every(t=>t.readyState==='ended')),true);assert.equal(uploads,3);
   await page.evaluate(()=>navigator.mediaDevices.getUserMedia=window.realMedia);
   // Сдвиг влево отменяет запись без загрузки.
