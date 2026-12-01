@@ -155,6 +155,25 @@ test('FT-568: общий снимок сохраняет деньги плате
   act(() => tree.unmount());
 });
 
+test('FT-829: свежий бесплатный остаток снимает предупреждение у тренера', () => {
+  const client = {
+    row: 3, balance: 0, price: 3000, trainings: 0, payer: '',
+    freeCount: 6, packageCount: 8,
+  };
+  const tree = draw(overview({
+    balance: 0,
+    trainingsLeft: 0,
+    freeTrainingsLeft: 0,
+    packageEnding: { known: true, left: 0, paid: 0, free: 0, perWeek: 2, soon: false, out: true },
+  }), { clientRow: 3, trainerClient: client });
+  const text = screen(tree);
+  assert.match(text, /Пакет занятий/);
+  assert.match(text, /6 тренировок/);
+  assert.match(text, /6 бесплатно/);
+  assert.doesNotMatch(text, /Тренировки из пакета закончились|Следующая пройдёт в долг|Нужно пополнить/);
+  act(() => tree.unmount());
+});
+
 test('FT-568: чужая строка не подменяет данные клиентского обзора', () => {
   const tree = draw(overview(), { clientRow: 3, trainerClient: { row: 4, balance: 54000 } });
   assert.match(screen(tree), /20 000 ₽ на балансе/);
