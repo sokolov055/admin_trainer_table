@@ -6,7 +6,7 @@ import { IconBack, IconSend, IconClose, IconArrowDown, IconArrowUp, IconMore, Ic
 import {
   buildFeed, tickOf, canEdit, peerStatus, initials, timeOf, mergeOutbox, newLocalId,
   chatId, loadDraft, saveDraft, loadOutbox, saveOutbox, REACTIONS, MORE_REACTIONS, REPORT_REASONS, MUTE_OPTIONS,
-  QUIET_DEFAULT, MAX_FORWARD,
+  QUIET_DEFAULT, MAX_FORWARD, failedDelivery, autoRetry,
 } from './chat-model.js';
 import { useChatInbox } from './ChatList.jsx';
 import { ChatCard, AttachMenu, ExerciseSheet, CARD_SECTION } from './ChatCards.jsx';
@@ -46,7 +46,7 @@ function Ticks({ state }) {
   );
 }
 
-function Bubble({ msg, peer, tail, tick, flash, selecting, selected, onSelect, onMenu, onReply, onQuote, onReact, onRetry, onCard, onCardAction, role, busyCard }) {
+function Bubble({ msg, peer, tail, tick, flash, selecting, selected, onSelect, onMenu, onReply, onQuote, onReact, onRetry, onDiscard, onCard, onCardAction, role, busyCard }) {
   const press = useRef(null);
   const start = useRef(null);
   const lastTap = useRef(0);
@@ -126,7 +126,11 @@ function Bubble({ msg, peer, tail, tick, flash, selecting, selected, onSelect, o
         </div>
       )}
       {msg.failed && (
-        <button type="button" className="chat-retry" onClick={() => onRetry(msg)}>Не отправлено · Повторить</button>
+        <div>
+          {msg.rejected && <p className="small" role="status">{msg.error || 'Сервер отклонил сообщение.'} Автоматического повтора не будет.</p>}
+          <button type="button" className="chat-retry" onClick={() => onRetry(msg)}>Не отправлено · Повторить</button>
+          <button type="button" className="chat-retry" onClick={() => onDiscard(msg)}>Убрать из очереди</button>
+        </div>
       )}
     </div>
   );
@@ -324,7 +328,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
   const deliver = async (item) => {
     if (!id || !live.current.alive || session.current !== getToken() || sending.current.has(item.localId)) return;
     sending.current.add(item.localId);
-    setOutbox((o) => o.map((m) => (m.localId === item.localId ? { ...m, pending: true, failed: false } : m)));
+    setOutbox((o) => o.map((m) => (m.localId === item.localId ? { ...m, pending: true, failed: false, rejected: false, error: '' } : m)));
     try {
       const r = await send('chat.send', { ...base, text: item.text, replyTo: item.replyTo || null, localId: item.localId });
       if (!live.current.alive || session.current !== getToken()) return;
@@ -332,13 +336,9 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
       setOutbox((o) => o.filter((m) => m.localId !== item.localId));
     } catch (e) {
       if (!live.current.alive || session.current !== getToken()) return;
-      // Отказ сервера (ограничение, предел) — сказать; обрыв связи — ждать сети
-      if (e && e.code && e.code < 500 && e.code !== 429) {
-        setOutbox((o) => o.map((m) => m.localId === item.localId ? { ...m, pending: false, failed: true } : m));
-        setNote(e.message || 'Не отправлено.');
-        return;
-      }
-      setOutbox((o) => o.map((m) => (m.localId === item.localId ? { ...m, pending: false, failed: true } : m)));
+      const failure = failedDelivery(e);
+      setOutbox((o) => o.map((m) => (m.localId === item.localId ? { ...m, ...failure } : m)));
+      if (failure.rejected) setNote(failure.error);
     } finally {
       sending.current.delete(item.localId);
     }
@@ -350,12 +350,12 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
     recovered.current = true;
     const waiting = mergeOutbox(data.messages, outbox).outbox;
     setOutbox(waiting);
-    waiting.filter((m) => m.failed).forEach(deliver);
+    waiting.filter(autoRetry).forEach(deliver);
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Сеть вернулась — отправить то, что ждёт
   useEffect(() => {
-    const retry = () => outbox.filter((m) => m.failed).forEach(deliver);
+    const retry = () => outbox.filter(autoRetry).forEach(deliver);
     window.addEventListener('online', retry);
     return () => window.removeEventListener('online', retry);
   }); // eslint-disable-line react-hooks/exhaustive-deps
@@ -651,7 +651,8 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
               selecting={!!selected} selected={!!selected && selected.has(m.id)} onSelect={toggleSelect} onCard={openCard}
               onCardAction={cardAction} role={role} busyCard={busyCard}
               onMenu={setMenu} onReply={(x) => { setEditing(null); setReplyTo(x); field.current && field.current.focus(); }}
-              onQuote={jumpTo} onReact={react} onRetry={deliver} />
+              onQuote={jumpTo} onReact={react} onRetry={deliver}
+              onDiscard={item => setOutbox(o => o.filter(m => m.localId !== item.localId))} />
           );
         })}
       </div>

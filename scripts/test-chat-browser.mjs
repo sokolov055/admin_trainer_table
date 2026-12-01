@@ -5,6 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
+import { build } from 'esbuild';
 
 test('FT-586: черновик, восстановленная очередь и разделение ролей в настоящем чате', async () => {
   const root = resolve(import.meta.dirname, '..');
@@ -62,4 +63,85 @@ test('FT-586: черновик, восстановленная очередь и
     await browser.close();
     await new Promise(r => server.close(r));
   }
+});
+
+test('FT-586 ревью: f → u сохраняет чат; 403 не повторяется после reload/online', async () => {
+  const root = resolve(import.meta.dirname, '..');
+  // Подменяем только транспорт ChatThread/ChatList. Компоненты, метки и хранилище настоящие.
+  const bundle = await build({
+    entryPoints: [join(root, 'scripts/fixtures/chat-review.jsx')], bundle: true, write: false,
+    outdir: 'fixture', format: 'esm', loader: { '.woff2': 'dataurl', '.svg': 'dataurl', '.png': 'dataurl' },
+    define: { 'import.meta.env.VITE_MOCK': '"0"' },
+    plugins: [{ name: 'chat-review-transport', setup(b) {
+      b.onResolve({ filter: /^\/fonts\// }, args => ({ path: join(root, 'public', args.path) }));
+      b.onResolve({ filter: /api\.js$/ }, args => /Chat(Thread|List)\.jsx$/.test(args.importer) ? { path: 'transport', namespace: 'review' } : undefined);
+      b.onLoad({ filter: /.*/, namespace: 'review' }, () => ({ contents: `
+        export async function apiOnce(action) {
+          if(action==='chat.send') {
+            localStorage.setItem('review:requests', String(Number(localStorage.getItem('review:requests')||0)+1));
+            throw Object.assign(new Error('Сообщения ограничены.'), {code:Number(localStorage.getItem('review:code')||503)});
+          }
+          if(action==='chat.list')return {enabled:true,chats:[],unread:0};
+          return {rev:1,messages:[],more:false,peer:{},myReadUpTo:0,readUpTo:0};
+        }
+        export async function apiWait(){return new Promise(()=>{});}
+      ` }));
+    } }],
+  });
+  const js = bundle.outputFiles.find(f => f.path.endsWith('.js')).text;
+  const css = bundle.outputFiles.find(f => f.path.endsWith('.css'))?.text || '';
+  const server = createServer((req,res) => {
+    res.setHeader('Content-Type', req.url === '/fixture.js' ? 'text/javascript' : req.url === '/fixture.css' ? 'text/css' : 'text/html');
+    res.end(req.url === '/fixture.js' ? js : req.url === '/fixture.css' ? css : '<link rel="stylesheet" href="/fixture.css"><div id="root"></div><script type="module" src="/fixture.js"></script>');
+  });
+  await new Promise(r => server.listen(0,'127.0.0.1',r));
+  const browser = await chromium.launch();
+  const p = await browser.newPage({ viewport: {width:390,height:844} });
+  const errors=[];p.on('pageerror',e=>errors.push(e.message));
+  try {
+    await p.goto(`http://127.0.0.1:${server.address().port}`);
+    await p.waitForFunction(()=>window.review);
+    const oldId=await p.evaluate(()=>{
+      const id=window.review.id();
+      window.review.saveOutbox(id,[{localId:'keep-me',text:'Очередь временной метки',at:new Date().toISOString(),from:'me'}]);
+      return id;
+    });
+    await p.getByRole('button',{name:'Открыть чат',exact:true}).click();
+    const field=p.getByRole('textbox',{name:'Сообщение',exact:true});
+    await field.fill('Черновик временной метки');
+    await p.waitForFunction(()=>Number(localStorage.getItem('review:requests'))===1);
+    await p.evaluate(()=>window.review.changeMe({role:'client',email:'old@example.test',name:'Анна',accountId:'account-one'}));
+    await p.getByRole('button',{name:'Открыть чат',exact:true}).waitFor();
+    const id=await p.evaluate(()=>window.review.id());
+    assert.notEqual(id,oldId);
+    assert.equal(await p.evaluate(id=>localStorage.getItem('fit:chat-draft:'+id),id),'Черновик временной метки');
+    assert.equal(await p.evaluate(id=>JSON.parse(localStorage.getItem('fit:chat-outbox:'+id))[0].localId,id),'keep-me');
+    await p.getByRole('button',{name:'Открыть чат',exact:true}).click();
+    assert.equal(await field.inputValue(),'Черновик временной метки');
+    await p.waitForFunction(()=>Number(localStorage.getItem('review:requests'))===2);
+    await p.evaluate(()=>localStorage.setItem('review:code','403'));
+    await p.getByRole('button',{name:'Не отправлено · Повторить',exact:true}).click();
+    await p.waitForFunction(id=>JSON.parse(localStorage.getItem('fit:chat-outbox:'+id))[0].rejected===true,id);
+    const count=await p.evaluate(()=>Number(localStorage.getItem('review:requests')));
+    await p.reload();
+    await p.getByRole('button',{name:'Открыть чат',exact:true}).click();
+    await p.getByText('Автоматического повтора не будет.',{exact:false}).waitFor();
+    await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await p.waitForTimeout(200);
+    assert.equal(await p.evaluate(()=>Number(localStorage.getItem('review:requests'))),count);
+    await p.getByRole('button',{name:'Не отправлено · Повторить',exact:true}).click();
+    await p.waitForFunction(n=>Number(localStorage.getItem('review:requests'))===n+1,count);
+    await p.getByRole('button',{name:'Убрать из очереди',exact:true}).click();
+    await p.waitForFunction(id=>!localStorage.getItem('fit:chat-outbox:'+id),id);
+    await p.reload();
+    await p.waitForFunction(()=>window.review);
+    await p.evaluate(()=>{
+      window.review.setToken('different-session');
+      window.review.changeMe({role:'client',email:'other@example.test',name:'Борис',accountId:'account-two'});
+    });
+    await p.getByRole('button',{name:'Открыть чат',exact:true}).click();
+    await field.waitFor();
+    assert.equal(await field.inputValue(),'','чужой аккаунт не получает черновик');
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); await new Promise(r=>server.close(r)); }
 });

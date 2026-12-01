@@ -165,6 +165,53 @@ const storage = () => {
 export const chatId = (clientRow, member = '', account = '') => account
   ? JSON.stringify([account, clientRow || 'mine', member]) : '';
 
+/** Только обновление метки того же входа; чужие аккаунты не объединяем. */
+export function canAdoptChatAccount(previous, next) {
+  return previous.account.startsWith('f') && next.account.startsWith('u')
+    && !!previous.session && previous.session === next.session && previous.role === next.role;
+}
+
+/** Все назначения записываем до удаления источников. При ошибке источники остаются. */
+export function adoptChatAccount(from, to) {
+  if (!from.startsWith('f') || !to.startsWith('u')) return false;
+  try {
+    const store = storage();
+    if (!store) return false;
+    const changes = [];
+    for (let i = 0; i < store.length; i += 1) {
+      const key = store.key(i);
+      const prefix = ['fit:chat-draft:', 'fit:chat-outbox:'].find(p => key?.startsWith(p));
+      if (!prefix) continue;
+      let parts;
+      try { parts = JSON.parse(key.slice(prefix.length)); } catch (_) { continue; }
+      if (!Array.isArray(parts) || parts.length !== 3 || parts[0] !== from) continue;
+      const target = prefix + JSON.stringify([to, parts[1], parts[2]]);
+      const source = store.getItem(key);
+      const saved = store.getItem(target);
+      let value;
+      if (prefix === 'fit:chat-outbox:') {
+        const a = JSON.parse(source || '[]'), b = JSON.parse(saved || '[]');
+        if (!Array.isArray(a) || !Array.isArray(b)) return false;
+        value = JSON.stringify([...new Map(a.concat(b).map(m => [m.localId, m])).values()]);
+      } else {
+        value = !saved ? source : !source || saved === source || saved.endsWith('\n\n' + source) ? saved : saved + '\n\n' + source;
+      }
+      changes.push({ key, target, value });
+    }
+    changes.forEach(({ target, value }) => store.setItem(target, value));
+    changes.forEach(({ key }) => store.removeItem(key));
+    return true;
+  } catch (_) { return false; }
+}
+
+export function failedDelivery(error) {
+  const code = Number(error?.code) || 0;
+  return { pending: false, failed: true, rejected: code >= 400 && code < 500 && code !== 429,
+    error: error?.message || 'Не получилось отправить сообщение.' };
+}
+
+export const autoRetry = item => item.failed && !item.rejected;
+
 export function loadDraft(id) {
   try { return id ? storage()?.getItem('fit:chat-draft:' + id) || '' : ''; } catch (_) { return ''; }
 }
@@ -192,7 +239,7 @@ export function saveOutbox(id, list) {
   try {
     const store = storage();
     if (!id || !store) return false;
-    if (list.length) store.setItem('fit:chat-outbox:' + id, JSON.stringify(list.map(({ localId, text, at, reply, replyTo }) => ({ localId, text, at, reply, replyTo, from: 'me' }))));
+    if (list.length) store.setItem('fit:chat-outbox:' + id, JSON.stringify(list.map(({ localId, text, at, reply, replyTo, rejected, error }) => ({ localId, text, at, reply, replyTo, rejected, error, from: 'me' }))));
     else store.removeItem('fit:chat-outbox:' + id);
     return true;
   } catch (_) { return false; }

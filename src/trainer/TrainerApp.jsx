@@ -156,7 +156,7 @@ const CLIENT_VIEWS = [
 
 /** Чаты (FT-808) — один список на всё приложение: значок вкладки и экран */
 export default function TrainerApp(props) {
-  return <ChatInbox key={accountOf(props.me)} account={accountOf(props.me)} role="trainer"><TrainerPanel {...props} /></ChatInbox>;
+  return <ChatInbox account={accountOf(props.me)} role="trainer"><TrainerPanel {...props} /></ChatInbox>;
 }
 
 function TrainerPanel({ me }) {

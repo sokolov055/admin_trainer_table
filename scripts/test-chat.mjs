@@ -119,3 +119,44 @@ test('FT-586: переполненное хранилище сообщает о�
     assert.equal(m.saveOutbox(id, [{ localId: '1', text: 'Не терять' }]), false);
   } finally { globalThis.window = savedWindow; }
 });
+
+test('FT-586 ревью #1: временная метка переносит все чаты с сохранением постоянной очереди', () => {
+  const original = globalThis.window;
+  const values = new Map();
+  globalThis.window = { localStorage: {
+    get length() { return values.size; }, key: i => [...values.keys()][i],
+    getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,v), removeItem: k => values.delete(k),
+  } };
+  try {
+    const from = m.chatId(null, '', 'fOld'), to = m.chatId(null, '', 'uNew');
+    m.saveDraft(from, 'Старый черновик');
+    m.saveOutbox(from, [{ localId: 'one', text: 'Первое' }]);
+    m.saveOutbox(to, [{ localId: 'two', text: 'Второе' }]);
+    assert.equal(m.adoptChatAccount('fOld', 'uNew'), true);
+    assert.equal(m.loadDraft(to), 'Старый черновик');
+    assert.deepEqual(m.loadOutbox(to).map(x => x.localId), ['one', 'two']);
+    assert.equal(m.loadDraft(from), '');
+    assert.equal(m.adoptChatAccount('fOld', 'uNew'), true, 'повтор безопасен');
+    assert.equal(m.canAdoptChatAccount({ account: 'fOld', session: 's1', role: 'client' }, { account: 'uNew', session: 's2', role: 'client' }), false, 'между входами перенос запрещён');
+    assert.equal(m.canAdoptChatAccount({ account: 'uOld', session: 's1', role: 'client' }, { account: 'uNew', session: 's1', role: 'client' }), false, 'постоянные аккаунты не объединяются');
+    assert.equal(m.canAdoptChatAccount({ account: 'fOld', session: 's1', role: 'client' }, { account: 'uNew', session: 's1', role: 'client' }), true);
+  } finally { globalThis.window = original; }
+});
+
+test('FT-586 ревью #2: постоянный отказ переживает перезапуск и не повторяется автоматически', () => {
+  const original = globalThis.window;
+  const values = new Map();
+  globalThis.window = { localStorage: { getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,v), removeItem: k => values.delete(k) } };
+  try {
+    const id = m.chatId(null, '', 'uMine');
+    m.saveOutbox(id, [{ localId: '403', text: 'Сохранить', ...m.failedDelivery({ code: 403, message: 'Сообщения ограничены.' }) }]);
+    const [saved] = m.loadOutbox(id);
+    assert.equal(saved.text, 'Сохранить');
+    assert.equal(saved.rejected, true);
+    assert.equal(saved.error, 'Сообщения ограничены.');
+    assert.equal(m.autoRetry(saved), false);
+    assert.equal(m.autoRetry({ failed: true, ...m.failedDelivery({ code: 429 }) }), true);
+    assert.equal(m.autoRetry({ failed: true, ...m.failedDelivery({ code: 503 }) }), true);
+    assert.equal(m.autoRetry({ failed: true, ...m.failedDelivery({ code: 0 }) }), true);
+  } finally { globalThis.window = original; }
+});

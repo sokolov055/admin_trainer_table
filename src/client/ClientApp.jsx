@@ -124,7 +124,7 @@ const TRAINER = { id: 'trainer', label: 'Мой тренер', note: 'ID и пр
 export default function ClientApp(props) {
   const { me, clientRow, preview } = props;
   return (
-    <ChatInbox key={accountOf(me)} account={accountOf(me)} role="client" enabled={!clientRow && !preview && !(me && me.unlinked)}>
+    <ChatInbox account={accountOf(me)} role="client" enabled={!clientRow && !preview && !(me && me.unlinked)}>
       <ClientCabinet {...props} />
     </ChatInbox>
   );

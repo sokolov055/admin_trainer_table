@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { apiOnce, apiWait } from '../api.js';
 import { haptic } from '../telegram.js';
 import { Chips, Search } from '../ui.jsx';
 import { lazyPage, Deferred } from '../lazy.js';
-import { listTime, previewOf, initials, filterChats, chatFilters, splitHit, loadDraft, chatId } from './chat-model.js';
+import { listTime, previewOf, initials, filterChats, chatFilters, splitHit, loadDraft, chatId, canAdoptChatAccount, adoptChatAccount } from './chat-model.js';
+import { getToken } from '../session.js';
+import { getInitData } from '../telegram.js';
 import { Inbox, useChatInbox } from './chat-context.js';
 import './chat.css';
 
@@ -110,6 +112,27 @@ function useInboxState(enabled) {
 
 /** Обёртка роли: держит список и открытую переписку поверх всего */
 export function ChatInbox({ enabled = true, role, account = '', children }) {
+  const session = getToken() || getInitData();
+  const [owner, setOwner] = useState({ account, session, role });
+  const [attempt, setAttempt] = useState(0);
+  const [problem, setProblem] = useState('');
+  const ready = owner.account === account && owner.session === session && owner.role === role;
+  useLayoutEffect(() => {
+    if (ready) return;
+    const next = { account, session, role };
+    // Новый экземпляр чата не должен записать пустой черновик поверх перенесённого.
+    if (canAdoptChatAccount(owner, next) && !adoptChatAccount(owner.account, account)) {
+      setProblem('Не удалось перенести черновики чата. Освободите место на устройстве и повторите.');
+      return;
+    }
+    setProblem('');
+    setOwner(next);
+  }, [account, session, role, ready, owner, attempt]);
+  if (!ready) return problem ? <div role="alert">{problem}<button type="button" onClick={() => setAttempt(n => n + 1)}>Повторить перенос</button></div> : null;
+  return <ChatInboxState key={account} enabled={enabled} role={role} account={account}>{children}</ChatInboxState>;
+}
+
+function ChatInboxState({ enabled, role, account, children }) {
   const inbox = useInboxState(enabled);
   return (
     <Inbox.Provider value={{ ...inbox, account }}>
