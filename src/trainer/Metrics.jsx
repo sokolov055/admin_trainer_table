@@ -624,7 +624,7 @@ export function Finance({ onExpenses }) {
           : <SummaryTiles picked={picked} onPick={pick} items={[
             { id: 'revenue', label: 'Выручка', value: format(now.revenue, '₽'), note: 'за проведённое' },
             { id: 'expenses', label: 'Расходы', value: format(now.expenses, '₽'), note: 'за выбранный период' },
-            { id: 'cash', label: 'Касса', value: format(now.cash || 0, '₽'), note: 'получено оплат' },
+            { id: 'cash', label: 'Касса', value: now.cash == null ? 'Нет данных' : format(now.cash, '₽'), note: now.cash == null ? 'данные за этот месяц не сохранились' : 'получено оплат' },
             { id: 'bank', label: 'Предоплаты', value: format(now.bank || 0, '₽'), note: 'остаток на сегодня', static: true },
           ]} />}
         <FinanceComparison spec={FINANCE[picked]} values={[now[picked], before[picked]]} labels={labels} />

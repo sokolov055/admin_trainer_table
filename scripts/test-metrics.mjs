@@ -298,6 +298,18 @@ test('касса стоит отдельно от выручки', () => {
   assert.match(text, /155 000 ₽/);
 });
 
+test('неизвестная историческая касса показывается как нет данных', () => {
+  const { tree } = draw(Finance, () => metrics({
+    now: { revenue: 455350, expenses: 58000, profit: 397350, cash: null, payments: null, trainings: 164 },
+    before: { revenue: 398750, expenses: 58000, profit: 340750, cash: 128000 },
+  }));
+
+  const text = screenText(tree);
+  assert.match(text, /данные за этот месяц не сохранились/);
+  assert.match(text, /Нет данных/);
+  assert.doesNotMatch(text, /0\u00a0₽/);
+});
+
 test('выключенная сверка Google-таблицы не запрашивается и не занимает экран денег', () => {
   const { tree, asked } = draw(Finance, () => metrics());
   assert.ok(asked.every(({ action }) => action !== 'trainer.ledger'));
