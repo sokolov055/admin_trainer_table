@@ -23,7 +23,7 @@ import { useViewMotion, byOrder } from '../viewMotion.js';
 import NavTabs from '../NavTabs.jsx';
 import {
   IconUsers, IconChart, IconSliders, IconMenu, IconPhone, IconSearch,
-  IconPlan, IconCalendar, IconKey, IconEye, IconPalette, IconPlus, IconUserPlus, IconLink,
+  IconPlan, IconCalendar, IconKey, IconEye, IconPalette,
 } from '../icons.jsx';
 import { Deferred, lazyPage } from '../lazy.js';
 import Library, { LIBRARY_PANES } from './Library.jsx';
@@ -185,10 +185,8 @@ function TrainerPanel({ me }) {
     haptic();
   };
   const [menuOpen, setMenuOpen] = useState(false);
-  // «+» в шапке «Клиентов»: меню из двух пунктов и что из него открыто
-  // ('add' | 'link') — вместо двух кнопок во всю ширину над списком
-  // (аудит 24.10.2026)
-  const [addMenu, setAddMenu] = useState(false);
+  // Что из действий списка «Добавить» открыто: форма новой карточки или
+  // привязки уже созданного кабинета по ID/ссылке.
   const [adding, setAdding] = useState(null);
   const [openClient, setOpenClient] = useState(null);
   // С какого раздела открыть карточку: из расписания — сразу «Тренировки»
@@ -222,7 +220,6 @@ function TrainerPanel({ me }) {
   // глазами клиента ведёт себя как само клиентское приложение: там
   // смахивание листает разделы, а выход — кнопкой «К тренеру».
   useBackGesture(() => setView(lastTab), inMenu && !openClient && !previewClient);
-  useBackGesture(() => setAddMenu(false), addMenu && !openClient && !previewClient);
 
   // Листать «Клиенты» и «Сводку» пальцем — пока открыт раздел, а не
   // карточка или экран меню. Функция перехода объявлена ниже ранних
@@ -354,35 +351,6 @@ function TrainerPanel({ me }) {
             <h1 className="app__title">{current.label}</h1>
           </div>
           <div className="app__actions">
-            {view === 'clients' && clientPane === 'active' && (
-              <div className="header-add">
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="Новый клиент"
-                  aria-haspopup="menu"
-                  aria-expanded={addMenu}
-                  onClick={() => { setAddMenu((m) => !m); haptic(); }}
-                >
-                  <IconPlus size={24} />
-                </button>
-                {addMenu && (
-                  <>
-                    <div className="header-add__scrim" onClick={() => setAddMenu(false)} aria-hidden="true" />
-                    <div className="header-add__menu" role="menu" aria-label="Новый клиент">
-                      <button type="button" role="menuitem" className="header-add__item"
-                        onClick={() => { setAddMenu(false); setAdding('add'); haptic(); }}>
-                        <IconUserPlus size={18} />Добавить клиента
-                      </button>
-                      <button type="button" role="menuitem" className="header-add__item"
-                        onClick={() => { setAddMenu(false); setAdding('link'); haptic(); }}>
-                        <IconLink size={18} />Привязать по ID или ссылке
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
             <LookActions onAppearance={() => go('appearance')} />
             <button
               className="icon-button"

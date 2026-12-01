@@ -1059,6 +1059,29 @@ test('клиенту правка программы не предлагаетс
   }
 });
 
+test('клиенты: добавление перенесено из шапки к поиску и открывает обе формы', async () => {
+  const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU' });
+  const phone = await context.newPage();
+  try {
+    await phone.goto(origin + '/?mockRole=trainer');
+    await phone.evaluate(() => localStorage.setItem('auth_token_v1', 'demo-session'));
+    await phone.goto(origin + '/?mockRole=trainer');
+    const header = phone.locator('.app__bar');
+    await header.getByRole('button', { name: 'Новый клиент', exact: true }).waitFor({ state: 'detached', timeout: 5000 });
+    const add = phone.getByRole('button', { name: 'Добавить клиента', exact: true });
+    await add.scrollIntoViewIfNeeded();
+    await add.click();
+    await phone.getByRole('menuitem', { name: 'Добавить клиента', exact: true }).click();
+    await phone.getByRole('textbox', { name: 'ФИО клиента', exact: true }).waitFor({ timeout: 5000 });
+    await phone.getByRole('button', { name: 'Отмена', exact: true }).click();
+    await add.click();
+    await phone.getByRole('menuitem', { name: 'Привязать по ID или ссылке', exact: true }).click();
+    await phone.getByRole('textbox', { name: /^ID клиента/ }).waitFor({ timeout: 5000 });
+  } finally {
+    await context.close();
+  }
+});
+
 /**
  * У клиента журнала в меню нет (01.10.2026): всё проведённое — во вкладке
  * «Тренировки» → «Выполненные», свободная тренировка — кнопкой там же.

@@ -13,7 +13,7 @@ import {
 import { haptic } from '../telegram.js';
 import { usePendingDelete } from '../pendingDelete.jsx';
 import { useBackGesture, usePullRefresh, captureScreen } from '../gestures.jsx';
-import { IconUsers, IconUserPlus, IconSearch, IconDeparted, IconLog, IconSheet, IconRefresh, IconKey, IconAlert, IconCheck, IconChevron, IconSliders, IconExit } from '../icons.jsx';
+import { IconUsers, IconUserPlus, IconSearch, IconDeparted, IconLog, IconSheet, IconRefresh, IconKey, IconAlert, IconCheck, IconChevron, IconSliders, IconExit, IconLink, IconPlus } from '../icons.jsx';
 import PushSetting from '../PushSetting.jsx';
 import PrivacyLink from '../PrivacyLink.jsx';
 import RestSignalSetting from '../RestSignalSetting.jsx';
@@ -54,7 +54,7 @@ function ProgramGaps({ gaps, onOpen }) {
   );
 }
 
-// adding — что открыто из «+» в шапке (TrainerApp): 'add' — новый клиент,
+// adding — что открыто из «Добавить» рядом с поиском: 'add' — новый клиент,
 // 'link' — привязать по ID или ссылке; onAdding(null) — закрыть
 export function Clients({ onOpenClient, onRefresh, refreshRevision, adding = null, onAdding = () => {}, onGo = () => {} }) {
   const { loading, data, error, reload } = useData('trainer.clients', {}, [refreshRevision]);
@@ -65,6 +65,7 @@ export function Clients({ onOpenClient, onRefresh, refreshRevision, adding = nul
   const [todo, setTodo] = useState(null);
   const [query, setQuery] = useState('');
   const [pendingRow, setPendingRow] = useState(0);
+  const [addMenu, setAddMenu] = useState(false);
 
   // Потянуть вниз на списке — ещё и перечитать календарь. Индикатор его не
   // ждёт: пересчёт идёт до минуты, а ход его и так виден строкой над списком.
@@ -178,9 +179,8 @@ export function Clients({ onOpenClient, onRefresh, refreshRevision, adding = nul
           вниз, — и строка с кнопкой «Обновить» больше не нужна: список
           сразу открывается из зеркала, свежие числа тихо заменяют его. */}
       <Section>
-        {/* Новый клиент и привязка — одной кнопкой «+» в шапке (аудит
-            24.10.2026): две кнопки во всю ширину стояли между «Сегодня» и
-            списком, а нужны не каждый день. Форма — здесь, над списком */}
+        {/* Новая карточка и привязка живут рядом с поиском: действия относятся
+            к списку клиентов, а не к глобальной шапке приложения. */}
         {adding === 'add' && (
           <AddClient
             onClose={() => onAdding(null)}
@@ -194,7 +194,36 @@ export function Clients({ onOpenClient, onRefresh, refreshRevision, adding = nul
         {/* Клиент, зарегистрировавшийся сам: по его ID или своей ссылкой */}
         {adding === 'link' && <LinkClient onClose={() => onAdding(null)} />}
 
-        <Search value={query} onChange={setQuery} placeholder="Поиск по имени" />
+        <div className="client-search-row">
+          <Search value={query} onChange={setQuery} placeholder="Поиск по имени" />
+          <div className="header-add">
+            <button
+              type="button"
+              className="button button--primary client-add-button"
+              aria-label="Добавить клиента"
+              aria-haspopup="menu"
+              aria-expanded={addMenu}
+              onClick={() => { setAddMenu((open) => !open); haptic(); }}
+            >
+              <IconPlus size={18} />Добавить
+            </button>
+            {addMenu && (
+              <>
+                <div className="header-add__scrim" onClick={() => setAddMenu(false)} aria-hidden="true" />
+                <div className="header-add__menu" role="menu" aria-label="Добавить клиента">
+                  <button type="button" role="menuitem" className="header-add__item"
+                    onClick={() => { setAddMenu(false); onAdding('add'); haptic(); }}>
+                    <IconUserPlus size={18} />Добавить клиента
+                  </button>
+                  <button type="button" role="menuitem" className="header-add__item"
+                    onClick={() => { setAddMenu(false); onAdding('link'); haptic(); }}>
+                    <IconLink size={18} />Привязать по ID или ссылке
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
         <Chips items={filters} value={tile ? '' : filter} onChange={(v) => { setTodo(null); setFilter(v); }} />
 
         {filter === 'splits' && !tile && (
@@ -377,7 +406,7 @@ function ClientItem({ c, s, onOpen: onOpenClient, today = null, noPlan = false }
  * своим чередом, а сейчас нужно другое: чтобы у человека как можно
  * быстрее был кабинет и ссылка в него. Всё остальное — потом.
  *
- * Открывается из «+» в шапке (TrainerApp), закрывается «Отменой» —
+ * Открывается из «Добавить» рядом с поиском, закрывается «Отменой» —
  * onClose.
  */
 function AddClient({ onCreated, onClose }) {
