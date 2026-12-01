@@ -627,3 +627,17 @@
   background: var(--surface);
   resize: vertical;
 }
+
+/* FT-586: вложения следуют существующей палитре и ширине сообщения. */
+.chat-media { max-width: 100%; display: grid; gap: 8px; }
+.chat-media__image, .chat-media__video { display: block; width: 100%; max-width: 320px; max-height: 360px; object-fit: contain; border-radius: 12px; }
+.chat-media__round { aspect-ratio: 1; max-width: 240px; border-radius: 50%; object-fit: cover; }
+.chat-media audio { max-width: 100%; width: 280px; }
+.chat-media a { color: inherit; overflow-wrap: anywhere; }
+.chat-media-composer { display: grid; gap: 12px; min-width: 0; }
+.chat-media-composer p { overflow-wrap: anywhere; }
+.chat-media__choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.chat-media__choices label { position: relative; overflow: hidden; }
+.chat-media__choices input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+
+.chat-media__menu { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin-left: auto; border: 0; background: transparent; color: inherit; border-radius: 12px; }

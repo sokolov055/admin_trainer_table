@@ -88,7 +88,7 @@ export function tickOf(m, readUpTo) {
 export const EDIT_HOURS = 48;
 
 export function canEdit(m, now = new Date(), hours = EDIT_HOURS) {
-  return m.from === 'me' && !m.deleted && !m.pending && !m.failed && typeof m.id === 'number'
+  return m.from === 'me' && !m.attachment && !m.deleted && !m.pending && !m.failed && typeof m.id === 'number'
     && now - new Date(m.at) < hours * 3600 * 1000;
 }
 
@@ -240,7 +240,7 @@ export function saveOutbox(id, list) {
   try {
     const store = storage();
     if (!id || !store) return false;
-    if (list.length) store.setItem('fit:chat-outbox:' + id, JSON.stringify(list.map(({ localId, text, at, reply, replyTo, rejected, error }) => ({ localId, text, at, reply, replyTo, rejected, error, from: 'me' }))));
+    if (list.length) store.setItem('fit:chat-outbox:' + id, JSON.stringify(list.map(({ localId, text, at, reply, replyTo, rejected, error, attachmentId, attachment }) => ({ localId, text, at, reply, replyTo, rejected, error, attachmentId, attachment, from: 'me' }))));
     else store.removeItem('fit:chat-outbox:' + id);
     return true;
   } catch (_) { return false; }

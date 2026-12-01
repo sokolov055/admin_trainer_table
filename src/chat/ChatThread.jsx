@@ -1,3 +1,5 @@
+import { mediaRequest } from './chat-media.js';
+import { ChatAttachment, MediaComposer } from './ChatMedia.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { apiOnce, apiWait } from '../api.js';
 import { getToken } from '../session.js';
@@ -46,7 +48,7 @@ function Ticks({ state }) {
   );
 }
 
-function Bubble({ msg, peer, tail, tick, flash, selecting, selected, onSelect, onMenu, onReply, onQuote, onReact, onRetry, onDiscard, onCard, onCardAction, role, busyCard }) {
+function Bubble({ base, msg, peer, tail, tick, flash, selecting, selected, onSelect, onMenu, onReply, onQuote, onReact, onRetry, onDiscard, onCard, onCardAction, role, busyCard }) {
   const press = useRef(null);
   const start = useRef(null);
   const lastTap = useRef(0);
@@ -97,6 +99,10 @@ function Bubble({ msg, peer, tail, tick, flash, selecting, selected, onSelect, o
         onPointerCancel={() => { clear(); start.current = null; setDx(0); }}
         onContextMenu={(e) => { e.preventDefault(); if (!msg.pending && !msg.failed) onMenu(msg); }}
       >
+        {msg.attachment && !msg.deleted && <>
+          {!msg.pending && !msg.failed && <button type="button" className="chat-media__menu" aria-label="Действия с вложением" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onMenu(msg);}}><IconMore /></button>}
+          <ChatAttachment file={msg.attachment} base={base} />
+        </>}
         {msg.forwarded && <span className="chat-bubble__fwd">Переслано от {msg.forwarded}</span>}
         {msg.reply && (
           <button type="button" className="chat-quote" onClick={(e) => { e.stopPropagation(); if (!msg.reply.gone) onQuote(msg.reply.id); }}>
@@ -161,6 +167,8 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [outbox, setOutbox] = useState(() => loadOutbox(id));
+  const outboxLatest = useRef(outbox);
+  outboxLatest.current = outbox;
   const [older, setOlder] = useState([]);
   const [more, setMore] = useState(false);
   const [text, setText] = useState(() => loadDraft(id));
@@ -330,7 +338,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
     sending.current.add(item.localId);
     setOutbox((o) => o.map((m) => (m.localId === item.localId ? { ...m, pending: true, failed: false, rejected: false, error: '' } : m)));
     try {
-      const r = await send('chat.send', { ...base, text: item.text, replyTo: item.replyTo || null, localId: item.localId });
+      const r = await send('chat.send', { ...base, text: item.text, attachmentId: item.attachmentId, replyTo: item.replyTo || null, localId: item.localId });
       if (!live.current.alive || session.current !== getToken()) return;
       setData((d) => (d ? { ...d, messages: d.messages.some((m) => m.id === r.message.id) ? d.messages : d.messages.concat(r.message) } : d));
       setOutbox((o) => o.filter((m) => m.localId !== item.localId));
@@ -487,6 +495,14 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
     } catch (e) { setNote(e.message || 'Не получилось отправить.'); }
   };
 
+  const queueAttachment = async (file) => {
+        if (!live.current.alive || session.current !== getToken()) throw new Error('Вход изменился. Откройте чат заново.');
+        const item = { localId: newLocalId(), from: 'me', text: file.name || 'Вложение', at: new Date().toISOString(), pending: true, attachmentId: file.id, attachment: file };
+        const next = outboxLatest.current.concat(item);
+        if (!saveOutbox(id, next)) throw new Error('Не удалось сохранить очередь на устройстве. Освободите место и повторите.');
+        setOutbox(next); deliver(item);
+      };
+
   const refresh = async () => apply(await send('chat.open', { ...base, read: false }));
 
   const pinMessage = async (msg, on) => {
@@ -521,7 +537,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
     return next;
   });
   const picked = selected ? merged.filter((m) => selected.has(m.id)) : [];
-  const pickedMine = picked.length > 0 && picked.every((m) => m.from === 'me' && !m.deleted && !m.card);
+  const pickedMine = picked.length > 0 && picked.every((m) => m.from === 'me' && !m.deleted && !m.card && !m.attachment);
   const copyPicked = () => {
     const lines = picked.filter((m) => !m.deleted).map((m) => m.text);
     try { navigator.clipboard.writeText(lines.join('\n\n')); setNote('Скопировано'); } catch (_) { /* старый браузер */ }
@@ -647,12 +663,15 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
           if (item.kind === 'unread') return <div key={item.key} className="chat-unread"><span>Непрочитанные сообщения</span></div>;
           const m = item.msg;
           return (
-            <Bubble key={item.key} msg={m} peer={name} tail={item.tail} tick={tickOf(m, readUpTo)} flash={flash === m.id}
+            <Bubble base={base} key={item.key} msg={m} peer={name} tail={item.tail} tick={tickOf(m, readUpTo)} flash={flash === m.id}
               selecting={!!selected} selected={!!selected && selected.has(m.id)} onSelect={toggleSelect} onCard={openCard}
               onCardAction={cardAction} role={role} busyCard={busyCard}
               onMenu={setMenu} onReply={(x) => { setEditing(null); setReplyTo(x); field.current && field.current.focus(); }}
               onQuote={jumpTo} onReact={react} onRetry={deliver}
-              onDiscard={item => setOutbox(o => o.filter(m => m.localId !== item.localId))} />
+              onDiscard={item => {
+                setOutbox(o => o.filter(m => m.localId !== item.localId));
+                if (item.attachmentId) mediaRequest('POST', item.attachmentId+'/cancel', base).catch(error => { console.error('Отмена вложения чата', error.code); setNote('Запись убрана из очереди. Не удалось подтвердить отмену на сервере; проверьте переписку.'); });
+              }} />
           );
         })}
       </div>
@@ -735,13 +754,13 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
           <div className="chat-menu__list">
             {!menu.deleted && <button type="button" onClick={() => { setReplyTo(menu); setEditing(null); setMenu(null); field.current && field.current.focus(); }}>↩︎ Ответить</button>}
             {!menu.deleted && <button type="button" onClick={() => copy(menu)}>📋 Скопировать</button>}
-            {!menu.card && canEdit(menu, new Date(), data?.editHours) && (
+            {!menu.card && !menu.attachment && canEdit(menu, new Date(), data?.editHours) && (
               <button type="button" onClick={() => { setEditing(menu); setReplyTo(null); setText(menu.text); setMenu(null); field.current && field.current.focus(); }}>✏️ Изменить</button>
             )}
             {!menu.deleted && (menu.pinned
               ? <button type="button" onClick={() => pinMessage(menu, false)}>📌 Открепить</button>
               : <button type="button" onClick={() => pinMessage(menu, true)}>📌 Закрепить</button>)}
-            {role === 'trainer' && menu.from === 'me' && !menu.deleted && !menu.card && (
+            {role === 'trainer' && menu.from === 'me' && !menu.deleted && !menu.card && !menu.attachment && (
               <button type="button" onClick={() => { setLayer({ kind: 'forward', list: [menu] }); setMenu(null); }}>↪︎ Переслать</button>
             )}
             <button type="button" onClick={() => startSelect(menu)}>☑︎ Выбрать</button>
@@ -762,10 +781,13 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
       {layer && layer.kind === 'delete-many' && (
         <DeleteLayer list={layer.list} name={name} onClose={() => setLayer(null)} onDelete={(list, both) => removeMany(list, both)} />
       )}
-      {layer && layer.kind === 'attach' && (
-        <Layer label="Из Fit Track" onClose={() => setLayer(null)}>
-          <AttachMenu base={base} role={role} onSend={sendCard} onClose={() => setLayer(null)} initial={layer.initial || null}
-            onPause={() => { if (role === 'trainer') openPauseDecide(); else setLayer({ kind: 'pause-ask' }); }} />
+      {layer && (layer.kind === 'attach' || layer.kind === 'fit-attach') && (
+        <Layer label="Прикрепить" onClose={() => setLayer(null)}>
+          {layer.kind === 'fit-attach' || layer.initial ?
+            <AttachMenu base={base} role={role} onSend={sendCard} onClose={() => setLayer(null)} initial={layer.initial || null}
+              onPause={() => { if (role === 'trainer') openPauseDecide(); else setLayer({ kind: 'pause-ask' }); }} />
+            : <MediaComposer base={base} onNotice={setNote} onClose={() => setLayer(null)} onReady={queueAttachment} onFitTrack={() => setLayer({kind:'fit-attach'})}/>
+          }
         </Layer>
       )}
       {layer && layer.kind === 'pause-ask' && (

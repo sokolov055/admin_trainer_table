@@ -1,3 +1,4 @@
+import { ChatAttachment } from './ChatMedia.jsx';
 import React, { useEffect, useState } from 'react';
 import { apiOnce } from '../api.js';
 import { Section, Panel, Empty, Loading, ErrorState, formatWhen } from '../ui.jsx';
@@ -34,6 +35,7 @@ export default function ChatReports() {
           <Panel pad key={r.id} className="chat-report">
             <p className="chat-report__meta">{formatWhen(r.at)} · {r.reason} · пожаловался {r.by}</p>
             <p className="chat-report__who">Клиент: {r.client || '—'} · тренер: {r.trainer || '—'}</p>
+            {r.attachment && <ChatAttachment file={r.attachment} base={{reportId:r.id}}/>}
             <blockquote className="chat-report__text">{r.text || 'Текст недоступен'}</blockquote>
             <div className="chat-layer__actions">
               <button type="button" className="button button--critical" disabled={busy === r.id} onClick={() => handle(r.id, 'removed')}>Удалить сообщение</button>
