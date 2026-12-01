@@ -36,10 +36,10 @@ test('FT-586: загрузка, повтор, очередь после reload, 
  const browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  const context=await browser.newContext({viewport:{width:390,height:844},permissions:['camera','microphone']});
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
- const open=async()=>{await page.getByRole('button',{name:'Прикрепить из Fit Track'}).click();await page.getByRole('button',{name:'Из Fit Track',exact:true}).waitFor();};
+ const open=async()=>{await page.getByRole('button',{name:'Прикрепить из Fit Track'}).click();await page.getByRole('button',{name:'Fit Track',exact:true}).waitFor();};
  try {
   await page.goto(`http://127.0.0.1:${server.address().port}`);await page.getByRole('textbox',{name:'Сообщение',exact:true}).waitFor();await open();
-  await page.getByLabel('Фото',{exact:true}).setInputFiles({name:'фото.png',mimeType:'image/png',buffer:png});
+  await page.getByLabel('Фото и видео',{exact:true}).setInputFiles({name:'фото.png',mimeType:'image/png',buffer:png});
   await page.locator('.chat-media-composer img').waitFor();await page.locator('.chat-media-composer').getByRole('button',{name:'Отправить',exact:true}).click();
   await page.getByText('Сервер занят. Повторите отправку.',{exact:true}).waitFor();
   await page.evaluate(()=>localStorage.setItem('media:offline','1'));await page.locator('.chat-media-composer').getByRole('button',{name:'Отправить',exact:true}).click();
@@ -50,9 +50,41 @@ test('FT-586: загрузка, повтор, очередь после reload, 
   await page.waitForFunction(()=>!Object.keys(localStorage).some(k=>k.startsWith('fit:chat-outbox:')));
   await page.locator('.chat-media button').click();await page.locator('.chat-media img').waitFor();assert.equal(await page.locator('.chat-media a[download]').count(),1);
   await page.getByRole('button',{name:'Действия с вложением'}).click();await page.getByRole('button',{name:/Удалить/}).waitFor();await page.locator('.chat-layer__scrim').last().click({position:{x:5,y:5}});
-  await open();await page.getByRole('button',{name:'Записать кружок · до 1 минуты'}).click();await page.getByRole('button',{name:'Остановить запись'}).waitFor();
-  await page.waitForTimeout(1200);await page.getByRole('button',{name:'Остановить запись'}).click();await page.locator('.chat-media-composer').getByRole('button',{name:'Отправить',exact:true}).waitFor();assert.equal(await page.locator('.chat-media__round').count(),1);
+  await open();await page.getByRole('button',{name:'Файл',exact:true}).click();assert.equal(await page.getByLabel('Любой файл').getAttribute('accept'),null);
+  await page.getByLabel('Любой файл').setInputFiles({name:'план.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('PK document')});
+  await page.locator('.chat-file-preview').waitFor();await page.getByRole('button',{name:'Отмена',exact:true}).click();assert.equal(uploads,2);
+  await page.getByRole('button',{name:'Голос: удерживайте для записи'}).click();const round=page.getByRole('button',{name:'Кружок: удерживайте для записи'});await round.waitFor();
+  const box=await round.boundingBox();await page.mouse.move(box.x+22,box.y+22);await page.mouse.down();
+  await page.waitForFunction(()=>document.querySelector('.chat-record__status')?.textContent.includes('0:00'));await page.waitForTimeout(500);
+  await page.mouse.move(box.x+22,box.y-80);await page.mouse.up();
+  await page.getByRole('button',{name:'Отправить запись'}).waitFor();await page.getByRole('button',{name:'Отменить запись'}).click();assert.equal(uploads,2);
+  const second=await round.boundingBox();await page.mouse.move(second.x+22,second.y+22);await page.mouse.down();
+  await page.waitForFunction(()=>document.querySelector('.chat-record__status')?.textContent.includes('0:00'));await page.waitForTimeout(600);await page.mouse.up();
+  await page.waitForFunction(()=>!document.querySelector('.chat-media-composer') && !document.querySelector('.chat-record__status'));assert.equal(uploads,3);
+  // Разрешение пришло после отпускания: все треки закрыты, отправки нет.
+  await page.evaluate(()=>{window.realMedia=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=async c=>{const stream=await window.realMedia(c);window.lateStream=stream;await new Promise(r=>setTimeout(r,800));return stream;};});
+  let rbox=await round.boundingBox();await page.mouse.move(rbox.x+22,rbox.y+22);await page.mouse.down();await page.waitForTimeout(400);await page.mouse.up();await page.waitForTimeout(1200);
+  assert.equal(await page.evaluate(()=>window.lateStream.getTracks().every(t=>t.readyState==='ended')),true);assert.equal(uploads,3);
+  await page.evaluate(()=>navigator.mediaDevices.getUserMedia=window.realMedia);
+  // Сдвиг влево отменяет запись без загрузки.
+  rbox=await round.boundingBox();await page.mouse.move(rbox.x+22,rbox.y+22);await page.mouse.down();await page.waitForFunction(()=>document.querySelector('.chat-record__status')?.textContent.includes('0:00'));await page.mouse.move(rbox.x-90,rbox.y+22);await page.mouse.up();await page.waitForTimeout(350);assert.equal(uploads,3);
+  // Уход в фон не отправляет частную запись и освобождает устройства.
+  await page.evaluate(()=>navigator.mediaDevices.getUserMedia=async c=>{const stream=await window.realMedia(c);window.backgroundStream=stream;return stream;});
+  rbox=await round.boundingBox();await page.mouse.move(rbox.x+22,rbox.y+22);await page.mouse.down();await page.waitForFunction(()=>document.querySelector('.chat-record__status')?.textContent.includes('0:00'));
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));delete document.hidden;});await page.mouse.up();
+  await page.waitForTimeout(350);assert.equal(uploads,3);assert.equal(await page.evaluate(()=>window.backgroundStream.getTracks().every(t=>t.readyState==='ended')),true);
+  // Отказ разрешения виден пользователю и не оставляет состояние записи.
+  await page.evaluate(()=>navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('Denied','NotAllowedError')));
+  rbox=await round.boundingBox();await page.mouse.move(rbox.x+22,rbox.y+22);await page.mouse.down();await page.waitForTimeout(450);await page.mouse.up();await page.getByText('Разрешите камеру и микрофон в настройках или прикрепите готовый файл.',{exact:true}).waitFor();assert.equal(await page.locator('.chat-record__status').count(),0);
+  await page.evaluate(()=>navigator.mediaDevices.getUserMedia=window.realMedia);
+  await page.evaluate(()=>localStorage.setItem('media:history',JSON.stringify([
+    {id:101,from:'me',text:'',at:new Date().toISOString(),card:{kind:'workout',title:'Грудь',day:'2026-10-02',sets:4,tonnage:600,minutes:1}},
+    {id:102,from:'me',text:'',at:new Date().toISOString(),card:{kind:'program',title:'Ноябрь 2026',trainings:3,exercises:72}},
+    {id:103,from:'them',text:'Можешь записать технику кружком?',at:new Date().toISOString()}
+  ])));await page.reload();await page.getByText('Можешь записать технику кружком?',{exact:true}).waitFor();
+  for(const dark of [false,true]){await page.evaluate(d=>document.documentElement.dataset.theme=d?'dark':'light',dark);await page.screenshot({path:`/tmp/ft586-thread-${dark?'dark':'light'}.png`});}
+  await open();
   for(const width of [320,390])for(const dark of [false,true]){await page.setViewportSize({width,height:844});await page.evaluate(d=>document.documentElement.dataset.theme=d?'dark':'light',dark);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:`/tmp/ft586-media-${width}-${dark?'dark':'light'}.png`});}
-  await page.getByRole('button',{name:'Отмена',exact:true}).click();assert.equal(uploads,2);assert.deepEqual(errors,[]);
+  await page.getByRole('button',{name:'Отмена',exact:true}).click();assert.equal(uploads,3);assert.deepEqual(errors,[]);
  } finally {await browser.close();await new Promise(r=>server.close(r));}
 });

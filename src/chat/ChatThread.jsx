@@ -1,10 +1,11 @@
+import { ChatRecorder } from './ChatRecorder.jsx';
 import { mediaRequest } from './chat-media.js';
 import { ChatAttachment, MediaComposer } from './ChatMedia.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { apiOnce, apiWait } from '../api.js';
 import { getToken } from '../session.js';
 import { haptic } from '../telegram.js';
-import { IconBack, IconSend, IconClose, IconArrowDown, IconArrowUp, IconMore, IconSearch } from '../icons.jsx';
+import { IconBack, IconSend, IconClose, IconArrowDown, IconArrowUp, IconMore, IconSearch, IconPaperclip } from '../icons.jsx';
 import {
   buildFeed, tickOf, canEdit, peerStatus, initials, timeOf, mergeOutbox, newLocalId,
   chatId, loadDraft, saveDraft, loadOutbox, saveOutbox, REACTIONS, MORE_REACTIONS, REPORT_REASONS, MUTE_OPTIONS,
@@ -175,6 +176,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
   const [replyTo, setReplyTo] = useState(null);
   const [editing, setEditing] = useState(null);
   const [menu, setMenu] = useState(null);
+  const [recording, setRecording] = useState(false);
   const [layer, setLayer] = useState(null);
   const [allReactions, setAllReactions] = useState(false);
   const [flash, setFlash] = useState(null);
@@ -714,12 +716,10 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
         {trainerBlocked
           ? <p className="chat__blocked">Клиент ограничил сообщения. Новые сообщения не доставляются.</p>
           : (
-            <div className="chat__row">
+            <div className={"chat__row"+(recording?" chat__row--recording":"")}>
               {!editing && (
                 <button type="button" className="chat__attach" aria-label="Прикрепить из Fit Track" onClick={() => { haptic(); setLayer({ kind: 'attach' }); }}>
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M20.5 11.5l-8.3 8.3a5 5 0 0 1-7-7l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9" />
-                  </svg>
+                  <IconPaperclip size={24}/>
                 </button>
               )}
               <textarea
@@ -733,9 +733,10 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
                 onChange={(e) => typed(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) submit(e); }}
               />
-              <button type="submit" className="chat__send" disabled={!text.trim()} aria-label={editing ? 'Сохранить' : 'Отправить'}>
+              {(text.trim() || editing) && <button type="submit" className="chat__send" disabled={!text.trim()} aria-label={editing ? 'Сохранить' : 'Отправить'}>
                 <IconSend size={20} />
-              </button>
+              </button>}
+              {!editing && <ChatRecorder disabled={!!layer || !!text.trim()} onNotice={setNote} onActive={setRecording} onRecorded={initialFile=>setLayer({kind:"attach",initialFile})}/>}
             </div>
           )}
       </form>
@@ -786,7 +787,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
           {layer.kind === 'fit-attach' || layer.initial ?
             <AttachMenu base={base} role={role} onSend={sendCard} onClose={() => setLayer(null)} initial={layer.initial || null}
               onPause={() => { if (role === 'trainer') openPauseDecide(); else setLayer({ kind: 'pause-ask' }); }} />
-            : <MediaComposer base={base} onNotice={setNote} onClose={() => setLayer(null)} onReady={queueAttachment} onFitTrack={() => setLayer({kind:'fit-attach'})}/>
+            : <MediaComposer initialFile={layer.initialFile} base={base} onNotice={setNote} onClose={() => setLayer(null)} onReady={queueAttachment} onFitTrack={() => setLayer({kind:'fit-attach'})}/>
           }
         </Layer>
       )}

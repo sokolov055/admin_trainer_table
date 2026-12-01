@@ -692,3 +692,10 @@ export const IconNoMilk = (p) => (
     <path d="M4 4l16 16" />
   </Icon>
 );
+
+/** Вложения и запись переписки — общая сетка и толщина иконок. */
+export const IconDocument = p => <Icon {...p}><path d="M5 3h9l5 5v13H5ZM14 3v6h5"/></Icon>;
+export const IconImage = p => <Icon {...p}><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-6 4 4 3-3 5 5"/></Icon>;
+export const IconMicrophone = p => <Icon {...p}><rect x="8" y="2" width="8" height="13" rx="4"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></Icon>;
+export const IconRoundVideo = p => <Icon {...p}><rect x="3" y="4" width="18" height="16" rx="5"/><circle cx="12" cy="12" r="5"/></Icon>;
+export const IconPaperclip = p => <Icon {...p}><path d="M20.5 11.5l-8.3 8.3a5 5 0 0 1-7-7l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></Icon>;

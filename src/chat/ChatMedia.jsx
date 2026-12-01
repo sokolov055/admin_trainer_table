@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { IconDocument, IconCamera, IconImage, IconPlay, IconPlan, IconClose } from '../icons.jsx';
 import { mediaRequest, validateMedia } from './chat-media.js';
 
 function Preview({ file, url }) {
   if (file.kind === 'photo') return <img className="chat-media__image" src={url} alt={file.name || 'Фото'} />;
   if (file.kind === 'voice') return <audio controls src={url} preload="metadata" />;
   if (['video','round'].includes(file.kind)) return <video className={'chat-media__video'+(file.kind === 'round' ? ' chat-media__round' : '')} controls playsInline src={url} preload="metadata" />;
-  return <p>PDF · {file.name}</p>;
+  return <div className="chat-file-preview"><IconDocument size={32}/><span>{file.name || 'Файл'}</span></div>;
 }
 export function ChatAttachment({ file, base = {} }) {
   const [url,setUrl] = useState(''), [error,setError] = useState(''), [busy,setBusy] = useState(false);
@@ -25,15 +26,14 @@ export function ChatAttachment({ file, base = {} }) {
   </div>;
 }
 
-export function MediaComposer({ base, onReady, onClose, onNotice, onFitTrack }) {
-  const [kind,setKind] = useState('photo'), [file,setFile] = useState(null), [url,setUrl] = useState('');
-  const [error,setError] = useState(''), [progress,setProgress] = useState(null), [recording,setRecording] = useState(false);
-  const starting = useRef(false), selection = useRef(0);
+export function MediaComposer({ base, onReady, onClose, onNotice, onFitTrack, initialFile = null }) {
+  const [kind,setKind] = useState(initialFile?.kind || 'photo'), [file,setFile] = useState(initialFile?.file || null), [url,setUrl] = useState('');
+  const [tab,setTab] = useState('gallery');
+  const [error,setError] = useState(''), [progress,setProgress] = useState(null);
+  const selection = useRef(0);
   const [preparing,setPreparing] = useState(false);
-  const stream = useRef(null), recorder = useRef(null), request = useRef(null), live = useRef(true), timer = useRef(null), camera = useRef(null), uploaded = useRef(null), accepting = useRef(false);
-  const stopTracks = () => { stream.current?.getTracks().forEach(t=>t.stop()); stream.current=null; clearTimeout(timer.current); };
-  useEffect(()=>()=>{ live.current=false; request.current?.abort(); if(recorder.current?.state === 'recording') recorder.current.stop(); stopTracks(); },[]);
-  useEffect(()=> { const pause = () => { if (document.hidden && recorder.current?.state === 'recording') recorder.current.stop(); }; document.addEventListener('visibilitychange',pause); return () => document.removeEventListener('visibilitychange',pause); },[]);
+  const request = useRef(null), live = useRef(true), uploaded = useRef(null), accepting = useRef(false);
+  useEffect(()=>{live.current=true;return()=>{live.current=false;request.current?.abort();};},[]);
   useEffect(()=> { if(!file) {setUrl('');return;} const u=URL.createObjectURL(file);setUrl(u);return()=>URL.revokeObjectURL(u); },[file]);
   const choose = async (f,k=kind) => {
     const turn=++selection.current;setError('');setPreparing(true);
@@ -51,27 +51,6 @@ export function MediaComposer({ base, onReady, onClose, onNotice, onFitTrack }) 
     } catch(e) {if(live.current && turn===selection.current)setError(e.message);}
     finally {if(live.current && turn===selection.current)setPreparing(false);}
   };
-  const record = async (k) => {
-    if(starting.current)return;starting.current=true;
-    setKind(k);setError('');setFile(null);
-    try {
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error('Запись недоступна в этом браузере. Прикрепите готовый файл.');
-      const s = await navigator.mediaDevices.getUserMedia({audio:true,video:k === 'round' ? {facingMode:'user',width:{ideal:480},height:{ideal:480}} : false});
-      if (!live.current) {s.getTracks().forEach(t=>t.stop());return;}
-      stream.current=s;
-      const types=k==='voice' ? ['audio/mp4','audio/webm;codecs=opus','audio/webm'] : ['video/mp4','video/webm;codecs=vp8,opus','video/webm'];
-      const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
-      if(!mime) throw new Error('Формат записи не поддерживается. Прикрепите готовый файл.');
-      const r = new MediaRecorder(s,{mimeType:mime, ...(k==='round' ? {videoBitsPerSecond:800000} : {audioBitsPerSecond:64000})});
-      recorder.current=r; const chunks=[];let bytes=0;
-      r.ondataavailable=e=>{ if(e.data.size) {chunks.push(e.data);bytes+=e.data.size;if(bytes>(k==='voice'?19:99)*1024*1024 && r.state==='recording') r.stop();} };
-      r.onerror=()=>{stopTracks();if(live.current){setRecording(false);setError('Не удалось записать. Проверьте разрешение камеры и микрофона.');}};
-      r.onstop=()=>{stopTracks();if(live.current){setRecording(false);choose(new File(chunks,(k==='voice'?'Голосовое сообщение':'Кружок')+(mime.includes('mp4')?'.mp4':'.webm'),{type:mime}),k);}};
-      r.start(1000);setRecording(true);
-      timer.current=setTimeout(()=>{if(r.state==='recording')r.stop();},k==='round'?60000:600000);
-      requestAnimationFrame(()=>{if(camera.current)camera.current.srcObject=s;});
-    } catch(e) {stopTracks(); if(live.current) setError(e.name==='NotAllowedError'?'Разрешите доступ к камере и микрофону в настройках приложения или прикрепите готовый файл.':e.message);} finally {starting.current=false;}
-  };
   const upload = async () => {
     if(accepting.current)return;accepting.current=true;setError('');setProgress(0);request.current=new AbortController();
     try {
@@ -82,18 +61,27 @@ export function MediaComposer({ base, onReady, onClose, onNotice, onFitTrack }) 
       uploaded.current=null;onClose();
     } catch(e){if(live.current&&e.name!=='AbortError')setError(e.message);} finally {accepting.current=false;if(live.current)setProgress(null);}
   };
+  const autoStarted = useRef(false);
+  useEffect(()=>{const start=setTimeout(()=>{if(initialFile && !autoStarted.current){autoStarted.current=true;upload();}},0);return()=>clearTimeout(start);},[]);
   const cancel = () => { request.current?.abort(); if(uploaded.current)mediaRequest('POST',uploaded.current.id+'/cancel',base).catch(error=>{console.error('Отмена вложения чата',error.code);onNotice?.('Не удалось подтвердить отмену загрузки на сервере. Неотправленный файл будет удалён автоматически.');});onClose(); };
   return <div className="chat-media-composer">
-    <h2 className="chat-layer__title">{file ? 'Перед отправкой' : 'Прикрепить'}</h2>
-    {!file && !recording && <>
-      {onFitTrack && <button type="button" className="button button--ghost" onClick={onFitTrack}>Из Fit Track</button>}
-      <div className="chat-media__choices">{[['photo','Фото'],['document','PDF'],['video','Видео'],['voice','Аудиофайл']].map(([k,label])=><label key={k} className="button button--ghost">{label}<input type="file" disabled={preparing} aria-label={label} accept={{photo:'image/jpeg,image/png,image/webp,image/heic,image/heif',document:'application/pdf',video:'video/mp4,video/quicktime,video/webm',voice:'audio/mp4,audio/webm,audio/ogg'}[k]} onChange={e=>{const f=e.target.files[0];setKind(k);if(f)choose(f,k);e.target.value='';}}/></label>)}</div>
-      <button type="button" className="button button--ghost" onClick={()=>record('voice')}>Записать голосовое</button>
-      <button type="button" className="button button--ghost" onClick={()=>record('round')}>Записать кружок · до 1 минуты</button>
-      <p>Фото, PDF и голос — до 20 МБ. Видео и кружки — до 100 МБ.</p>
+    <div className="chat-picker__head"><h2 className="chat-layer__title">{file ? 'Перед отправкой' : 'Прикрепить'}</h2><button type="button" className="icon-button" aria-label="Закрыть вложения" onClick={cancel}><IconClose size={20}/></button></div>
+    {!file && <>
+      <div className="chat-picker__body">
+        {tab === 'gallery' && <>
+          <div className="chat-picker__gallery">
+            <label className="chat-picker__tile"><IconCamera size={32}/><span>Камера</span><input type="file" aria-label="Камера" accept="image/*,video/*" capture="environment" disabled={preparing} onChange={e=>{const f=e.target.files[0];if(f){const k=f.type.startsWith('video/')?'video':'photo';setKind(k);choose(f,k);}e.target.value='';}}/></label>
+            <label className="chat-picker__tile chat-picker__tile--library"><IconImage size={36}/><span>Фото и видео</span><input type="file" aria-label="Фото и видео" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm" disabled={preparing} onChange={e=>{const f=e.target.files[0];if(f){const k=f.type.startsWith('video/')?'video':'photo';setKind(k);choose(f,k);}e.target.value='';}}/></label>
+          </div><p className="chat-picker__caption">Альбомы — в галерее телефона</p>
+        </>}
+        {tab === 'file' && <label className="chat-picker__file"><IconDocument size={38}/><strong>Выбрать файл</strong><span>Любой формат · до 100 МБ</span><input type="file" aria-label="Любой файл" disabled={preparing} onChange={e=>{const f=e.target.files[0];setKind('document');if(f)choose(f,'document');e.target.value='';}}/></label>}
+        {tab === 'sound' && <label className="chat-picker__file"><IconPlay size={38}/><strong>Выбрать аудиофайл</strong><span>До 20 МБ</span><input type="file" aria-label="Аудиофайл" accept="audio/mp4,audio/webm,audio/ogg" disabled={preparing} onChange={e=>{const f=e.target.files[0];setKind('voice');if(f)choose(f,'voice');e.target.value='';}}/></label>}
+      </div>
+      <nav className="chat-picker__tabs" aria-label="Вложения">
+        {[["gallery","Галерея",IconImage],["file","Файл",IconDocument],["sound","Звук",IconPlay],["fit","Fit Track",IconPlan]].filter(([k])=>k!=='fit'||onFitTrack).map(([k,label,Icon])=><button key={k} type="button" aria-pressed={tab===k} onClick={()=>k==='fit'?onFitTrack():setTab(k)}><Icon size={23}/><span>{label}</span></button>)}
+      </nav>
     </>}
-    {recording && <><p role="status">Идёт запись</p>{kind==='round' && <video className="chat-media__video chat-media__round" ref={camera} autoPlay muted playsInline/>}<button type="button" className="button" onClick={()=>recorder.current?.stop()}>Остановить запись</button></>}
-    {file && <><Preview file={{kind,name:file.name}} url={url}/><p>{file.name} · {(file.size/1024/1024).toFixed(1)} МБ</p><p>До отправки файл хранится только в открытом окне. Не закрывайте его.</p><button type="button" className="button" disabled={progress!==null} onClick={upload}>{progress===null?'Отправить':progress===100?'Обрабатываем…':`Загрузка ${progress}%`}</button></>}
+    {file && <><Preview file={{kind,name:file.name}} url={url}/><p>{file.name} · {(file.size/1024/1024).toFixed(1)} МБ</p><p className="chat-picker__caption">Черновик до отправки — только в этом окне</p><button type="button" className="button" disabled={progress!==null} onClick={upload}>{progress===null?'Отправить':progress===100?'Обрабатываем…':`Загрузка ${progress}%`}</button></>}
     {preparing&&<p role="status">Готовим фото…</p>}
     {error&&<p role="alert">{error}</p>}
     <button type="button" className="button button--ghost" onClick={cancel}>Отмена</button>

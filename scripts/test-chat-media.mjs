@@ -2,9 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {validateMedia} from '../src/chat/chat-media.js';
 import {saveOutbox,loadOutbox,canEdit} from '../src/chat/chat-model.js';
-test('FT-586: разрешены видео 100 МБ, остальные 20 МБ, пустое и превышение отклонены',()=>{
- for(const kind of ['photo','document','voice']){assert.doesNotThrow(()=>validateMedia({size:20*1024*1024},kind));assert.throws(()=>validateMedia({size:20*1024*1024+1},kind),/20 МБ/);}
- for(const kind of ['video','round']){assert.doesNotThrow(()=>validateMedia({size:100*1024*1024},kind));assert.throws(()=>validateMedia({size:100*1024*1024+1},kind),/100 МБ/);}
+test('FT-586: разрешены файлы и видео 100 МБ, фото/голос 20 МБ, пустое и превышение отклонены',()=>{
+ for(const kind of ['photo','voice']){assert.doesNotThrow(()=>validateMedia({size:20*1024*1024},kind));assert.throws(()=>validateMedia({size:20*1024*1024+1},kind),/20 МБ/);}
+ for(const kind of ['document','video','round']){assert.doesNotThrow(()=>validateMedia({size:100*1024*1024},kind));assert.throws(()=>validateMedia({size:100*1024*1024+1},kind),/100 МБ/);}
  assert.throws(()=>validateMedia({size:0},'photo'),/пустой/);
 });
 test('FT-586: очередь сохраняет ссылку на файл и изолирует её по аккаунтам',()=>{

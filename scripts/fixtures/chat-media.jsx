@@ -5,4 +5,4 @@ import { Inbox } from '../../src/chat/chat-context.js';
 import { setToken } from '../../src/session.js';
 import '../../src/styles.css';
 setToken('media-session');
-createRoot(document.getElementById('root')).render(<Inbox.Provider value={{account:'media-user',reload(){},setOpen(){},prefs:{},enabled:true}}><ChatThread name="Тренер" role="client" onClose={()=>{}}/></Inbox.Provider>);
+createRoot(document.getElementById('root')).render(<React.StrictMode><Inbox.Provider value={{account:'media-user',reload(){},setOpen(){},prefs:{},enabled:true}}><ChatThread name="Тренер" role="client" onClose={()=>{}}/></Inbox.Provider></React.StrictMode>);

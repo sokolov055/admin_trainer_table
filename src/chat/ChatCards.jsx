@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { IconPlan, IconChevron, IconDumbbell } from '../icons.jsx';
 import { apiOnce } from '../api.js';
 import { haptic } from '../telegram.js';
 import { reasonOf } from '../pause/pause-model.js';
@@ -57,8 +58,8 @@ function CardBody({ card }) {
     case 'workout':
       return (
         <>
-          <span className="chat-card__head">🏋️ {card.title} · {ddmm(card.day)}</span>
-          <span className="chat-card__line">{card.sets} подх. · {fmt(card.tonnage)} кг{card.minutes ? ` · ${card.minutes} мин` : ''}</span>
+          <span className="chat-card__head"><span className="chat-card__graphic"><IconDumbbell size={22}/></span>{card.title} · {ddmm(card.day)}</span>
+          <span className="chat-card__stats"><span><b>{card.sets}</b><small>подхода</small></span><span><b>{fmt(card.tonnage)}</b><small>кг объём</small></span>{!!card.minutes && <span><b>{card.minutes}</b><small>мин</small></span>}</span>
           {card.skipped && card.skipped.length > 0 && (
             <span className="chat-card__note">Пропущено: {card.skipped.map((s) => s.name + (s.reason ? ` (${s.reason})` : '')).join(', ')}</span>
           )}
@@ -67,8 +68,8 @@ function CardBody({ card }) {
     case 'program':
       return (
         <>
-          <span className="chat-card__head">📋 Программа · {card.title}</span>
-          <span className="chat-card__line">{card.trainings} трен. · {card.exercises} упражн.</span>
+          <span className="chat-card__head"><span className="chat-card__graphic"><IconPlan size={22}/></span>Программа · {card.title}</span>
+          <span className="chat-card__stats"><span><b>{card.trainings}</b><small>тренировки</small></span><span><b>{card.exercises}</b><small>упражнения</small></span></span>
           {card.blocks && card.blocks.length > 0 && <span className="chat-card__note">{card.blocks.join(' · ')}</span>}
         </>
       );
@@ -190,7 +191,7 @@ export function ChatCard({ card, mine = false, role = 'client', busy = false, on
     <button type="button" className={'chat-card-msg chat-card-msg--' + card.kind}
       onClick={(e) => { e.stopPropagation(); onOpen(card); }}>
       <CardBody card={card} />
-      <span className="chat-card__open">Открыть</span>
+      <span className="chat-card__open" aria-label="Открыть"><IconChevron size={20}/></span>
     </button>
   );
 }

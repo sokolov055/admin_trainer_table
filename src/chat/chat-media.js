@@ -1,7 +1,7 @@
 import { currentApiUrl, loadApiConfig } from '../apiConfig.js';
 import { getToken } from '../session.js';
 import { getInitData } from '../telegram.js';
-export const MEDIA_LIMIT = { photo:20, document:20, voice:20, video:100, round:100 };
+export const MEDIA_LIMIT = { photo:20, document:100, voice:20, video:100, round:100 };
 export function validateMedia(file, kind) {
   if (!file?.size) throw new Error('Файл пустой. Выберите другой.');
   if (!MEDIA_LIMIT[kind] || file.size > MEDIA_LIMIT[kind]*1024*1024) throw new Error(`Не больше ${MEDIA_LIMIT[kind] || 20} МБ. Выберите файл поменьше.`);
