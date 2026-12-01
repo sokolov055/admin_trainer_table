@@ -157,37 +157,45 @@ export function newLocalId() {
 
 /* ---------- черновики и очередь: localStorage, по чату ---------- */
 
-const store = (() => {
+const storage = () => {
   try { return window.localStorage; } catch (_) { return null; }
-})();
+};
 
-export const chatId = (clientRow, member = '') => (clientRow ? `t${clientRow}${member ? '#' + member : ''}` : 'mine');
+// Старую очередь без владельца переносить нельзя: неизвестно, кто её написал.
+export const chatId = (clientRow, member = '', account = '') => account
+  ? JSON.stringify([account, clientRow || 'mine', member]) : '';
 
 export function loadDraft(id) {
-  try { return store ? store.getItem('fit:chat-draft:' + id) || '' : ''; } catch (_) { return ''; }
+  try { return id ? storage()?.getItem('fit:chat-draft:' + id) || '' : ''; } catch (_) { return ''; }
 }
 
 export function saveDraft(id, text) {
   try {
-    if (!store) return;
+    const store = storage();
+    if (!id || !store) return false;
     if (String(text || '').trim()) store.setItem('fit:chat-draft:' + id, text);
     else store.removeItem('fit:chat-draft:' + id);
-  } catch (_) { /* место кончилось — черновик не главное */ }
+    return true;
+  } catch (_) { return false; }
 }
 
 export function loadOutbox(id) {
   try {
-    const list = JSON.parse((store && store.getItem('fit:chat-outbox:' + id)) || '[]');
-    return Array.isArray(list) ? list.map((m) => ({ ...m, pending: false, failed: true })) : [];
+    if (!id) return [];
+    const list = JSON.parse(storage()?.getItem('fit:chat-outbox:' + id) || '[]');
+    return Array.isArray(list) ? list.filter((m) => m && typeof m.localId === 'string' && typeof m.text === 'string')
+      .map((m) => ({ ...m, pending: false, failed: true })) : [];
   } catch (_) { return []; }
 }
 
 export function saveOutbox(id, list) {
   try {
-    if (!store) return;
+    const store = storage();
+    if (!id || !store) return false;
     if (list.length) store.setItem('fit:chat-outbox:' + id, JSON.stringify(list.map(({ localId, text, at, reply, replyTo }) => ({ localId, text, at, reply, replyTo, from: 'me' }))));
     else store.removeItem('fit:chat-outbox:' + id);
-  } catch (_) { /* не страшно */ }
+    return true;
+  } catch (_) { return false; }
 }
 
 export const REACTIONS = ['👍', '❤️', '🔥', '💪', '😂', '😮', '🙏'];

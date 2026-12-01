@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChatInbox, ChatButton, TrainerChatCard, useChatInbox } from '../chat/ChatList.jsx';
+import { accountOf } from '../offline-account.js';
 import { Overview, Plan, Progress, Nutrition, WorkoutJournal } from './screens.jsx';
 import { Deferred } from '../lazy.js';
 import { Stories, GuideViewer, guideNote, hasGuide, summaryTopics, useStoryTopics } from '../stories.jsx';
@@ -123,7 +124,7 @@ const TRAINER = { id: 'trainer', label: 'Мой тренер', note: 'ID и пр
 export default function ClientApp(props) {
   const { me, clientRow, preview } = props;
   return (
-    <ChatInbox role="client" enabled={!clientRow && !preview && !(me && me.unlinked)}>
+    <ChatInbox key={accountOf(me)} account={accountOf(me)} role="client" enabled={!clientRow && !preview && !(me && me.unlinked)}>
       <ClientCabinet {...props} />
     </ChatInbox>
   );

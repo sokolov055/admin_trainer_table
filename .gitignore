@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-demo/
+dist-chat-test/
 dist-transitions/
 out/
 .impeccable/review/

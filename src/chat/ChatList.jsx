@@ -109,15 +109,15 @@ function useInboxState(enabled) {
 }
 
 /** Обёртка роли: держит список и открытую переписку поверх всего */
-export function ChatInbox({ enabled = true, role, children }) {
+export function ChatInbox({ enabled = true, role, account = '', children }) {
   const inbox = useInboxState(enabled);
   return (
-    <Inbox.Provider value={inbox}>
+    <Inbox.Provider value={{ ...inbox, account }}>
       {children}
       {inbox.open && (
         <Deferred>
           <ChatThread
-            key={(inbox.open.clientRow || 'mine') + '#' + (inbox.open.member || '') + '#' + (inbox.open.jump || '')}
+            key={account + '#' + (inbox.open.clientRow || 'mine') + '#' + (inbox.open.member || '') + '#' + (inbox.open.jump || '')}
             role={role}
             clientRow={inbox.open.clientRow || null}
             member={inbox.open.member || ''}
@@ -141,8 +141,9 @@ function Avatar({ name, online }) {
 }
 
 function ChatLine({ c, title, who = title, onOpen }) {
+  const { account } = useChatInbox();
   const last = c.last;
-  const draft = loadDraft(chatId(c.clientRow || null, c.member || ''));
+  const draft = loadDraft(chatId(c.clientRow || null, c.member || '', account));
   return (
     <button type="button" className="chat-line" onClick={onOpen}>
       <Avatar name={who} online={c.peer && c.peer.online} />

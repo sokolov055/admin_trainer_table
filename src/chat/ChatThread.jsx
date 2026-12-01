@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { apiOnce, apiWait } from '../api.js';
+import { getToken } from '../session.js';
 import { haptic } from '../telegram.js';
 import { IconBack, IconSend, IconClose, IconArrowDown, IconArrowUp, IconMore, IconSearch } from '../icons.jsx';
 import {
@@ -148,7 +149,10 @@ function Layer({ onClose, children, label }) {
 
 export default function ChatThread({ clientRow = null, member = '', name, onClose, role = 'client', jump = null }) {
   const inbox = useChatInbox();
-  const id = chatId(clientRow, member);
+  const id = chatId(clientRow, member, inbox.account);
+  const session = useRef(getToken());
+  const sending = useRef(new Set());
+  const recovered = useRef(false);
   const base = useMemo(() => (clientRow ? { clientRow, member } : {}), [clientRow, member]);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -216,8 +220,12 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
   }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Черновик — при каждом изменении поля (не правки чужого текста)
-  useEffect(() => { if (!editing) saveDraft(id, text); }, [id, text, editing]);
-  useEffect(() => { saveOutbox(id, outbox); }, [id, outbox]);
+  useEffect(() => {
+    if (!editing && !saveDraft(id, text) && text) setNote('Не удалось сохранить черновик на устройстве. Не закрывайте чат до отправки.');
+  }, [id, text, editing]);
+  useEffect(() => {
+    if (!saveOutbox(id, outbox) && outbox.length) setNote('Не удалось сохранить сообщения на устройстве. Не закрывайте чат до отправки.');
+  }, [id, outbox]);
 
   const merged = useMemo(() => {
     const page = older.concat(data ? data.messages : []);
@@ -314,21 +322,36 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
   }, [jump, data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const deliver = async (item) => {
+    if (!id || !live.current.alive || session.current !== getToken() || sending.current.has(item.localId)) return;
+    sending.current.add(item.localId);
     setOutbox((o) => o.map((m) => (m.localId === item.localId ? { ...m, pending: true, failed: false } : m)));
     try {
       const r = await send('chat.send', { ...base, text: item.text, replyTo: item.replyTo || null, localId: item.localId });
+      if (!live.current.alive || session.current !== getToken()) return;
       setData((d) => (d ? { ...d, messages: d.messages.some((m) => m.id === r.message.id) ? d.messages : d.messages.concat(r.message) } : d));
       setOutbox((o) => o.filter((m) => m.localId !== item.localId));
     } catch (e) {
+      if (!live.current.alive || session.current !== getToken()) return;
       // Отказ сервера (ограничение, предел) — сказать; обрыв связи — ждать сети
       if (e && e.code && e.code < 500 && e.code !== 429) {
-        setOutbox((o) => o.filter((m) => m.localId !== item.localId));
+        setOutbox((o) => o.map((m) => m.localId === item.localId ? { ...m, pending: false, failed: true } : m));
         setNote(e.message || 'Не отправлено.');
         return;
       }
       setOutbox((o) => o.map((m) => (m.localId === item.localId ? { ...m, pending: false, failed: true } : m)));
+    } finally {
+      sending.current.delete(item.localId);
     }
   };
+
+  // После перезапуска online может уже не прийти: повторяем после загрузки истории.
+  useEffect(() => {
+    if (!data || recovered.current) return;
+    recovered.current = true;
+    const waiting = mergeOutbox(data.messages, outbox).outbox;
+    setOutbox(waiting);
+    waiting.filter((m) => m.failed).forEach(deliver);
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Сеть вернулась — отправить то, что ждёт
   useEffect(() => {

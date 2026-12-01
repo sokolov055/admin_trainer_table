@@ -36,6 +36,7 @@ import { screensNote } from '../native-bridge.js';
 import { useSelfCard, selfPick } from './selfCard.js';
 import './trainer.css';
 import { ChatInbox, TrainerChats, IconChats, useChatBadge, useChatInbox } from '../chat/ChatList.jsx';
+import { accountOf } from '../offline-account.js';
 
 // Игры тяжёлые (картинки, звук) — грузятся, только когда открыли вкладку
 const MyGames = lazyPage(() => import('./MyGames.jsx'));
@@ -155,7 +156,7 @@ const CLIENT_VIEWS = [
 
 /** Чаты (FT-808) — один список на всё приложение: значок вкладки и экран */
 export default function TrainerApp(props) {
-  return <ChatInbox role="trainer"><TrainerPanel {...props} /></ChatInbox>;
+  return <ChatInbox key={accountOf(props.me)} account={accountOf(props.me)} role="trainer"><TrainerPanel {...props} /></ChatInbox>;
 }
 
 function TrainerPanel({ me }) {

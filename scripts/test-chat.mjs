@@ -81,3 +81,41 @@ test('этап 2: подсветка найденного, «ё» = «е»', () 
   assert.deepEqual(m.splitHit('Ещё подход', 'еще'), ['', 'Ещё', ' подход']);
   assert.deepEqual(m.splitHit('нет', 'да'), ['нет', '', '']);
 });
+
+test('FT-586: черновики и очередь переживают перезапуск только у своего аккаунта', () => {
+  const savedWindow = globalThis.window;
+  const values = new Map();
+  globalThis.window = { localStorage: {
+    getItem: (k) => values.get(k) ?? null,
+    setItem: (k, v) => values.set(k, v),
+    removeItem: (k) => values.delete(k),
+  } };
+  try {
+    const a = m.chatId(null, '', 'account-a');
+    const b = m.chatId(null, '', 'account-b');
+    values.set('fit:chat-outbox:mine', JSON.stringify([{ localId: 'legacy', text: 'Неизвестный владелец' }]));
+    assert.equal(m.saveDraft(a, 'Личный черновик'), true);
+    assert.equal(m.saveOutbox(a, [{ localId: 'a1', text: 'Мой текст', pending: true, at: NOW.toISOString() }]), true);
+    assert.equal(m.loadDraft(a), 'Личный черновик');
+    assert.equal(m.loadDraft(b), '');
+    assert.deepEqual(m.loadOutbox(b), []);
+    assert.deepEqual(m.loadOutbox(''), []);
+    assert.equal(m.loadOutbox(a)[0].failed, true);
+    assert.equal(m.loadOutbox(a)[0].pending, false);
+    assert.equal(m.loadOutbox(a)[0].localId, 'a1', 'идемпотентный ID сохраняется');
+    assert.notEqual(m.chatId(3, 'Анна', 'account-a'), m.chatId(3, 'Борис', 'account-a'));
+    assert.equal(m.saveOutbox('', []), false, 'без владельца писать нельзя');
+    m.saveOutbox(a, []);
+    assert.deepEqual(m.loadOutbox(a), []);
+  } finally { globalThis.window = savedWindow; }
+});
+
+test('FT-586: переполненное хранилище сообщает об ошибке сохранения', () => {
+  const savedWindow = globalThis.window;
+  globalThis.window = { localStorage: { setItem() { throw new Error('quota'); } } };
+  try {
+    const id = m.chatId(null, '', 'a');
+    assert.equal(m.saveDraft(id, 'Не терять'), false);
+    assert.equal(m.saveOutbox(id, [{ localId: '1', text: 'Не терять' }]), false);
+  } finally { globalThis.window = savedWindow; }
+});
