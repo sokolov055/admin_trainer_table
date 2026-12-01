@@ -35,12 +35,16 @@ globalThis.__data = (action) => {
 const output = await build({ entryPoints: ['src/trainer/Dishes.jsx'], bundle: true, write: false,
   format: 'cjs', platform: 'node', external: ['react'], loader: { '.css': 'empty' },
   plugins: [{ name: 'stubs', setup(b) {
-    b.onResolve({ filter: /^\.\.?\/(api|telegram|useData|ui|scroll)\.jsx?$|^\.\.?\/(SwipeRow)\.jsx$/ },
+    b.onResolve({ filter: /^\.\.?\/(api|telegram|useData|ui|scroll|library)\.jsx?$|^\.\.?\/(SwipeRow)\.jsx$/ },
       (args) => ({ path: args.path, namespace: 'stub' }));
     b.onLoad({ filter: /\/api\.js$/, namespace: 'stub' }, () => ({ contents: 'export const apiMutate=(...a)=>globalThis.__api(...a);' }));
     b.onLoad({ filter: /\/telegram\.js$/, namespace: 'stub' }, () => ({ contents: 'export const haptic=()=>{};' }));
     b.onLoad({ filter: /\/useData\.js$/, namespace: 'stub' }, () => ({ contents: 'export const useData=(...a)=>globalThis.__data(...a);' }));
     b.onLoad({ filter: /\/scroll\.js$/, namespace: 'stub' }, () => ({ contents: 'export const useReturnScroll=()=>{};' }));
+    b.onLoad({ filter: /\/library\.js$/, namespace: 'stub' }, () => ({ contents: `
+export const mediaUrl=(url)=>url;
+export const shrinkPhoto=async(file)=>file;
+export const uploadDishPhoto=async()=>({url:'/media/test.jpg'});` }));
     /* SwipeRow — DOM-хардкор (swipe.js, remove.js), покрыт своими тестами;
        здесь важна передача extra в кнопку действия */
     b.onLoad({ filter: /\/SwipeRow\.jsx$/, namespace: 'stub' }, () => ({ loader: 'js', contents: `import React from 'react';
@@ -181,7 +185,7 @@ test('поиск открывается в строке чипов и сужае
   await act(async () => { byAria(tree, 'Поиск блюд')[0].props.onClick(); });
   const input = tree.root.findAll((n) => n.type === 'input');
   assert.equal(input.length, 1);
-  assert.equal(input[0].props.placeholder, 'Поиск блюда');
+  assert.equal(input[0].props.placeholder, 'Название или продукт');
   // чипы заменяются полем поиска
   assert.equal(tree.root.findAll((n) => n.props && n.props.role === 'toolbar').length, 0);
   await act(async () => { input[0].props.onChange({ target: { value: 'овсян' } }); });
@@ -294,7 +298,9 @@ test('лист «Новое блюдо»: копия — выбор похоже
   await act(async () => { row.props.onClick(); });
   const inputs = tree.root.findAll((n) => n.type === 'input');
   assert.equal(inputs.find((n) => n.props.placeholder === 'Гречка с курицей').props.value, 'Гречка с курицей');
-  const grams = inputs.filter((n) => n.props.inputMode === 'decimal');
+  await act(async () => { tree.root.findAll((n) => n.type === 'button' && text(n) === 'Рецепт')[0].props.onClick(); });
+  const recipeInputs = tree.root.findAll((n) => n.type === 'input');
+  const grams = recipeInputs.filter((n) => n.props.inputMode === 'decimal');
   assert.equal(grams.length, 2, 'состав скопирован: два продукта с граммами');
   assert.equal(grams[0].props.value, '300');
   const area = tree.root.findAll((n) => n.type === 'textarea');
@@ -306,4 +312,24 @@ test('лист «Новое блюдо»: копия — выбор похоже
   assert.equal(calls.at(-1)[1].name, 'Гречка с курицей');
   assert.deepEqual(calls.at(-1)[1].items, [{ food: 'гречка', grams: 300 }, { food: 'курица, филе', grams: 200 }]);
   assert.equal(reloaded, true, 'список перезагружен');
+});
+
+test('FT-822: «Блюда / Рецепты» и «Мои / Общие» показывают две стороны одной записи', async () => {
+  list = {
+    dishes: dishes.map((dish) => ({ ...dish, scope: dish.id === 3 ? 'common' : 'mine', photo: dish.id === 1 ? '/media/dish.jpg' : '' })),
+    foods: [],
+  };
+  const tree = await render();
+  assert.equal(tree.root.findAll((node) => node.type === 'img' && node.props.src === '/media/dish.jpg').length, 1, 'фото блюда используется в списке');
+
+  const recipe = tree.root.findAll((node) => node.type === 'button' && text(node) === 'Рецепты')[0];
+  await act(async () => { recipe.props.onClick(); });
+  assert.match(text(tree.root), /продукт/);
+  assert.match(text(tree.root), /шаг/);
+  assert.equal(byAria(tree, 'Новый рецепт').length, 1);
+
+  const common = statuses(tree).find((node) => text(node).includes('Общие'));
+  await act(async () => { common.props.onClick(); });
+  assert.equal(cards(tree).length, 1);
+  assert.match(text(cards(tree)[0]), /Запечённая рыба с овощами/);
 });

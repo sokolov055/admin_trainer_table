@@ -20,6 +20,7 @@ test('число на «Фильтрах»: время — один, кажда�
 
 test('совпадение: поиск, приём пищи, время, метки — «хотя бы одна»', () => {
   assert.equal(matches(dishes[0], { q: 'греч' }), true);
+  assert.equal(matches({ ...dishes[0], items: [{ food: 'курица' }] }, { q: 'куриц' }), true, 'поиск находит продукт рецепта');
   assert.equal(matches(dishes[0], { q: 'ГРЕЧКА' }), true, 'поиск без учёта регистра');
   assert.equal(matches(dishes[0], { meal: 'завтрак' }), false);
   assert.equal(matches(dishes[1], { filters: { ...NO_FILTERS, time: 15 } }), true, '15 минут вписываются в 15′');

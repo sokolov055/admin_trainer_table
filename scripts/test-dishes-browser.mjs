@@ -1,0 +1,83 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { extname, join, resolve } from 'node:path';
+import { chromium } from 'playwright';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const OUT = join(ROOT, 'dist-dishes-e2e');
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.webp': 'image/webp', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+};
+
+let server;
+let browser;
+let origin;
+
+before(async () => {
+  execFileSync(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', OUT], {
+    cwd: ROOT, env: { ...process.env, VITE_MOCK: '1' }, stdio: 'ignore',
+  });
+  server = createServer((req, res) => {
+    const path = decodeURIComponent(req.url.split('?')[0]);
+    const file = path === '/' ? join(OUT, 'index.html') : join(OUT, path);
+    const target = existsSync(file) && extname(file) ? file : join(OUT, 'index.html');
+    res.writeHead(200, { 'Content-Type': TYPES[extname(target)] || 'application/octet-stream' });
+    res.end(readFileSync(target));
+  });
+  await new Promise((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+  origin = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch();
+}, { timeout: 180000 });
+
+after(async () => {
+  if (browser) await browser.close();
+  if (server) await new Promise((resolveClose) => server.close(resolveClose));
+  rmSync(OUT, { recursive: true, force: true });
+});
+
+test('FT-822: список, рецепт, редактор и фото работают в мобильном браузере', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'ru-RU', hasTouch: true, isMobile: true });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(String(error)));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  try {
+    await page.goto(origin + '/?mockRole=trainer');
+    await page.evaluate(() => localStorage.setItem('auth_token_v1', 'demo-session'));
+    await page.reload();
+    await page.getByRole('button', { name: 'Библиотека', exact: true }).waitFor({ timeout: 15000 });
+    await page.getByRole('button', { name: 'Библиотека', exact: true }).click();
+    await page.getByRole('tab', { name: 'Питание' }).click();
+
+    await page.getByRole('radiogroup', { name: 'Блюда или рецепты' }).waitFor();
+    assert.equal(await page.locator('.plib-card').count(), 3);
+    assert.deepEqual(await page.locator('main.app__body:not([hidden])').evaluate((node) => [node.clientWidth, node.scrollWidth]), [390, 390]);
+
+    await page.getByRole('radio', { name: 'Рецепты' }).click();
+    assert.match(await page.locator('.plib-card').first().innerText(), /продукт/);
+    await page.locator('.plib-card').first().click();
+    await page.getByRole('radiogroup', { name: 'Карточка блюда или рецепт' }).waitFor();
+    await page.getByRole('heading', { name: 'Как готовить' }).waitFor();
+
+    await page.getByRole('button', { name: 'Изменить', exact: true }).click();
+    await page.getByRole('radiogroup', { name: 'Что редактировать' }).waitFor();
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4b50000000049454e44ae426082', 'hex');
+    await page.locator('input[type=file]').setInputFiles({ name: 'dish.png', mimeType: 'image/png', buffer: png });
+    await page.locator('.dish-photo-edit__pick img').waitFor({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await page.getByRole('heading', { name: 'Овсянка на молоке с бананом' }).waitFor({ timeout: 10000 });
+
+    await page.getByRole('radio', { name: 'Блюдо' }).click();
+    await page.getByText('Для дневника', { exact: true }).waitFor();
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    const background = await page.locator('body').evaluate((node) => getComputedStyle(node).backgroundColor);
+    assert.notEqual(background, 'rgb(255, 255, 255)');
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}, { timeout: 180000 });

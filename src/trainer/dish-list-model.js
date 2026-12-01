@@ -18,7 +18,8 @@ export function filterCount(f = NO_FILTERS) {
 /** Совпадает ли блюдо с поиском, приёмом пищи и фильтрами листа */
 export function matches(d, { q = '', meal = '', filters = NO_FILTERS } = {}) {
   const query = q.trim().toLowerCase();
-  if (query && !d.name.toLowerCase().includes(query)) return false;
+  const haystack = [d.name, ...(d.items || []).map((item) => item.food)].join(' ').toLowerCase();
+  if (query && !haystack.includes(query)) return false;
   if (meal && d.meal !== meal) return false;
   if (filters.time && d.minutes > filters.time) return false;
   if ((filters.tags || []).length && !filters.tags.some((t) => (d.tags || []).includes(t))) return false;
