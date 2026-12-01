@@ -1,5 +1,5 @@
 import { useReturnScroll } from '../scroll.js';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../useData.js';
 import { apiMutate } from '../api.js';
 import { haptic } from '../telegram.js';
@@ -20,6 +20,7 @@ import { carbLevel, carbTag } from '../nutrition/carbs.js';
 import '../nutrition/carbs.css';
 import { NO_FILTERS, filterCount, shownDishes } from './dish-list-model.js';
 import { Tiles } from './ProgramList.jsx';
+import FoodCatalog from './FoodCatalog.jsx';
 /* plib-* — общий язык списков «Программ»; meal-* — приёмы пищи */
 import './programs-lib.css';
 import './dishes-lib.css';
@@ -58,10 +59,30 @@ const TAG_ICONS = {
   'высокобелковое': { icon: IconDumbbell, title: 'Высокобелковое' },
 };
 
-export default function Dishes() {
+export default function Dishes({ owner = false, initialSection = 'dishes' }) {
+  const [section, setSection] = useState(initialSection === 'products' && owner ? 'products' : 'dishes');
+  const sections = owner
+    ? [{ value: 'dishes', label: 'Блюда' }, { value: 'products', label: 'Продукты' }]
+    : [{ value: 'dishes', label: 'Блюда' }];
+  return (
+    <>
+      {sections.length > 1 && (
+        <Segmented
+          items={sections}
+          value={section}
+          onChange={(value) => { setSection(value); haptic(); }}
+          label="Блюда или продукты"
+          track
+        />
+      )}
+      {section === 'products' ? <FoodCatalog /> : <DishList />}
+    </>
+  );
+}
+
+function DishList() {
   const { loading, data, error, reload } = useData('dishes.list', {}, []);
   const [status, setStatus] = useState('draft');
-  const [mode, setMode] = useState('dish');
   const [scope, setScope] = useState('mine');
   const [meal, setMeal] = useState('');
   const [q, setQ] = useState('');
@@ -86,7 +107,7 @@ export default function Dishes() {
       <DishEditor
         dish={editing.copy ? { ...editing.copy, id: undefined } : editing.new ? null : editing}
         foods={foods}
-        initialMode={editing.mode || mode}
+        initialSection={editing.initialSection || 'dish'}
         onCancel={() => setEditing(null)}
         onSaved={(saved) => { setEditing(null); setOpen(saved.id); reload(); }}
       />
@@ -95,14 +116,16 @@ export default function Dishes() {
 
   const current = open ? dishes.find((d) => d.id === open) : null;
   if (current) {
-    return <DishView dish={current} initialMode={mode} onBack={() => setOpen(null)} onEdit={(nextMode) => setEditing({ ...current, mode: nextMode })}
-      onCopy={(nextMode) => setEditing({ copy: current, mode: nextMode })} onChanged={reload} />;
+    return <DishView dish={current} onBack={() => setOpen(null)}
+      onEdit={(initialSection) => setEditing({ ...current, initialSection })}
+      onCopy={(initialSection) => setEditing({ copy: current, initialSection })}
+      onChanged={reload} />;
   }
 
   const scopeOf = (d) => d.scope || 'mine';
   const scoped = dishes.filter((d) => scopeOf(d) === scope);
   const count = (s) => scoped.filter((d) => d.status === s).length;
-  const inStatus = mode === 'recipe' ? scoped : scoped.filter((d) => d.status === status);
+  const inStatus = scoped.filter((d) => d.status === status);
   const shown = shownDishes(inStatus, { q, meal, filters });
 
   const changeStatus = async (d, next) => {
@@ -131,13 +154,6 @@ export default function Dishes() {
   return (
     <>
       <Segmented
-        items={[{ value: 'dish', label: 'Блюда' }, { value: 'recipe', label: 'Рецепты' }]}
-        value={mode}
-        onChange={(value) => { setMode(value); setQ(''); setSearching(false); haptic(); }}
-        label="Блюда или рецепты"
-        track
-      />
-      <Segmented
         items={[
           { value: 'mine', label: <>Мои<em className="plib-count">{dishes.filter((d) => scopeOf(d) === 'mine').length}</em></> },
           { value: 'common', label: <>Общие<em className="plib-count">{dishes.filter((d) => scopeOf(d) === 'common').length}</em></> },
@@ -152,31 +168,28 @@ export default function Dishes() {
           строкой ниже справа, чипы приёмов пищи — своей строкой во всю
           ширину, как в «Упражнениях» и «Тренажёрах». Поле поиска открывается
           на месте чипов (макет v4). */}
-      {mode === 'dish' && (
-        <Segmented
-          items={STATUS.map((s) => ({ value: s.value, label: <>{s.label}<em className="plib-count">{count(s.value)}</em></> }))}
-          value={status}
-          onChange={(v) => { setStatus(v); haptic(); }}
-          label="Какие блюда"
-          track
-        />
-      )}
+      <Segmented
+        items={STATUS.map((s) => ({ value: s.value, label: <>{s.label}<em className="plib-count">{count(s.value)}</em></> }))}
+        value={status}
+        onChange={(v) => { setStatus(v); haptic(); }}
+        label="Какие блюда"
+        track
+      />
       <div className="dish-actions">
-        {mode === 'dish' && status === 'draft' && count('draft') > 0 && (
+        {status === 'draft' && count('draft') > 0 && (
           <p className="library__hint--lead dish-hint">Черновики клиенты не видят.</p>
         )}
-        {mode === 'recipe' && <p className="library__hint--lead dish-hint">Состав и приготовление общей записи.</p>}
-        <button type="button" className="plib-ib" aria-label={searching ? 'Закрыть поиск' : mode === 'dish' ? 'Поиск блюд' : 'Поиск рецептов'} aria-pressed={searching}
+        <button type="button" className="plib-ib" aria-label={searching ? 'Закрыть поиск' : 'Поиск блюд'} aria-pressed={searching}
           onClick={() => { haptic(); if (searching) setQ(''); setSearching(!searching); }}>
           {searching ? <IconClose size={20} /> : <IconSearch size={20} />}
         </button>
-        <button type="button" className="plib-ib plib-ib--add" aria-label={mode === 'dish' ? 'Новое блюдо' : 'Новый рецепт'}
+        <button type="button" className="plib-ib plib-ib--add" aria-label="Новое блюдо"
           onClick={() => { haptic(); setSheet('new'); }}>
           <IconPlus size={22} />
         </button>
       </div>
       {searching
-        ? <div className="plib-search"><Search value={q} onChange={setQ} placeholder={mode === 'dish' ? 'Название или продукт' : 'Рецепт или продукт'} /></div>
+        ? <div className="plib-search"><Search value={q} onChange={setQ} placeholder="Название или продукт" /></div>
         : (
           <div className="chips plib-chips" role="toolbar" aria-label="Фильтры и приёмы пищи">
             <button type="button" className={'chip plib-chip' + (filterCount(filters) > 0 ? ' chip--active' : '')}
@@ -202,18 +215,18 @@ export default function Dishes() {
 
       {shown.length > 0 && (
         <div className="library__count">
-          <p>{shown.length} {mode === 'dish' ? plural(shown.length, 'блюдо', 'блюда', 'блюд') : plural(shown.length, 'рецепт', 'рецепта', 'рецептов')}</p>
+          <p>{shown.length} {plural(shown.length, 'блюдо', 'блюда', 'блюд')}</p>
         </div>
       )}
 
       {shown.length === 0 && (
-        <Empty icon={mode === 'dish' ? IconNutrition : IconList} title="Здесь пусто" text={mode === 'dish' && status === 'draft' ? 'Все черновики разобраны.' : 'Записей с таким отбором нет.'} />
+        <Empty icon={IconNutrition} title="Здесь пусто" text={status === 'draft' ? 'Все черновики разобраны.' : 'Записей с таким отбором нет.'} />
       )}
 
       {shown.map((d, i) => {
         const card = (
           <button type="button" className="plib-card" style={{ '--i': Math.min(i, 8) }} onClick={() => { setOpen(d.id); haptic(); }}>
-            {mode === 'dish' ? <DishCard d={d} /> : <RecipeCard d={d} />}
+            <DishCard d={d} />
           </button>
         );
         return (
@@ -230,8 +243,8 @@ export default function Dishes() {
       {sheet === 'new' && (
         <DishNewSheet dishes={dishes}
           onClose={() => setSheet(null)}
-          onBlank={() => { setSheet(null); setEditing({ new: true, mode }); }}
-          onCopy={(d) => { setSheet(null); setEditing({ copy: d, mode }); }} />
+          onBlank={() => { setSheet(null); setEditing({ new: true }); }}
+          onCopy={(d) => { setSheet(null); setEditing({ copy: d }); }} />
       )}
 
       {failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}
@@ -372,29 +385,6 @@ function DishCard({ d }) {
   );
 }
 
-function RecipeCard({ d }) {
-  const look = MEAL_LOOK[d.meal] || MEAL_LOOK['перекус'];
-  const MealIcon = look.icon;
-  const complete = (d.items || []).length > 0 && (d.steps || []).length > 0;
-  return (
-    <>
-      <DishCover dish={d} className={'plib-cover plib-meal--' + look.key}><MealIcon size={28} /></DishCover>
-      <span className="plib-body">
-        <span className="plib-name">{d.name}</span>
-        <span className="plib-goalname">{(d.items || []).length} {plural((d.items || []).length, 'продукт', 'продукта', 'продуктов')} · {(d.steps || []).length} {plural((d.steps || []).length, 'шаг', 'шага', 'шагов')}</span>
-        <span className="plib-facts">
-          <span><IconClock size={14} />{d.minutes} мин</span>
-          <span>×{d.portions}</span>
-        </span>
-      </span>
-      <span className="plib-side">
-        <span className={'dish-ready' + (complete ? ' is-ready' : '')}>{complete ? 'готов' : 'дописать'}</span>
-        <span className="plib-free">есть блюдо</span>
-      </span>
-    </>
-  );
-}
-
 function DishCover({ dish, className, children }) {
   const [failed, setFailed] = useState(false);
   const src = dish.photo && !failed ? mediaUrl(dish.photo) : '';
@@ -405,10 +395,10 @@ function DishCover({ dish, className, children }) {
   );
 }
 
-function DishView({ dish, initialMode = 'dish', onBack, onEdit, onCopy, onChanged }) {
+function DishView({ dish, onBack, onEdit, onCopy, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
-  const [mode, setMode] = useState(initialMode);
+  const [recipeOpen, setRecipeOpen] = useState(false);
   const totalGrams = dish.items.reduce((sum, item) => sum + Number(item.grams || 0), 0);
   const mine = dish.editable === undefined ? (dish.scope || 'mine') === 'mine' : !!dish.editable;
   const shareable = dish.shareable === undefined ? mine : !!dish.shareable;
@@ -427,9 +417,50 @@ function DishView({ dish, initialMode = 'dish', onBack, onEdit, onCopy, onChange
     }
   };
 
+  if (recipeOpen) {
+    return (
+      <>
+        <BackButton label={dish.name} onClick={() => setRecipeOpen(false)} />
+        <Panel pad className="dish-view dish-recipe-view">
+          <div className="dish-recipe-view__head">
+            <div>
+              <h2 className="library__title">Рецепт</h2>
+              <p className="small muted">{dish.name} · {dish.minutes} мин · {dish.portions} {plural(dish.portions, 'порция', 'порции', 'порций')}</p>
+            </div>
+            <Tag tone="good">обязательный</Tag>
+          </div>
+          <h3 className="dish__h">Состав на всё блюдо</h3>
+          <ul className="dish__items">
+            {dish.items.map((i) => {
+              const shown = pieceLabel(i.food, i.grams, EGG_SIZES[2]) || mlLabel(i.food, i.grams);
+              return <li key={i.food}><span>{i.food}</span><span>{shown ? shown + ' (' + formatNumber(i.grams) + ' г)' : formatNumber(i.grams) + ' г'}</span></li>;
+            })}
+          </ul>
+          {dish.items.some((i) => pieceLabel(i.food, i.grams, EGG_SIZES[2])) && (
+            <p className="small muted dish-note">Яйца в штуках указаны для крупных (С0, 55 г без скорлупы); клиент выбирает свой размер.</p>
+          )}
+          <h3 className="dish__h">Как готовить</h3>
+          <ol className="recipe__steps">{dish.steps.map((s, k) => <li key={k}>{s}</li>)}</ol>
+          <div className="dish-facts">
+            <h3>Связь с блюдом</h3>
+            <p className="small muted">КБЖУ блюда автоматически считается из этого состава. Отдельной копии рецепта нет.</p>
+          </div>
+          <div className="library__actions">
+            {mine ? <>
+              <button className="button button--primary" onClick={() => onEdit('recipe')}>Изменить рецепт</button>
+              {shareable && <LibraryShare kind="dish" id={dish.id} />}
+            </> : (
+              <button className="button button--primary" onClick={() => onCopy('recipe')}><IconCopy size={17} />К себе</button>
+            )}
+          </div>
+        </Panel>
+      </>
+    );
+  }
+
   return (
     <>
-      <BackButton label={mode === 'dish' ? 'Блюда' : 'Рецепты'} onClick={onBack} />
+      <BackButton label="Блюда" onClick={onBack} />
       <Panel pad className="dish-view">
         <div className="dish-hero">
           {dish.photo
@@ -444,56 +475,29 @@ function DishView({ dish, initialMode = 'dish', onBack, onEdit, onCopy, onChange
           <span>{dish.meal} · {dish.minutes} мин · {dish.portions} {plural(dish.portions, 'порция', 'порции', 'порций')}</span>
         </div>
 
-        <Segmented
-          items={[{ value: 'dish', label: 'Блюдо' }, { value: 'recipe', label: 'Рецепт' }]}
-          value={mode}
-          onChange={(value) => { setMode(value); haptic(); }}
-          label="Карточка блюда или рецепт"
-          track
-        />
-
-        {mode === 'dish' ? (
-          <>
-            <div className="dish-metrics" aria-label="Пищевая ценность порции">
-              <span><strong>{dish.per.kcal}</strong><small>ккал</small></span>
-              <span><strong>{formatNumber(dish.per.protein)} г</strong><small>белок</small></span>
-              <span><strong>{dish.portions}</strong><small>{plural(dish.portions, 'порция', 'порции', 'порций')}</small></span>
-            </div>
-            {(dish.tags.length > 0 || carbLevel(dish.per)) && (
-              <div className="dish__tags">
-                {carbLevel(dish.per) && <span className={'card__tag card__tag--carbs-' + carbLevel(dish.per)}>{carbTag(carbLevel(dish.per))}</span>}
-                {dish.tags.map((t) => <span key={t} className="card__tag">{t}</span>)}
-              </div>
-            )}
-            <div className="dish-facts">
-              <h3>Для дневника</h3>
-              <dl>
-                <div><dt>Вес порции</dt><dd>{formatNumber(totalGrams / dish.portions)} г</dd></div>
-                <div><dt>Приём пищи</dt><dd>{dish.meal}</dd></div>
-                <div><dt>Видимость</dt><dd>{dish.status === 'published' ? 'у клиентов' : dish.status === 'hidden' ? 'скрыто' : 'черновик'}</dd></div>
-              </dl>
-            </div>
-            <button type="button" className="dish-link" onClick={() => { setMode('recipe'); haptic(); }}>
-              <span><b>Связанный рецепт</b><small>{dish.items.length} {plural(dish.items.length, 'продукт', 'продукта', 'продуктов')} · {dish.steps.length} {plural(dish.steps.length, 'шаг', 'шага', 'шагов')} · {dish.minutes} мин</small></span>
-              <IconList size={20} />
-            </button>
-          </>
-        ) : (
-          <>
-            <h3 className="dish__h">Состав на всё блюдо</h3>
-            <ul className="dish__items">
-              {dish.items.map((i) => {
-                const shown = pieceLabel(i.food, i.grams, EGG_SIZES[2]) || mlLabel(i.food, i.grams);
-                return <li key={i.food}><span>{i.food}</span><span>{shown ? shown + ' (' + formatNumber(i.grams) + ' г)' : formatNumber(i.grams) + ' г'}</span></li>;
-              })}
-            </ul>
-            {dish.items.some((i) => pieceLabel(i.food, i.grams, EGG_SIZES[2])) && (
-              <p className="small muted dish-note">Яйца в штуках указаны для крупных (С0, 55 г без скорлупы); клиент выбирает свой размер.</p>
-            )}
-            <h3 className="dish__h">Как готовить</h3>
-            <ol className="recipe__steps">{dish.steps.map((s, k) => <li key={k}>{s}</li>)}</ol>
-          </>
+        <div className="dish-metrics" aria-label="Пищевая ценность порции">
+          <span><strong>{dish.per.kcal}</strong><small>ккал</small></span>
+          <span><strong>{formatNumber(dish.per.protein)} г</strong><small>белок</small></span>
+          <span><strong>{dish.portions}</strong><small>{plural(dish.portions, 'порция', 'порции', 'порций')}</small></span>
+        </div>
+        {(dish.tags.length > 0 || carbLevel(dish.per)) && (
+          <div className="dish__tags">
+            {carbLevel(dish.per) && <span className={'card__tag card__tag--carbs-' + carbLevel(dish.per)}>{carbTag(carbLevel(dish.per))}</span>}
+            {dish.tags.map((t) => <span key={t} className="card__tag">{t}</span>)}
+          </div>
         )}
+        <div className="dish-facts">
+          <h3>Для дневника</h3>
+          <dl>
+            <div><dt>Вес порции</dt><dd>{formatNumber(totalGrams / dish.portions)} г</dd></div>
+            <div><dt>Приём пищи</dt><dd>{dish.meal}</dd></div>
+            <div><dt>Видимость</dt><dd>{dish.status === 'published' ? 'у клиентов' : dish.status === 'hidden' ? 'скрыто' : 'черновик'}</dd></div>
+          </dl>
+        </div>
+        <button type="button" className="dish-link" onClick={() => { setRecipeOpen(true); haptic(); }}>
+          <span><b>Рецепт</b><small>{dish.items.length} {plural(dish.items.length, 'продукт', 'продукта', 'продуктов')} · {dish.steps.length} {plural(dish.steps.length, 'шаг', 'шага', 'шагов')} · {dish.minutes} мин</small></span>
+          <IconList size={20} />
+        </button>
 
         {failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}
 
@@ -502,13 +506,13 @@ function DishView({ dish, initialMode = 'dish', onBack, onEdit, onCopy, onChange
             {dish.status !== 'published' && (
               <button className="button button--primary" disabled={busy} onClick={() => setStatus('published')}>Опубликовать</button>
             )}
-            <button className="button" disabled={busy} onClick={() => onEdit(mode)}>Изменить</button>
+            <button className="button" disabled={busy} onClick={() => onEdit('dish')}>Изменить</button>
             {dish.status !== 'hidden'
               ? <button className="button button--ghost" disabled={busy} onClick={() => setStatus('hidden')}>Скрыть</button>
               : <button className="button button--ghost" disabled={busy} onClick={() => setStatus('draft')}>В черновики</button>}
             {shareable && <LibraryShare kind="dish" id={dish.id} />}
           </> : (
-            <button className="button button--primary" disabled={busy} onClick={() => onCopy(mode)}><IconCopy size={17} />К себе</button>
+            <button className="button button--primary" disabled={busy} onClick={() => onCopy('dish')}><IconCopy size={17} />К себе</button>
           )}
         </div>
         <p className="small muted">КБЖУ и метки считаются из состава: поправите граммы — цифры пересчитаются сами.</p>
@@ -518,8 +522,7 @@ function DishView({ dish, initialMode = 'dish', onBack, onEdit, onCopy, onChange
 }
 
 /** Своё блюдо или правка: состав — из справочника, шаги — по строке */
-function DishEditor({ dish, foods, initialMode = 'dish', onCancel, onSaved }) {
-  const [mode, setMode] = useState(initialMode);
+function DishEditor({ dish, foods, initialSection = 'dish', onCancel, onSaved }) {
   const [name, setName] = useState(dish ? dish.name : '');
   const [photo, setPhoto] = useState(dish ? dish.photo || '' : '');
   const [meal, setMeal] = useState(dish ? dish.meal : 'обед');
@@ -532,6 +535,12 @@ function DishEditor({ dish, foods, initialMode = 'dish', onCancel, onSaved }) {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [failure, setFailure] = useState(null);
   const photoInput = useRef(null);
+  const recipeSection = useRef(null);
+
+  useEffect(() => {
+    if (initialSection !== 'recipe') return;
+    requestAnimationFrame(() => recipeSection.current?.scrollIntoView({ block: 'start' }));
+  }, [initialSection]);
 
   const names = useMemo(() => foods.map((f) => f.name), [foods]);
   const setItem = (k, key, value) => setItems((list) => list.map((it, i) => (i === k ? { ...it, [key]: value } : it)));
@@ -600,65 +609,58 @@ function DishEditor({ dish, foods, initialMode = 'dish', onCancel, onSaved }) {
             )}
           </div>
 
-          <Segmented
-            items={[{ value: 'dish', label: 'Блюдо' }, { value: 'recipe', label: 'Рецепт' }]}
-            value={mode}
-            onChange={(value) => { setMode(value); haptic(); }}
-            label="Что редактировать"
-            track
-          />
-
-          {mode === 'dish' ? (
-            <div className="dish-form-section">
-              <Field label="Название" inputMode="text" value={name} onChange={setName} placeholder="Гречка с курицей" />
-              <div>
-                <span className="field__label">Приём пищи</span>
-                <Chips items={MEALS.map((m) => ({ value: m, label: m }))} value={meal} onChange={setMeal} />
-              </div>
-              <Field label="Порций получается" inputMode="numeric" value={portions} onChange={setPortions} />
-              <p className="small muted dish-editor__hint">КБЖУ и вес порции считаются из состава рецепта. Сохранённые записи дневника останутся снимками.</p>
+          <section className="dish-form-section" aria-labelledby="dish-editor-main">
+            <h3 id="dish-editor-main" className="dish-editor__section-title">Блюдо</h3>
+            <Field label="Название" inputMode="text" value={name} onChange={setName} placeholder="Гречка с курицей" />
+            <div>
+              <span className="field__label">Приём пищи</span>
+              <Chips items={MEALS.map((m) => ({ value: m, label: m }))} value={meal} onChange={setMeal} />
             </div>
-          ) : (
-            <div className="dish-form-section">
-              <Field label="Название" inputMode="text" value={name} onChange={setName} placeholder="Гречка с курицей" />
-              <div className="field-row">
-                <Field label="Порций" inputMode="numeric" value={portions} onChange={setPortions} />
-                <Field label="Минут на готовку" inputMode="numeric" value={minutes} onChange={setMinutes} />
-              </div>
-              <label className="library__check">
-                <input type="checkbox" checked={budget} onChange={(e) => setBudget(e.target.checked)} />
-                <span>Бюджетное — без дорогих продуктов</span>
-              </label>
+            <Field label="Порций получается" inputMode="numeric" value={portions} onChange={setPortions} />
+            <p className="small muted dish-editor__hint">КБЖУ и вес порции считаются из состава рецепта. Сохранённые записи дневника останутся снимками.</p>
+          </section>
 
-              <div>
-                <span className="field__label">Состав на всё блюдо (граммы до готовки)</span>
-                <div className="dish__edit-items">
-                  {items.map((it, k) => (
-                    <SwipeRow key={k} contentClassName="dish__edit-row" label="Убрать продукт" actionText="Убрать"
-                      onDelete={() => setItems((list) => list.filter((_, i) => i !== k))}>
-                      <FoodInput names={names} value={it.food} onChange={(value) => setItem(k, 'food', value)} />
-                      <input className="field__input" inputMode="decimal" placeholder="г" value={it.grams} onChange={(event) => setItem(k, 'grams', event.target.value)} />
-                    </SwipeRow>
-                  ))}
-                </div>
-                <button type="button" className="button button--ghost" onClick={() => setItems((list) => [...list, { food: '', grams: '' }])}>Добавить продукт</button>
-              </div>
-
-              <div>
-                <span className="field__label">Как готовить</span>
-                <div className="dish-steps-edit">
-                  {steps.map((step, k) => (
-                    <SwipeRow key={k} contentClassName="dish-step-edit" label="Убрать шаг" actionText="Убрать"
-                      onDelete={() => setSteps((list) => list.filter((_, i) => i !== k))}>
-                      <span className="dish-step-edit__number">{k + 1}</span>
-                      <textarea className="field__input library__textarea" rows={2} value={step} onChange={(event) => setStep(k, event.target.value)} placeholder="Опишите действие" />
-                    </SwipeRow>
-                  ))}
-                </div>
-                <button type="button" className="button button--ghost" onClick={() => setSteps((list) => [...list, ''])}>Добавить шаг</button>
-              </div>
+          <section ref={recipeSection} className="dish-form-section dish-form-section--recipe" aria-labelledby="dish-editor-recipe">
+            <div className="dish-editor__section-head">
+              <h3 id="dish-editor-recipe" className="dish-editor__section-title">Рецепт</h3>
+              <Tag tone="good">обязательный</Tag>
             </div>
-          )}
+            <div className="field-row">
+              <Field label="Минут на готовку" inputMode="numeric" value={minutes} onChange={setMinutes} />
+            </div>
+            <label className="library__check">
+              <input type="checkbox" checked={budget} onChange={(e) => setBudget(e.target.checked)} />
+              <span>Бюджетное — без дорогих продуктов</span>
+            </label>
+
+            <div>
+              <span className="field__label">Состав на всё блюдо (граммы до готовки)</span>
+              <div className="dish__edit-items">
+                {items.map((it, k) => (
+                  <SwipeRow key={k} contentClassName="dish__edit-row" label="Убрать продукт" actionText="Убрать"
+                    onDelete={() => setItems((list) => list.filter((_, i) => i !== k))}>
+                    <FoodInput names={names} value={it.food} onChange={(value) => setItem(k, 'food', value)} />
+                    <input className="field__input" inputMode="decimal" placeholder="г" value={it.grams} onChange={(event) => setItem(k, 'grams', event.target.value)} />
+                  </SwipeRow>
+                ))}
+              </div>
+              <button type="button" className="button button--ghost" onClick={() => setItems((list) => [...list, { food: '', grams: '' }])}>Добавить продукт</button>
+            </div>
+
+            <div>
+              <span className="field__label">Как готовить</span>
+              <div className="dish-steps-edit">
+                {steps.map((step, k) => (
+                  <SwipeRow key={k} contentClassName="dish-step-edit" label="Убрать шаг" actionText="Убрать"
+                    onDelete={() => setSteps((list) => list.filter((_, i) => i !== k))}>
+                    <span className="dish-step-edit__number">{k + 1}</span>
+                    <textarea className="field__input library__textarea" rows={2} value={step} onChange={(event) => setStep(k, event.target.value)} placeholder="Опишите действие" />
+                  </SwipeRow>
+                ))}
+              </div>
+              <button type="button" className="button button--ghost" onClick={() => setSteps((list) => [...list, ''])}>Добавить шаг</button>
+            </div>
+          </section>
 
           {failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}
 

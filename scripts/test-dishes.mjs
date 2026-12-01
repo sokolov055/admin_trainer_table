@@ -45,6 +45,9 @@ const output = await build({ entryPoints: ['src/trainer/Dishes.jsx'], bundle: tr
 export const mediaUrl=(url)=>url;
 export const shrinkPhoto=async(file)=>file;
 export const uploadDishPhoto=async()=>({url:'/media/test.jpg'});` }));
+    b.onResolve({ filter: /\/FoodCatalog\.jsx$/ }, (args) => ({ path: args.path, namespace: 'stub' }));
+    b.onLoad({ filter: /\/FoodCatalog\.jsx$/, namespace: 'stub' }, () => ({ loader: 'js', contents: `import React from 'react';
+export default function FoodCatalog(){ return React.createElement('section', { 'aria-label': 'База продуктов' }, 'База продуктов'); }` }));
     /* SwipeRow — DOM-хардкор (swipe.js, remove.js), покрыт своими тестами;
        здесь важна передача extra в кнопку действия */
     b.onLoad({ filter: /\/SwipeRow\.jsx$/, namespace: 'stub' }, () => ({ loader: 'js', contents: `import React from 'react';
@@ -83,9 +86,9 @@ const cards = (tree) => tree.root.findAll((n) => String(n.props && n.props.class
 const byAria = (tree, label) => tree.root.findAll((n) => n.props && n.props['aria-label'] === label);
 const statuses = (tree) => tree.root.findAll((n) => n.props && n.props.role === 'radio');
 
-async function render() {
+async function render(props = {}) {
   let tree;
-  await act(async () => { tree = renderer.create(React.createElement(Dishes)); });
+  await act(async () => { tree = renderer.create(React.createElement(Dishes, props)); });
   return tree;
 }
 
@@ -298,7 +301,6 @@ test('лист «Новое блюдо»: копия — выбор похоже
   await act(async () => { row.props.onClick(); });
   const inputs = tree.root.findAll((n) => n.type === 'input');
   assert.equal(inputs.find((n) => n.props.placeholder === 'Гречка с курицей').props.value, 'Гречка с курицей');
-  await act(async () => { tree.root.findAll((n) => n.type === 'button' && text(n) === 'Рецепт')[0].props.onClick(); });
   const recipeInputs = tree.root.findAll((n) => n.type === 'input');
   const grams = recipeInputs.filter((n) => n.props.inputMode === 'decimal');
   assert.equal(grams.length, 2, 'состав скопирован: два продукта с граммами');
@@ -314,23 +316,40 @@ test('лист «Новое блюдо»: копия — выбор похоже
   assert.equal(reloaded, true, 'список перезагружен');
 });
 
-test('FT-822: «Блюда / Рецепты» и «Мои / Общие» показывают две стороны одной записи', async () => {
+test('FT-822: в «Питании» блюда и продукты, рецепт открывается только из блюда', async () => {
   list = {
     dishes: dishes.map((dish) => ({ ...dish, scope: dish.id === 3 ? 'common' : 'mine', editable: dish.id !== 3, photo: dish.id === 1 ? '/media/dish.jpg' : '' })),
     foods: [],
   };
-  const tree = await render();
+  const tree = await render({ owner: true });
   assert.equal(tree.root.findAll((node) => node.type === 'img' && node.props.src === '/media/dish.jpg').length, 1, 'фото блюда используется в списке');
+  assert.equal(tree.root.findAll((node) => node.type === 'button' && text(node) === 'Рецепты').length, 0, 'отдельного каталога рецептов нет');
 
-  const recipe = tree.root.findAll((node) => node.type === 'button' && text(node) === 'Рецепты')[0];
+  const nutrition = tree.root.findAll((node) => node.props && node.props.role === 'radiogroup' && node.props['aria-label'] === 'Блюда или продукты')[0];
+  assert.deepEqual(nutrition.findAll((node) => node.type === 'button').map(text), ['Блюда', 'Продукты']);
+
+  await act(async () => { nutrition.findAll((node) => node.type === 'button').find((node) => text(node) === 'Продукты').props.onClick(); });
+  assert.match(text(tree.root), /База продуктов/);
+  const nutritionAfterProducts = tree.root.findAll((node) => node.props && node.props.role === 'radiogroup' && node.props['aria-label'] === 'Блюда или продукты')[0];
+  await act(async () => { nutritionAfterProducts.findAll((node) => node.type === 'button').find((node) => text(node) === 'Блюда').props.onClick(); });
+
+  const first = cards(tree)[0];
+  await act(async () => { first.props.onClick(); });
+  assert.equal(tree.root.findAll((node) => node.props && node.props.role === 'radiogroup' && node.props['aria-label'] === 'Карточка блюда или рецепт').length, 0);
+  const recipe = tree.root.findAll((node) => node.type === 'button' && text(node).startsWith('Рецепт'))[0];
   await act(async () => { recipe.props.onClick(); });
-  assert.match(text(tree.root), /продукт/);
-  assert.match(text(tree.root), /шаг/);
-  assert.equal(byAria(tree, 'Новый рецепт').length, 1);
+  assert.match(text(tree.root), /Состав на всё блюдо/);
+  assert.match(text(tree.root), /Как готовить/);
 
-  const common = statuses(tree).find((node) => text(node).includes('Общие'));
+  const commonTree = await render({ owner: true });
+  const common = statuses(commonTree).find((node) => text(node).includes('Общие'));
   await act(async () => { common.props.onClick(); });
-  assert.equal(cards(tree).length, 1);
-  assert.match(text(cards(tree)[0]), /Запечённая рыба с овощами/);
-  assert.equal(byAria(tree, 'Скрыть «Запечённая рыба с овощами»').length, 0, 'у общей записи нет неработающего смахивания статуса');
+  const published = statuses(commonTree).find((node) => text(node).includes('У клиентов'));
+  await act(async () => { published.props.onClick(); });
+  assert.equal(cards(commonTree).length, 1);
+  assert.match(text(cards(commonTree)[0]), /Запечённая рыба с овощами/);
+  assert.equal(byAria(commonTree, 'Скрыть «Запечённая рыба с овощами»').length, 0, 'у общей записи нет неработающего смахивания статуса');
+
+  const trainerTree = await render();
+  assert.equal(trainerTree.root.findAll((node) => node.type === 'button' && text(node) === 'Продукты').length, 0, 'обычный тренер не получает редактор общего справочника');
 });

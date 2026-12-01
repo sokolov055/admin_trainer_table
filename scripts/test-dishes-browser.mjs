@@ -2,12 +2,13 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const OUT = join(ROOT, 'dist-dishes-e2e');
+const SCREENSHOTS = process.env.FT822_SCREENSHOTS_DIR ? resolve(process.env.FT822_SCREENSHOTS_DIR) : '';
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -53,18 +54,24 @@ test('FT-822: список, рецепт, редактор и фото рабо�
     await page.getByRole('button', { name: 'Библиотека', exact: true }).click();
     await page.getByRole('tab', { name: 'Питание' }).click();
 
-    await page.getByRole('radiogroup', { name: 'Блюда или рецепты' }).waitFor();
+    await page.getByRole('radiogroup', { name: 'Блюда или продукты' }).waitFor();
+    await page.locator('.plib-card').first().waitFor();
     assert.equal(await page.locator('.plib-card').count(), 3);
     await page.waitForFunction(() => {
       const body = document.querySelector('main.app__body:not([hidden])');
       return body && body.scrollWidth <= body.clientWidth + 1;
     });
+    if (SCREENSHOTS) { mkdirSync(SCREENSHOTS, { recursive: true }); await page.screenshot({ path: join(SCREENSHOTS, 'ft822-final-list.png'), fullPage: true }); }
 
-    await page.getByRole('radio', { name: 'Рецепты' }).click();
-    assert.match(await page.locator('.plib-card').first().innerText(), /продукт/);
+    assert.equal(await page.getByRole('radio', { name: 'Рецепты' }).count(), 0);
+    await page.getByRole('radio', { name: 'Продукты' }).click();
+    await page.getByRole('heading', { name: 'База продуктов' }).waitFor();
+    await page.getByRole('radio', { name: 'Блюда' }).click();
     await page.locator('.plib-card').first().click();
-    await page.getByRole('radiogroup', { name: 'Карточка блюда или рецепт' }).waitFor();
+    assert.equal(await page.getByRole('radiogroup', { name: 'Карточка блюда или рецепт' }).count(), 0);
+    await page.getByRole('button', { name: /^Рецепт/ }).click();
     await page.getByRole('heading', { name: 'Как готовить' }).waitFor();
+    if (SCREENSHOTS) await page.screenshot({ path: join(SCREENSHOTS, 'ft822-final-recipe.png'), fullPage: true });
 
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
     await page.getByRole('button', { name: 'Выбранным тренерам', exact: true }).click();
@@ -80,19 +87,21 @@ test('FT-822: список, рецепт, редактор и фото рабо�
     const widths = await page.locator('.app__body:not([hidden])').evaluate((node) => [node.clientWidth, node.scrollWidth]);
     assert.ok(widths[1] <= widths[0] + 1, `горизонтальный сдвиг: ${widths.join(' / ')}`);
 
-    await page.getByRole('button', { name: 'Изменить', exact: true }).click();
-    await page.getByRole('radiogroup', { name: 'Что редактировать' }).waitFor();
+    await page.getByRole('button', { name: 'Изменить рецепт', exact: true }).click();
+    await page.getByRole('heading', { name: 'Блюдо', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Рецепт', exact: true }).waitFor();
+    if (SCREENSHOTS) await page.screenshot({ path: join(SCREENSHOTS, 'ft822-final-editor.png'), fullPage: true });
     const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4b50000000049454e44ae426082', 'hex');
     await page.locator('input[type=file]').setInputFiles({ name: 'dish.png', mimeType: 'image/png', buffer: png });
     await page.locator('.dish-photo-edit__pick img').waitFor({ timeout: 10000 });
     await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
     await page.getByRole('heading', { name: 'Овсянка на молоке с бананом' }).waitFor({ timeout: 10000 });
 
-    await page.getByRole('radio', { name: 'Блюдо' }).click();
     await page.getByText('Для дневника', { exact: true }).waitFor();
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
     const background = await page.locator('body').evaluate((node) => getComputedStyle(node).backgroundColor);
     assert.notEqual(background, 'rgb(255, 255, 255)');
+    if (SCREENSHOTS) await page.screenshot({ path: join(SCREENSHOTS, 'ft822-final-dark.png'), fullPage: true });
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

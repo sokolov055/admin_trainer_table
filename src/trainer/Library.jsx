@@ -19,7 +19,6 @@ import WorkoutEditor from './WorkoutEditor.jsx';
 import ProgramAssign from './ProgramAssign.jsx';
 import WorkoutAssign from './WorkoutAssign.jsx';
 import Dishes from './Dishes.jsx';
-import FoodCatalog from './FoodCatalog.jsx';
 import { monthName, uploadMachinePhoto } from '../library.js';
 import {
   Section, Panel, Loading, ErrorState, Empty, Tag, Chips, Search, Segmented, Field, Note, plural,
@@ -53,9 +52,9 @@ export const LIBRARY_PANES = [
   // Тренажёры клуба (владелец, 09.10.2026): все записанные у упражнений —
   // одним списком, с фото и тем, где регулировки
   { value: 'machines', label: 'Тренажёры' },
-  // FT-822: блюдо и рецепт — два представления одной записи внутри вкладки.
+  // FT-822: блюда с обязательными рецептами и каталог продуктов — внутри
+  // одной вкладки «Питание».
   { value: 'dishes', label: 'Питание' },
-  { value: 'foods', label: 'Продукты' },
 ];
 
 export { MACHINE_KIND_ITEMS } from './MachinesEditor.jsx';
@@ -102,8 +101,10 @@ function GoalPicker({ value, onChange }) {
 
 /** «зал · 3 раза в неделю · ≈ 45 мин» — строкой в списке и в карточке шаблона */
 export default function Library({ pane, owner = false, onOpenClient = null }) {
-  if (pane === 'foods') return owner ? <FoodCatalog /> : <Note>Общий справочник проверяет владелец сервиса.</Note>;
-  if (pane === 'dishes') return <Dishes />;
+  // Старое значение foods могло сохраниться на устройстве до FT-822:
+  // открываем новый вложенный раздел, а не оставляем пустой экран.
+  if (pane === 'foods') return <Dishes owner={owner} initialSection="products" />;
+  if (pane === 'dishes') return <Dishes owner={owner} />;
   if (pane === 'machines') return <Machines />;
   return pane === 'exercises' ? <Exercises /> : <Templates key={pane} kind={pane} owner={owner} onOpenClient={onOpenClient} />;
 }
