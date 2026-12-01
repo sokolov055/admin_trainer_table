@@ -1571,7 +1571,11 @@ test('история тренировок открывается из карто
     if (await weights.count()) {
       await weights.click();
       await phone.getByRole('button', { name: 'Ещё', exact: true }).click();
-      await phone.getByRole('menuitem', { name: 'Удалить занятие', exact: true }).waitFor({ timeout: 5000 });
+      await phone.getByRole('menuitem', { name: 'Удалить занятие', exact: true }).click();
+      await phone.getByText('Занятие удалено', { exact: true }).waitFor({ timeout: 5000 });
+      await phone.getByRole('button', { name: 'Вернуть', exact: true }).click();
+      await phone.getByRole('button', { name: 'Посмотреть веса' }).first().waitFor({ timeout: 5000 });
+      assert.equal(await phone.getByRole('button', { name: 'Посмотреть веса' }).count() > 0, true, 'занятие вернулось после отмены удаления');
     }
     if (process.env.SHOT_JOURNAL) await phone.screenshot({ path: process.env.SHOT_JOURNAL });
   } finally {
