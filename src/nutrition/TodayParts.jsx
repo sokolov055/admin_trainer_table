@@ -135,16 +135,16 @@ export function AddBar({ photo, photoPlus, palm, onPhoto, onSearch, onBarcode, o
     <div className="nt-add">
       {(photo || photoPlus) ? (
         <button type="button" className="nt-snap" onClick={onPhoto}>
-          <b>Сфоткать тарелку{photoPlus ? ' · Плюс' : ''}</b><span>AI посчитает сам</span><em aria-hidden="true">📷</em>
+          <em aria-hidden="true">📷</em><span className="nt-snap__text"><b>Сфоткать тарелку{photoPlus ? ' · Плюс' : ''}</b><span>AI посчитает сам</span></span>
         </button>
       ) : (
         <button type="button" className="nt-snap nt-snap--plain" onClick={palm ? onPalm : onSearch}>
-          <b>{palm ? 'Отметить порции' : 'Записать еду'}</b><span>{palm ? 'ладонью, без весов' : 'найдите продукт или блюдо'}</span><em aria-hidden="true">{palm ? '✋' : '🍽️'}</em>
+          <em aria-hidden="true">{palm ? '✋' : '🍽️'}</em><span className="nt-snap__text"><b>{palm ? 'Отметить порции' : 'Записать еду'}</b><span>{palm ? 'ладонью, без весов' : 'найдите продукт или блюдо'}</span></span>
         </button>
       )}
-      {palm && (photo || photoPlus) && <button type="button" className="nt-sq" onClick={onPalm}><span aria-hidden="true">✋</span><small>ладонь</small></button>}
-      {!palm && <button type="button" className="nt-sq" onClick={onSearch}><IconSearch size={20} /><small>поиск</small></button>}
-      {!palm && <button type="button" className="nt-sq" onClick={onBarcode}><IconBarcode size={20} /><small>код</small></button>}
+      {palm && (photo || photoPlus) && <button type="button" className="nt-sq" onClick={onPalm}><span aria-hidden="true">✋</span><small>Ладонь</small></button>}
+      {!palm && <button type="button" className="nt-sq" onClick={onSearch}><IconSearch size={20} /><small>Поиск</small></button>}
+      {!palm && <button type="button" className="nt-sq" onClick={onBarcode}><IconBarcode size={20} /><small>Код</small></button>}
     </div>
   );
 }

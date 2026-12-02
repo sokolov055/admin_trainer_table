@@ -2872,3 +2872,79 @@ test('внеплановая тренировка из библиотеки и �
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
+
+test('FT-837: колода питания забирает свайп, настройки и рецепт доступны с начала вкладки', async (t) => {
+  for (const colorScheme of ['light', 'dark']) {
+    const context = await browser.newContext({ viewport: { width: 320, height: 844 }, locale: 'ru-RU', colorScheme, hasTouch: true, isMobile: true });
+    try {
+      const phone = await context.newPage();
+      await phone.addInitScript(scheme => {
+        localStorage.setItem('auth_token_v1', 'demo-session');
+        localStorage.setItem('app_theme_v1', scheme);
+      }, colorScheme);
+      await phone.goto(origin + '/?mockRole=trainer');
+      await phone.getByRole('button', { name: 'Меню', exact: true }).click();
+      await phone.getByRole('button', { name: /Мои тренировки/ }).click();
+      const visible = phone.locator('#root main:not([hidden])');
+      await visible.getByRole('tab', { name: 'Питание', exact: true }).click();
+      const diary = visible.getByTestId('nutrition-diary');
+      const settings = diary.getByRole('button', { name: 'Настройки питания', exact: true });
+      assert.ok((await settings.boundingBox()).height >= 44);
+      assert.equal(await settings.locator('svg').count(), 1);
+      await settings.click();
+      await diary.getByRole('button', { name: 'Норма и анкета' }).waitFor();
+      await diary.getByRole('tab', { name: 'Сегодня' }).click();
+      await diary.locator('.nt-day-summary .panel').waitFor();
+      const summary = await diary.locator('.nt-day-summary .panel').boundingBox();
+      const actions = await diary.locator('.nt-add').boundingBox();
+      assert.ok(actions.y - summary.y - summary.height >= 12);
+      const week = diary.getByRole('tab', { name: 'Неделя' });
+      await week.click();
+      await diary.getByRole('group', { name: 'Калории по дням' }).waitFor();
+      const oldPeriod = await diary.locator('.nt-week__period b').textContent();
+      await diary.getByRole('button', { name: 'Предыдущая неделя' }).click();
+      await diary.getByRole('group', { name: 'Калории по дням' }).waitFor();
+      assert.notEqual(await diary.locator('.nt-week__period b').textContent(), oldPeriod);
+      await diary.locator('.nt-wb').last().click();
+      assert.equal(await diary.getByRole('tab', { name: 'Сегодня' }).getAttribute('aria-selected'), 'true');
+      const ideas = diary.getByRole('tab', { name: 'Идеи' });
+      await ideas.click();
+      const create = diary.getByRole('button', { name: 'Создать своё блюдо' });
+      assert.ok((await create.boundingBox()).y < (await diary.locator('.nt-tips').boundingBox()).y);
+      await create.click();
+      await phone.getByRole('heading', { name: 'Свой рецепт', exact: true }).waitFor();
+      await phone.keyboard.press('Escape');
+      await phone.getByRole('heading', { name: 'Свой рецепт', exact: true }).waitFor({ state: 'hidden' });
+      const filters = diary.getByRole('button', { name: /^Фильтры/ });
+      assert.equal(await filters.locator('svg').count(), 0);
+      await filters.click();
+      const filterSheet = phone.getByRole('dialog', { name: 'Фильтры' });
+      await filterSheet.getByRole('button', { name: 'Любая', exact: true }).click();
+      await filterSheet.getByRole('button', { name: /^Показать/ }).click();
+
+      const cdp = await context.newCDPSession(phone);
+      const front = diary.locator('.nt-dcard:not(.nt-dcard--under)');
+      async function touchCard(distance) {
+        await front.scrollIntoViewIfNeeded();
+        const { x, y, width, height } = await front.boundingBox();
+        const start = { x: x + width / 2, y: y + height / 2 };
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+        for (let step = 1; step <= 6; step++) {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...start, x: start.x + distance * step / 6 }] });
+          assert.equal(await phone.locator('.swipeback--live').count(), 0, 'навигация не подхватывает карточку даже во время жеста');
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+      const number = front.locator('.nt-dcard__s');
+      assert.match(await number.textContent(), /1 из /);
+      await touchCard(-105);
+      await number.filter({ hasText: /2 из / }).waitFor();
+      await touchCard(105);
+      await phone.getByRole('heading', { name: 'Записать съеденное', exact: true }).waitFor();
+      assert.equal(await ideas.getAttribute('aria-selected'), 'true');
+      assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320);
+    } finally {
+      await context.close();
+    }
+  }
+});

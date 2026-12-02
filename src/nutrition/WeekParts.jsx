@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Section, Panel, formatNumber } from '../ui.jsx';
 import { haptic } from '../telegram.js';
-import { today } from './diary-model.js';
+import { today, shiftDay } from './diary-model.js';
 import { n } from './diary-ui.jsx';
 import { weekView, sparkPath } from './week-model.js';
 import './week.css';
@@ -66,12 +66,19 @@ function Spark({ points, color }) {
   return d ? <svg className="nt-spark" width="100%" height="46" viewBox="0 0 300 46" preserveAspectRatio="none" aria-hidden="true"><path d={d} pathLength="1" stroke={color} /></svg> : null;
 }
 
-export function WeekScreen({ data, day, waterGoalMl, onOpenDay }) {
+export function WeekScreen({ data, day, waterGoalMl, onOpenDay, onPickDate }) {
   const view = weekView(data, waterGoalMl), grown = useGrown();
   const { avg, shares, weight } = view;
   const wColor = !weight || weight.delta === 0 ? 'var(--text-muted)' : weight.delta < 0 ? 'var(--nt-good)' : 'var(--nt-over)';
+  const dateFormat = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const period = [shiftDay(day, -6), day].map(value => dateFormat.format(new Date(value))).join(' — ');
   return (
     <div className="nt-week">
+      <div className="nt-week__period">
+        <button type="button" className="button button--ghost" aria-label="Предыдущая неделя" onClick={() => onPickDate(shiftDay(day, -7))}>‹</button>
+        <b>{period}</b>
+        <button type="button" className="button button--ghost" aria-label="Следующая неделя" onClick={() => onPickDate(shiftDay(day, 7))}>›</button>
+      </div>
       <div className="nt-kpis">
         {view.inNorm
           ? <Kpi color="var(--nt-good)" value={view.inNorm.n + ' из ' + view.inNorm.of} label="дней в норме" />
@@ -80,7 +87,8 @@ export function WeekScreen({ data, day, waterGoalMl, onOpenDay }) {
         <Kpi color="var(--nt-p)" value={avg ? n(avg.protein) + ' г' : '—'} label="белка в день" />
       </div>
       <Section><Panel pad>
-        <div className="nt-week__row"><b>Калории</b><span className="nt-sp" /><span className="nt-week__s">{avg ? 'Среднее за полные дни: ' + n(avg.kcal) + ' ккал' : 'нет полных дней'}</span></div>
+        <div className="nt-week__row"><b>Калории</b>{avg && <b>{n(avg.kcal)} ккал</b>}</div>
+        <div className="nt-week__s">{avg ? 'Среднее за полные дни' : 'Нет полных дней'}</div>
         <WeekBars view={view} day={day} onOpen={onOpenDay} />
         <div className="nt-leg">
           {view.band && !view.empty && <span className="nt-leg__band"><i />норма {n(view.band.from)}–{n(view.band.to)} ккал</span>}

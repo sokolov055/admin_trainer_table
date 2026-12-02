@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { addDays, dateKey, inPause, WEEKDAY_SHORT } from '../program-timeline.js';
 import { apiMutate } from '../api.js';
 import { Sheet, Note } from '../ui.jsx';
-import { IconAlert, IconCheck, IconHeart, IconPlay } from '../icons.jsx';
+import { IconAlert, IconCheck, IconGear, IconHeart, IconPlay } from '../icons.jsx';
 import { haptic } from '../telegram.js';
 import { weekItems, removedFromWeek, carriedToWeek, spanTiny, sessionsText } from '../week-edits.js';
 import { slotClass } from '../data-tones.js';
@@ -47,15 +47,6 @@ function Dumbbell() {
     </svg>
   );
 }
-export function Gear() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-    </svg>
-  );
-}
-
 /** Одна строка под полоской недель: что с неделей */
 function statusLine(w, cfg) {
   if (w.status === 'scheduled') return `Начнётся ${ru(cfg.startsOn)}`;
@@ -208,7 +199,7 @@ export default function WeekCard({ plan, tones = null, sel, onSelect, cfg, month
         <button type="button" className="wc__arrow" aria-label="Неделя раньше" disabled={sel <= 0} onClick={() => go(-1)}>‹</button>
         <strong className="wc__title">{spanLong(w.start)}{w.edited && <i className="wc__edited" aria-label="неделя изменена" />}</strong>
         <button type="button" className="wc__arrow" aria-label="Неделя позже" disabled={sel >= plan.weeks.length - 1} onClick={() => go(1)}>›</button>
-        {onSettings && <button type="button" className="wc__gear" aria-label="Настроить" onClick={() => { haptic(); onSettings(); }}><Gear /></button>}
+        {onSettings && <button type="button" className="wc__gear" aria-label="Настроить" onClick={() => { haptic(); onSettings(); }}><IconGear /></button>}
       </div>
 
       <div key={w.start} className={'wc__body' + (anim ? ' is-' + anim : '')}>

@@ -14,11 +14,16 @@
   background: color-mix(in srgb, var(--nt-kcal) var(--nt-w), var(--surface)); color: color-mix(in srgb, var(--nt-kcal) 70%, var(--text)); }
 .nt-chip--good { background: color-mix(in srgb, var(--nt-good) var(--nt-w), var(--surface)); color: var(--nt-good); }
 
-/* вкладки + шестерёнка */
-.nt-nav { display: flex; align-items: center; gap: 8px; }
-.nt-nav > :first-child { flex: 1; min-width: 0; }
-.nt-gear { flex: none; width: 36px; height: 36px; border-radius: 11px; border: 0; background: var(--surface-sunken); color: var(--text); font-size: 17px; cursor: pointer; display: grid; place-items: center; }
-.nt-gear.is-on { background: var(--accent-wash); color: var(--accent-ink); }
+/* Общая шапка трёх вкладок */
+.nt-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.nt-header h2 { margin: 0; font-size: var(--text-xl, 22px); line-height: 1.2; }
+.nt-header .nt-gear { flex: none; min-height: 44px; gap: 7px; padding-inline: 10px; }
+.nt-header .nt-gear.is-on { background: var(--accent-wash); color: var(--accent-ink); }
+.nt-nav { margin-bottom: 14px; }
+
+/* Итог, действия и приёмы разделены одинаковым зазором */
+.nt-day-summary { margin: 14px 0; }
+.nt-add + .section { margin-top: 14px; }
 
 /* кольца */
 .nt-ring { position: relative; display: inline-grid; place-items: center; flex: none; }
@@ -28,8 +33,8 @@
 .nt-ring__mid { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; text-align: center; line-height: 1.05; }
 
 /* неделя кружками */
-.nt-days { display: flex; align-items: center; justify-content: space-between; gap: 2px; margin: 10px 0 2px; }
-.nt-days__arrow { border: 0; background: none; color: var(--text-muted); font-size: 20px; padding: 0 2px; cursor: pointer; }
+.nt-days { display: flex; align-items: center; justify-content: space-between; gap: 2px; margin: 0; }
+.nt-days__arrow { border: 0; background: none; color: var(--text-muted); font-size: 20px; padding: 0 2px; min-height: 44px; cursor: pointer; }
 .nt-day { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; font: inherit; color: var(--text-muted); padding: 4px 0; border-radius: 12px; cursor: pointer; min-width: 0; }
 .nt-day small { font-size: 10.5px; }
 .nt-day b { font-size: 12px; color: var(--text); }
@@ -54,28 +59,28 @@
 .nt-hero .button { margin-top: 10px; }
 
 /* главное действие */
-.nt-add { display: flex; gap: 8px; margin: 0 0 var(--space-3, 12px); }
-.nt-snap { flex: 1; position: relative; overflow: hidden; border: 0; border-radius: 18px; padding: 13px 52px 13px 14px; text-align: left; color: #fff; font: inherit; cursor: pointer;
+.nt-add { display: flex; align-items: stretch; gap: 8px; margin: 0 0 14px; }
+.nt-snap { flex: 1; min-width: 0; min-height: 60px; display: flex; align-items: center; justify-content: center; gap: 8px; position: relative; overflow: hidden; border: 0; border-radius: 14px; padding: 9px; text-align: left; color: #fff; font: inherit; cursor: pointer;
   background: linear-gradient(135deg, #f08a1c, #e9564a 60%, #d6407f); transition: transform var(--dur-press, .12s); }
 .nt-snap:active { transform: scale(.98); }
-.nt-snap b { display: block; font-size: 16px; }
-.nt-snap span { font-size: 12px; opacity: .88; }
-.nt-snap em { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 28px; font-style: normal; }
+.nt-snap b { display: block; font-size: 14px; line-height: 1.25; }
+.nt-snap__text > span { font-size: 12px; opacity: .88; }
+.nt-snap em { flex: none; font-size: 20px; font-style: normal; }
 .nt-snap::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; top: 0; background: rgba(255, 255, 255, .7); box-shadow: 0 0 12px #fff; animation: nt-scan 2.4s ease-in-out infinite; }
 .nt-snap--plain { background: linear-gradient(135deg, #2672cd, #6a4fd8); }
 .nt-snap--plain::after { display: none; }
 @keyframes nt-scan { 50% { top: 100%; } }
-.nt-sq { flex: none; width: 56px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface); color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: inherit; cursor: pointer; font-size: 20px; }
+.nt-sq { flex: none; width: 52px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: inherit; cursor: pointer; font-size: 20px; }
 .nt-sq small { font-size: 10px; color: var(--text-muted); font-weight: 600; }
 
 /* приёмы */
 .nt-meals { padding: 4px 10px !important; }
-.nt-meal { --mc: var(--nt-kcal); display: flex; gap: 10px; align-items: flex-start; padding: 10px 2px; border-bottom: 1px solid var(--border); }
+.nt-meal { --mc: var(--nt-kcal); display: flex; gap: 8px; align-items: center; padding: 9px 2px; border-bottom: 1px solid var(--border); }
 .nt-meal:last-of-type { border-bottom: 0; }
 .nt-meal--breakfast { --mc: var(--nt-f); } .nt-meal--lunch { --mc: var(--nt-teal); } .nt-meal--dinner { --mc: var(--nt-violet); } .nt-meal--snack { --mc: var(--nt-p); }
 .nt-meal__icon { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; font-size: 21px; flex: none; background: color-mix(in srgb, var(--mc) var(--nt-w), var(--surface)); }
 .nt-meal__body { flex: 1; min-width: 0; }
-.nt-meal__head { display: flex; align-items: baseline; gap: 6px; }
+.nt-meal__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .nt-meal__head b { font-size: 14.5px; }
 .nt-meal__now { font-size: 11px; color: var(--accent); font-weight: 700; }
 .nt-meal__kcal { margin-left: auto; font-size: 12px; color: var(--text-muted); font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -90,11 +95,11 @@
 .nt-pill:disabled { cursor: default; opacity: 1; }
 .nt-pill.is-pending { opacity: .7; }
 .nt-pill.is-error { box-shadow: inset 0 0 0 1.5px var(--critical); }
-.nt-plus { width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--accent-wash); color: var(--accent-ink); flex: none; cursor: pointer; display: grid; place-items: center; }
+.nt-plus { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--accent-wash); color: var(--accent-ink); flex: none; cursor: pointer; display: grid; place-items: center; }
 .nt-meal.is-now { background: color-mix(in srgb, var(--accent) 7%, transparent); border-radius: 14px; padding: 10px 8px; border-bottom-color: transparent; }
 .nt-meal.is-now .nt-plus { background: var(--accent-fill); color: #fff; animation: nt-ping 1.8s infinite; }
 @keyframes nt-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 9px transparent; } }
-.nt-meals__copy { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 13px; padding: 8px 0 6px; cursor: pointer; }
+.nt-meals__copy { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 13px; min-height: 44px; padding: 8px 0 6px; cursor: pointer; }
 
 /* вода */
 .nt-water__head { display: flex; align-items: baseline; gap: 6px; }

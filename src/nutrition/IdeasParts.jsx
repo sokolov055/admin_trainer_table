@@ -83,33 +83,58 @@ export function FridgeCard({ onOpen }) {
  */
 export function DishDeck({ dishes, readOnly, canAsk, onAdd }) {
   const [at, setAt] = useState(0), [drag, setDrag] = useState(0), [fly, setFly] = useState(null), [swaps, setSwaps] = useState(false);
-  const move = useRef(null), busy = useRef(false);
+  const move = useRef(null), transition = useRef(null);
+  useEffect(() => () => clearTimeout(transition.current), []);
   const key = dishes.map((p) => p.id || p.name).join('|');
   useEffect(() => { setAt(0); setSwaps(false); }, [key]);
   if (!dishes.length) return null;
   const i = at % dishes.length, dish = dishes[i], next = dishes[(i + 1) % dishes.length];
   const decide = (dir) => {
-    if (busy.current) return;
+    if (transition.current !== null) return;
     if (dir === 'right' && readOnly) { setDrag(0); return; }
-    busy.current = true; haptic(); setDrag(0); setFly(dir); setSwaps(false);
+    haptic(); setDrag(0); setFly(dir); setSwaps(false);
     const done = () => {
-      setFly(null); busy.current = false;
+      setFly(null); transition.current = null;
       if (dir === 'right') onAdd(dish); else setAt((v) => v + 1);
     };
-    if (reduced()) done(); else setTimeout(done, FLY_MS);
+    if (reduced()) done(); else transition.current = setTimeout(done, FLY_MS);
+  };
+  const finishDrag = (e, commit) => {
+    const gesture = move.current;
+    if (gesture?.id !== e.pointerId) return;
+    move.current = null;
+    if (commit && gesture.dx > SWIPE_PX) decide('right');
+    else if (commit && gesture.dx < -SWIPE_PX) decide('left');
+    else setDrag(0);
   };
   const handlers = {
-    onPointerDown: (e) => { if (busy.current || e.target.closest('button')) return; e.currentTarget.setPointerCapture?.(e.pointerId); move.current = { x0: e.clientX, dx: 0 }; },
-    onPointerMove: (e) => { if (!move.current) return; move.current.dx = e.clientX - move.current.x0; setDrag(move.current.dx); },
-    onPointerUp: () => { const m = move.current; move.current = null; if (!m) return; if (m.dx > SWIPE_PX) decide('right'); else if (m.dx < -SWIPE_PX) decide('left'); else setDrag(0); },
-    onPointerCancel: () => { move.current = null; setDrag(0); },
+    onPointerDown: (e) => {
+      if (!e.isPrimary || e.button !== 0 || transition.current !== null) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      move.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, axis: null };
+    },
+    onPointerMove: (e) => {
+      const gesture = move.current;
+      if (gesture?.id !== e.pointerId) return;
+      const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
+      if (!gesture.axis && Math.max(Math.abs(dx), Math.abs(dy)) >= 8) {
+        gesture.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      }
+      if (gesture.axis !== 'x') return;
+      gesture.dx = dx;
+      setDrag(dx);
+    },
+    onPointerUp: (e) => finishDrag(e, true),
+    onPointerCancel: (e) => finishDrag(e, false),
+    onLostPointerCapture: (e) => { if (e.target === e.currentTarget) finishDrag(e, false); },
   };
   const style = fly ? { transform: `translateX(${fly === 'right' ? 120 : -120}%) rotate(${fly === 'right' ? 14 : -14}deg)`, opacity: 0, transition: `transform ${FLY_MS}ms ease-in, opacity ${FLY_MS}ms ease-in` }
     : drag ? { transform: `translateX(${drag}px) rotate(${drag / 18}deg)`, transition: 'none' } : undefined;
   const level = carbLevel(dish);
   return (
     <div className="nt-deck-wrap">
-      <div className="nt-deck" aria-live="polite">
+      {/* Колода обрабатывает горизонтальный жест. Вертикальная прокрутка остаётся нативной. */}
+      <div className="nt-deck" data-no-swipe aria-live="polite">
         {dishes.length > 1 && <div className="nt-dcard nt-dcard--under" aria-hidden="true"><span className="nt-dcard__em">{foodEmoji(next.name)}</span></div>}
         <div className="nt-dcard" style={style} {...handlers}>
           {drag > 30 && !readOnly && <span className="nt-dcard__stamp is-add">записать</span>}
@@ -126,9 +151,9 @@ export function DishDeck({ dishes, readOnly, canAsk, onAdd }) {
         </div>
       </div>
       <div className="nt-yn">
-        <button type="button" className="nt-yn__b" aria-label="Дальше" onClick={() => decide('left')}>✕</button>
-        <button type="button" className={'nt-yn__b is-mid' + (swaps ? ' is-on' : '')} aria-label="Состав и замены" aria-expanded={swaps} onClick={() => { haptic(); setSwaps((v) => !v); }}>🔁</button>
-        {!readOnly && <button type="button" className="nt-yn__b is-add" aria-label={'Записать: ' + dish.name} onClick={() => decide('right')}>＋</button>}
+        <button type="button" className="button" onClick={() => decide('left')}>Дальше</button>
+        <button type="button" className={'button' + (swaps ? ' is-on' : '')} aria-expanded={swaps} onClick={() => { haptic(); setSwaps((v) => !v); }}>Состав и замены</button>
+        {!readOnly && <button type="button" className="button button--primary" aria-label={'Записать: ' + dish.name} onClick={() => decide('right')}>Записать</button>}
       </div>
       {swaps && <div className="nt-deck__swaps"><ProductSwaps product={dish} canAsk={canAsk} /></div>}
     </div>
