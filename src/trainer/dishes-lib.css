@@ -39,7 +39,10 @@
    и «Тренажёрами». Поле поиска открывается на месте чипов. */
 .dish-actions { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 .dish-actions > .plib-ib { margin-left: auto; }
-.dish-hint { flex: 1; min-width: 0; margin: 0; }
+.dish-scopebar { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.dish-scopebar > .chips { flex: 1; min-width: 0; }
+.dish-scopebar > .plib-ib { flex: none; }
+.dish-hint { margin: var(--space-2) 0 0; }
 .plib-search { margin-bottom: var(--space-3); }
 
 /* FT-822: фото блюда и вложенный экран обязательного рецепта. */

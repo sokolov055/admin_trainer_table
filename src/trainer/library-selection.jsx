@@ -2,6 +2,7 @@ import React from 'react';
 import { IconCheck, IconUsers } from '../icons.jsx';
 import { haptic } from '../telegram.js';
 import LibraryShare from './LibraryShare.jsx';
+import { IconClose } from '../icons.jsx';
 
 export function ShareBadge({ item }) {
   const people = item.sharedWith || [];
@@ -16,6 +17,26 @@ export function SelectButton({ active, onClick }) {
     onClick={() => { haptic(); onClick(); }}>
     <IconCheck size={15} />{active ? 'Готово' : 'Выбрать'}
   </button>;
+}
+
+export function SelectionEntry({ count, noun = 'записей', disabled = false, onSelect }) {
+  return <div className="library-selection-entry">
+    <span>{count} {noun}</span>
+    <button type="button" className="library-selection-entry__button" disabled={disabled}
+      onClick={() => { haptic(); onSelect(); }}>
+      <IconCheck size={15} />Выбрать
+    </button>
+  </div>;
+}
+
+export function SelectionModeBar({ count, onDone }) {
+  return <div className="library-selection-mode" role="toolbar" aria-label="Выбор записей">
+    <button type="button" className="library-selection-mode__close" aria-label="Отменить выбор" onClick={onDone}>
+      <IconClose size={19} />
+    </button>
+    <strong>Выбрано: {count}</strong>
+    <button type="button" className="button button--primary button--small" onClick={onDone}>Готово</button>
+  </div>;
 }
 
 export function SelectBox({ selected, onToggle, label }) {

@@ -25,7 +25,7 @@ import FoodCatalog from './FoodCatalog.jsx';
 import './programs-lib.css';
 import './dishes-lib.css';
 import LibraryShare from './LibraryShare.jsx';
-import { ShareBadge, SelectButton, SelectBox, ShareSelectionDock } from './library-selection.jsx';
+import { ShareBadge, SelectionEntry, SelectionModeBar, SelectBox, ShareSelectionDock } from './library-selection.jsx';
 
 /**
  * Блюда для рациона клиентов (Шаблоны → Блюда).
@@ -163,68 +163,62 @@ function DishList() {
 
   return (
     <>
-      <Segmented
-        items={[
-          { value: 'mine', label: <>Мои<em className="plib-count">{dishes.filter((d) => scopeOf(d) === 'mine').length}</em></> },
-          { value: 'common', label: <>Общие<em className="plib-count">{dishes.filter((d) => scopeOf(d) === 'common').length}</em></> },
-        ]}
-        value={scope}
-        onChange={(value) => { stopSelecting(); setScope(value); haptic(); }}
-        label="Чьи записи"
-        track
-      />
-      {/* Блюда — в языке «Программ» (26.11.2026). Статусы — своей строкой
-          во всю ширину: их три, вместе с кнопками не влезают. Поиск и «+» —
-          строкой ниже справа, чипы приёмов пищи — своей строкой во всю
-          ширину, как в «Упражнениях» и «Тренажёрах». Поле поиска открывается
-          на месте чипов (макет v4). */}
-      <Segmented
-        items={STATUS.map((s) => ({ value: s.value, label: <>{s.label}<em className="plib-count">{count(s.value)}</em></> }))}
-        value={status}
-        onChange={(v) => { setStatus(v); haptic(); }}
-        label="Какие блюда"
-        track
-      />
-      <div className="dish-actions">
-        {status === 'draft' && count('draft') > 0 && (
-          <p className="library__hint--lead dish-hint">Черновики клиенты не видят.</p>
-        )}
-        {scope === 'mine' && shown.some((d) => d.shareable !== false) && (
-          <SelectButton active={selecting} onClick={() => selecting ? stopSelecting() : setSelecting(true)} />
-        )}
-        <button type="button" className="plib-ib" aria-label={searching ? 'Закрыть поиск' : 'Поиск блюд'} aria-pressed={searching}
-          onClick={() => { haptic(); if (searching) setQ(''); setSearching(!searching); }}>
-          {searching ? <IconClose size={20} /> : <IconSearch size={20} />}
-        </button>
-        <button type="button" className="plib-ib plib-ib--add" aria-label="Новое блюдо"
-          onClick={() => { haptic(); setSheet('new'); }}>
-          <IconPlus size={22} />
-        </button>
-      </div>
-      {searching
-        ? <div className="plib-search"><Search value={q} onChange={setQ} placeholder="Название или продукт" /></div>
-        : (
-          <div className="chips plib-chips" role="toolbar" aria-label="Фильтры и приёмы пищи">
-            <button type="button" className={'chip plib-chip' + (filterCount(filters) > 0 ? ' chip--active' : '')}
-              onClick={() => { haptic(); setSheet('filter'); }}>
-              <IconSliders size={16} />Фильтры{filterCount(filters) > 0 && <b className="plib-badge">{filterCount(filters)}</b>}
+      {selecting
+        ? <SelectionModeBar count={selected.size} onDone={stopSelecting} />
+        : <>
+          <div className="dish-scopebar">
+            <Segmented
+              items={[
+                { value: 'mine', label: <>Мои<em className="plib-count">{dishes.filter((d) => scopeOf(d) === 'mine').length}</em></> },
+                { value: 'common', label: <>Общие<em className="plib-count">{dishes.filter((d) => scopeOf(d) === 'common').length}</em></> },
+              ]}
+              value={scope}
+              onChange={(value) => { stopSelecting(); setScope(value); haptic(); }}
+              label="Чьи записи"
+              track
+            />
+            <button type="button" className="plib-ib" aria-label={searching ? 'Закрыть поиск' : 'Поиск блюд'} aria-pressed={searching}
+              onClick={() => { haptic(); if (searching) setQ(''); setSearching(!searching); }}>
+              {searching ? <IconClose size={20} /> : <IconSearch size={20} />}
             </button>
-            <button type="button" className={'chip plib-chip' + (meal === '' ? ' chip--active' : '')} aria-pressed={meal === ''}
-              onClick={() => { setMeal(''); haptic(); }}>Все</button>
-            {MEALS.map((m) => {
-              const look = MEAL_LOOK[m] || MEAL_LOOK['перекус'];
-              const MealIcon = look.icon;
-              return (
-                <button key={m} type="button" aria-pressed={meal === m}
-                  className={'chip plib-chip' + (meal === m ? ' chip--active' : '')}
-                  onClick={() => { setMeal(m); haptic(); }}>
-                  <span className={'plib-dot plib-dot--sm plib-meal--' + look.key} aria-hidden="true"><MealIcon size={12} /></span>
-                  {m}
-                </button>
-              );
-            })}
+            <button type="button" className="plib-ib plib-ib--add" aria-label="Новое блюдо"
+              onClick={() => { haptic(); setSheet('new'); }}>
+              <IconPlus size={22} />
+            </button>
           </div>
-        )}
+          <Segmented
+            items={STATUS.map((s) => ({ value: s.value, label: <>{s.label}<em className="plib-count">{count(s.value)}</em></> }))}
+            value={status}
+            onChange={(v) => { setStatus(v); haptic(); }}
+            label="Какие блюда"
+            track
+          />
+          {status === 'draft' && count('draft') > 0 && <p className="library__hint--lead dish-hint">Черновики клиенты не видят.</p>}
+          {searching && <div className="plib-search"><Search value={q} onChange={setQ} placeholder="Название или продукт" /></div>}
+          <SelectionEntry count={shown.length} noun={shown.length === 1 ? 'блюдо' : 'блюд'} disabled={scope !== 'mine' || !shown.some((d) => d.shareable !== false)} onSelect={() => setSelecting(true)} />
+          {!searching && (
+            <div className="chips plib-chips" role="toolbar" aria-label="Фильтры и приёмы пищи">
+              <button type="button" className={'chip plib-chip' + (filterCount(filters) > 0 ? ' chip--active' : '')}
+                onClick={() => { haptic(); setSheet('filter'); }}>
+                <IconSliders size={16} />Фильтры{filterCount(filters) > 0 && <b className="plib-badge">{filterCount(filters)}</b>}
+              </button>
+              <button type="button" className={'chip plib-chip' + (meal === '' ? ' chip--active' : '')} aria-pressed={meal === ''}
+                onClick={() => { setMeal(''); haptic(); }}>Все</button>
+              {MEALS.map((m) => {
+                const look = MEAL_LOOK[m] || MEAL_LOOK['перекус'];
+                const MealIcon = look.icon;
+                return (
+                  <button key={m} type="button" aria-pressed={meal === m}
+                    className={'chip plib-chip' + (meal === m ? ' chip--active' : '')}
+                    onClick={() => { setMeal(m); haptic(); }}>
+                    <span className={'plib-dot plib-dot--sm plib-meal--' + look.key} aria-hidden="true"><MealIcon size={12} /></span>
+                    {m}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>}
 
       {shown.length > 0 && (
         <div className="library__count">

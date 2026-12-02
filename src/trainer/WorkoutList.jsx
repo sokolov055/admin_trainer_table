@@ -11,7 +11,7 @@ import { goalLook } from './program-list-model.js';
 import { shownWorkouts, scopeFilters, workoutFilterCount, WORKOUT_NO_FILTERS } from './workout-list-model.js';
 import { GoalIcon, GoalChips, ListBar, Tiles } from './ProgramList.jsx';
 import './programs-lib.css';
-import { ShareBadge, SelectButton, SelectBox, ShareSelectionDock } from './library-selection.jsx';
+import { ShareBadge, SelectionEntry, SelectionModeBar, SelectBox, ShareSelectionDock } from './library-selection.jsx';
 
 /**
  * Список тренировок «Библиотеки» (этап 1 макета «Библиотека → Тренировки»,
@@ -249,12 +249,14 @@ export default function WorkoutList({ list, scope, onScope, failure, onOpen, onA
 
   return (
     <div className="plib">
-      <ListBar label="Чьи тренировки" scope={scope} onScope={(next) => { stopSelecting(); onScope(next); }} counts={counts} q={q} setQ={setQ} searching={searching} setSearching={setSearching}
-        searchPlaceholder="Название тренировки" addLabel="Новая тренировка" onAdd={() => setSheet('new')} />
-      <div className="library-chips-row">
-        <GoalChips active={active} onFilters={() => setSheet('filter')} goals={goals} goal={goal} onGoal={setGoal} />
-        {scope === 'mine' && shown.length > 0 && <SelectButton active={selecting} onClick={() => selecting ? stopSelecting() : setSelecting(true)} />}
-      </div>
+      {selecting
+        ? <SelectionModeBar count={selected.size} onDone={stopSelecting} />
+        : <>
+          <ListBar label="Чьи тренировки" scope={scope} onScope={(next) => { stopSelecting(); onScope(next); }} counts={counts} q={q} setQ={setQ} searching={searching} setSearching={setSearching}
+            searchPlaceholder="Название тренировки" addLabel="Новая тренировка" onAdd={() => setSheet('new')} />
+          {scope === 'mine' && shown.length > 0 && <SelectionEntry count={shown.length} noun={shown.length === 1 ? 'тренировка' : 'тренировок'} onSelect={() => setSelecting(true)} />}
+          <GoalChips active={active} onFilters={() => setSheet('filter')} goals={goals} goal={goal} onGoal={setGoal} />
+        </>}
 
       {failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}
       {list.loading && <Loading lead={false} rows={3} />}

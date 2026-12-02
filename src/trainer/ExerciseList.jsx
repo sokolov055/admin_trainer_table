@@ -10,7 +10,7 @@ import { haptic } from '../telegram.js';
 import { NO_EXERCISE_FILTERS, LOAD_TILES, exerciseFilterCount, shownExercises, loadLabel, coverOf } from './exercise-list-model.js';
 import { mediaUrl } from '../library.js';
 import './exercises-lib.css';
-import { ShareBadge, SelectButton, SelectBox, ShareSelectionDock } from './library-selection.jsx';
+import { ShareBadge, SelectionEntry, SelectionModeBar, SelectBox, ShareSelectionDock } from './library-selection.jsx';
 
 const LIMIT = 200;
 
@@ -70,6 +70,7 @@ export default function ExerciseList({ list, muscles, hiddenCount = 0, onOpen, o
   useEffect(() => { if (selecting) stopSelecting(); }, [q, muscle, filters, search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div className="elib">
+    {selecting ? <SelectionModeBar count={selected.size} onDone={stopSelecting} /> : <>
     <div className="elib-bar">
       <div className="elib-scope"><Segmented label="Чьи упражнения" value={scope} onChange={(value) => { stopSelecting(); setScope(value); }} items={SCOPE_ITEMS.map(({ value, mine }) => (
         { value, label: <span>{mine ? 'Мои' : 'Общие'} <em className="elib-count">{list.filter((e) => !!e.mine === mine).length}</em></span> }
@@ -78,14 +79,15 @@ export default function ExerciseList({ list, muscles, hiddenCount = 0, onOpen, o
       <button type="button" className="elib-ib elib-ib--add" aria-label="Новое упражнение" onClick={() => { setCreate(true); haptic(); }}><IconPlus size={22} /></button>
     </div>
     {search && <div className="elib-search"><Search value={q} onChange={setQ} placeholder="Название или мышца" /></div>}
+    {scope === 'mine' && shown.length > 0 && <SelectionEntry count={shown.length} noun={shown.length === 1 ? 'упражнение' : 'упражнений'} onSelect={() => setSelecting(true)} />}
     <div className="chips elib-chips" role="toolbar" aria-label="Фильтры и группы мышц">
       <button type="button" className={'chip elib-chip elib-chip--filter' + (count ? ' chip--active' : '')} onClick={() => { setSheet(true); haptic(); }}><IconSliders size={16} />Фильтры{count > 0 && <b className="elib-badge">{count}</b>}</button>
       <button type="button" aria-pressed={!muscle} className={'chip elib-chip' + (!muscle ? ' chip--active' : '')} onClick={() => { setMuscle(''); haptic(); }}>Все</button>
       {chips.map(([value, title]) => <button type="button" key={value} aria-pressed={muscle === value} className={'chip elib-chip ' + (value === '—' ? '' : toneOf({ muscle: value })) + (muscle === value ? ' chip--active' : '')} onClick={() => { setMuscle(muscle === value ? '' : value); haptic(); }}>
         <span className="elib-dot" aria-hidden="true">{value === 'Кардио' ? <IconHeart size={13} /> : <IconBody size={13} />}</span>{title}
       </button>)}
-      {scope === 'mine' && shown.length > 0 && <SelectButton active={selecting} onClick={() => selecting ? stopSelecting() : setSelecting(true)} />}
     </div>
+    </>}
     {shown.map((e) => {
       const machines = (e.machines || []).length;
       const cover = coverOf(e.media, (import.meta.env && import.meta.env.BASE_URL) || '/', mediaUrl);

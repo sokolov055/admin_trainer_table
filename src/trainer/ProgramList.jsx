@@ -14,7 +14,7 @@ import {
   goalLook, daysOf, LEVEL_TONE, NO_FILTERS, filterCount, shownPrograms, filterValues, initials, avatarTone,
 } from './program-list-model.js';
 import './programs-lib.css';
-import { ShareBadge, SelectButton, SelectBox, ShareSelectionDock } from './library-selection.jsx';
+import { ShareBadge, SelectionEntry, SelectionModeBar, SelectBox, ShareSelectionDock } from './library-selection.jsx';
 
 /**
  * Список программ «Библиотеки» (макет templates-programs-mockup, согласован
@@ -306,12 +306,14 @@ export default function ProgramList({ list, scope, onScope, failure, onOpen, onA
 
   return (
     <div className="plib">
-      <ListBar label="Чьи программы" scope={scope} onScope={(next) => { stopSelecting(); onScope(next); }} counts={counts} q={q} setQ={setQ} searching={searching} setSearching={setSearching}
-        searchPlaceholder="Название или цель" addLabel="Новая программа" onAdd={() => setSheet('new')} />
-      <div className="library-chips-row">
-        <GoalChips active={active} onFilters={() => setSheet('filter')} goals={goals} goal={goal} onGoal={setGoal} />
-        {scope === 'mine' && shown.length > 0 && <SelectButton active={selecting} onClick={() => selecting ? stopSelecting() : setSelecting(true)} />}
-      </div>
+      {selecting
+        ? <SelectionModeBar count={selected.size} onDone={stopSelecting} />
+        : <>
+          <ListBar label="Чьи программы" scope={scope} onScope={(next) => { stopSelecting(); onScope(next); }} counts={counts} q={q} setQ={setQ} searching={searching} setSearching={setSearching}
+            searchPlaceholder="Название или цель" addLabel="Новая программа" onAdd={() => setSheet('new')} />
+          {scope === 'mine' && shown.length > 0 && <SelectionEntry count={shown.length} noun={shown.length === 1 ? 'программа' : 'программ'} onSelect={() => setSelecting(true)} />}
+          <GoalChips active={active} onFilters={() => setSheet('filter')} goals={goals} goal={goal} onGoal={setGoal} />
+        </>}
 
       {failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}
       {list.loading && <Loading lead={false} rows={3} />}

@@ -68,6 +68,10 @@ test('FT-822: список, рецепт, редактор и фото рабо�
     await page.getByRole('heading', { name: 'База продуктов' }).waitFor();
     await page.getByRole('radio', { name: 'Блюда' }).click();
     await page.getByRole('button', { name: 'Выбрать', exact: true }).click();
+    await page.locator('.library-selection-mode').waitFor();
+    assert.equal(await page.locator('.dish-scopebar').count(), 0, 'scope и поиск скрыты во время выбора блюд');
+    assert.equal(await page.locator('.plib-chips').count(), 0, 'фильтры скрыты во время выбора блюд');
+    if (SCREENSHOTS) await page.screenshot({ path: join(SCREENSHOTS, 'ft830-nutrition-selection.png'), fullPage: true });
     const selectedRows = page.locator('.library-selectbox');
     assert.equal(await selectedRows.count(), 3);
     await selectedRows.nth(0).click();
@@ -123,10 +127,14 @@ test('FT-822: список, рецепт, редактор и фото рабо�
       await page.getByRole('radio', { name: /^Мои/ }).click();
       await page.getByRole('button', { name: 'Выбрать', exact: true }).waitFor();
       await page.getByRole('button', { name: 'Выбрать', exact: true }).click();
+      await page.locator('.library-selection-mode').waitFor();
+      assert.equal(await page.locator('.library-selection-entry').count(), 0, 'вход выбора скрыт после активации');
+      assert.equal(await page.locator('.plib-bar, .elib-bar, .mlib-bar').count(), 0, 'обычная строка управления скрыта');
       const row = page.locator('.library-selectbox').first();
       await row.waitFor();
       await row.click();
       await page.locator('.library-selection-dock').getByRole('button', { name: 'Доступ', exact: true }).waitFor();
+      if (SCREENSHOTS && pane === 'Программы') await page.screenshot({ path: join(SCREENSHOTS, 'ft830-program-selection.png'), fullPage: true });
       await page.locator('.library-selection-dock').getByRole('button', { name: 'Отмена', exact: true }).click();
     }
     assert.deepEqual(errors, []);

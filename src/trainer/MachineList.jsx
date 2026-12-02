@@ -7,7 +7,7 @@ import { haptic } from '../telegram.js';
 import { NO_MACHINE_FILTERS, machineFilterCount, shownMachines } from './machine-list-model.js';
 import { mediaUrl } from '../library.js';
 import './machines-lib.css';
-import { ShareBadge, SelectButton, SelectBox, ShareSelectionDock } from './library-selection.jsx';
+import { ShareBadge, SelectionEntry, SelectionModeBar, SelectBox, ShareSelectionDock } from './library-selection.jsx';
 
 /** Фото целиком; значок остаётся запасным вариантом без фото или при ошибке. */
 function MachineCover({ photo, kind }) {
@@ -50,6 +50,7 @@ export default function MachineList({ list, onOpen, onCreate, onDelete, onExerci
   });
   useEffect(() => { if (selecting) stopSelecting(); }, [q, kind, filters, search]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="mlib">
+    {selecting ? <SelectionModeBar count={selected.size} onDone={stopSelecting} /> : <>
     <div className="mlib-bar">
       <div className="mlib-scope"><Segmented label="Чьи тренажёры" value={scope} onChange={(value) => { stopSelecting(); setScope(value); }} items={[
           { value: 'mine', label: <span>Мои <em className="mlib-count">{list.filter((m) => m.mine).length}</em></span> },
@@ -59,11 +60,12 @@ export default function MachineList({ list, onOpen, onCreate, onDelete, onExerci
       <button type="button" className="mlib-ib mlib-ib--add" aria-label="Новый тренажёр" onClick={() => { setCreate(true); haptic(); }}><IconPlus size={22} /></button>
     </div>
     {search && <div className="mlib-search"><Search value={q} onChange={setQ} placeholder="Название, бренд, упражнение" /></div>}
+    {scope === 'mine' && shown.length > 0 && <SelectionEntry count={shown.length} noun={shown.length === 1 ? 'карточка' : 'карточек'} onSelect={() => setSelecting(true)} />}
     <div className="chips mlib-chips" role="toolbar" aria-label="Тип и фильтры">
       <button type="button" className={'chip mlib-chip' + (count ? ' chip--active' : '')} onClick={() => { setSheet(true); haptic(); }}><IconSliders size={16} />Фильтры{count > 0 && <b className="mlib-badge">{count}</b>}</button>
       {KINDS.map((k) => <button type="button" key={k.value} aria-pressed={kind === k.value} className={'chip mlib-chip' + (kind === k.value ? ' chip--active' : '')} onClick={() => { setKind(k.value); haptic(); }}>{k.value && <span className={'mlib-dot' + (k.value === 'machine' ? ' mlib-dot--accent' : '')}>{k.value === 'machine' ? <IconBench size={13} /> : <IconDumbbell size={13} />}</span>}{k.label}</button>)}
-      {scope === 'mine' && shown.length > 0 && <SelectButton active={selecting} onClick={() => selecting ? stopSelecting() : setSelecting(true)} />}
     </div>
+    </>}
     {shown.map((m) => {
       const tone = muscleClass(muscleTone({ group: (m.muscleGroups || [])[0] }));
       const machineId = m.catalogId || m.uid;
