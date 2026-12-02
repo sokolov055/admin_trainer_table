@@ -19,9 +19,9 @@ export function SelectButton({ active, onClick }) {
   </button>;
 }
 
-export function SelectionEntry({ count, noun = 'записей', disabled = false, onSelect }) {
+export function SelectionEntry({ count, noun = 'записей', label, disabled = false, onSelect }) {
   return <div className="library-selection-entry">
-    <span>{count} {noun}</span>
+    <span>{label || `${count} ${noun}`}</span>
     <button type="button" className="library-selection-entry__button" disabled={disabled}
       onClick={() => { haptic(); onSelect(); }}>
       <IconCheck size={15} />Выбрать

@@ -66,22 +66,21 @@ export default function Dishes({ owner = false, initialSection = 'dishes' }) {
     ? [{ value: 'dishes', label: 'Блюда' }, { value: 'products', label: 'Продукты' }]
     : [{ value: 'dishes', label: 'Блюда' }];
   return (
-    <>
-      {sections.length > 1 && (
-        <Segmented
-          items={sections}
-          value={section}
-          onChange={(value) => { setSection(value); haptic(); }}
-          label="Блюда или продукты"
-          track
-        />
-      )}
-      {section === 'products' ? <FoodCatalog /> : <DishList />}
-    </>
+    section === 'products'
+      ? <><div className="dish-levelbar">
+          {sections.length > 1 && <Segmented
+            items={sections}
+            value={section}
+            onChange={(value) => { setSection(value); haptic(); }}
+            label="Блюда или продукты"
+            track
+          />}
+        </div><FoodCatalog /></>
+      : <DishList owner={owner} sections={sections} section={section} onSection={(value) => { setSection(value); haptic(); }} />
   );
 }
 
-function DishList() {
+function DishList({ owner, sections, section, onSection }) {
   const { loading, data, error, reload } = useData('dishes.list', {}, []);
   const [status, setStatus] = useState('draft');
   const [scope, setScope] = useState('mine');
@@ -160,23 +159,24 @@ function DishList() {
     if (d.status === 'published') return { text: 'Скрыть', label: `Скрыть «${d.name}»`, icon: <IconEye size={20} />, onClick: () => changeStatus(d, 'hidden') };
     return { text: 'В черновики', label: `Вернуть «${d.name}» в черновики`, icon: <IconRefresh size={20} />, onClick: () => changeStatus(d, 'draft') };
   };
+  const statusLabel = status === 'draft'
+    ? `${shown.length} ${plural(shown.length, 'черновик', 'черновика', 'черновиков')}`
+    : status === 'published'
+      ? `${shown.length} у клиентов`
+      : `${shown.length} скрыто`;
 
   return (
     <>
-      {selecting
-        ? <SelectionModeBar count={selected.size} onDone={stopSelecting} />
-        : <>
-          <div className="dish-scopebar">
-            <Segmented
-              items={[
-                { value: 'mine', label: <>Мои<em className="plib-count">{dishes.filter((d) => scopeOf(d) === 'mine').length}</em></> },
-                { value: 'common', label: <>Общие<em className="plib-count">{dishes.filter((d) => scopeOf(d) === 'common').length}</em></> },
-              ]}
-              value={scope}
-              onChange={(value) => { stopSelecting(); setScope(value); haptic(); }}
-              label="Чьи записи"
-              track
-            />
+      {(owner || !selecting) && (
+        <div className="dish-levelbar">
+          {owner && <Segmented
+            items={sections}
+            value={section}
+            onChange={onSection}
+            label="Блюда или продукты"
+            track
+          />}
+          {!selecting && <>
             <button type="button" className="plib-ib" aria-label={searching ? 'Закрыть поиск' : 'Поиск блюд'} aria-pressed={searching}
               onClick={() => { haptic(); if (searching) setQ(''); setSearching(!searching); }}>
               {searching ? <IconClose size={20} /> : <IconSearch size={20} />}
@@ -185,7 +185,22 @@ function DishList() {
               onClick={() => { haptic(); setSheet('new'); }}>
               <IconPlus size={22} />
             </button>
-          </div>
+          </>}
+        </div>
+      )}
+      {selecting
+        ? <SelectionModeBar count={selected.size} onDone={stopSelecting} />
+        : <>
+          <Segmented
+            items={[
+              { value: 'mine', label: <>Мои<em className="plib-count">{dishes.filter((d) => scopeOf(d) === 'mine').length}</em></> },
+              { value: 'common', label: <>Общие<em className="plib-count">{dishes.filter((d) => scopeOf(d) === 'common').length}</em></> },
+            ]}
+            value={scope}
+            onChange={(value) => { stopSelecting(); setScope(value); haptic(); }}
+            label="Чьи записи"
+            track
+          />
           <Segmented
             items={STATUS.map((s) => ({ value: s.value, label: <>{s.label}<em className="plib-count">{count(s.value)}</em></> }))}
             value={status}
@@ -195,7 +210,7 @@ function DishList() {
           />
           {status === 'draft' && count('draft') > 0 && <p className="library__hint--lead dish-hint">Черновики клиенты не видят.</p>}
           {searching && <div className="plib-search"><Search value={q} onChange={setQ} placeholder="Название или продукт" /></div>}
-          <SelectionEntry count={shown.length} noun={shown.length === 1 ? 'блюдо' : 'блюд'} disabled={scope !== 'mine' || !shown.some((d) => d.shareable !== false)} onSelect={() => setSelecting(true)} />
+          <SelectionEntry count={shown.length} label={statusLabel} disabled={scope !== 'mine' || !shown.some((d) => d.shareable !== false)} onSelect={() => setSelecting(true)} />
           {!searching && (
             <div className="chips plib-chips" role="toolbar" aria-label="Фильтры и приёмы пищи">
               <button type="button" className={'chip plib-chip' + (filterCount(filters) > 0 ? ' chip--active' : '')}
@@ -219,12 +234,6 @@ function DishList() {
             </div>
           )}
         </>}
-
-      {shown.length > 0 && (
-        <div className="library__count">
-          <p>{shown.length} {plural(shown.length, 'блюдо', 'блюда', 'блюд')}</p>
-        </div>
-      )}
 
       {shown.length === 0 && (
         <Empty icon={IconNutrition} title="Здесь пусто" text={status === 'draft' ? 'Все черновики разобраны.' : 'Записей с таким отбором нет.'} />

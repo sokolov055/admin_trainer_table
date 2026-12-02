@@ -57,6 +57,9 @@ test('FT-822: список, рецепт, редактор и фото рабо�
     await page.getByRole('radiogroup', { name: 'Блюда или продукты' }).waitFor();
     await page.locator('.plib-card').first().waitFor();
     assert.equal(await page.locator('.plib-card').count(), 3);
+    assert.equal(await page.locator('.dish-levelbar').count(), 1, 'верхняя строка Блюда/Продукты');
+    assert.equal(await page.locator('.dish-levelbar .plib-ib').count(), 2, 'поиск и плюс в верхней строке');
+    assert.equal(await page.locator('.dish-levelbar [aria-label="Чьи записи"]').count(), 0, 'Мои/Общие ниже Блюда/Продукты');
     await page.waitForFunction(() => {
       const body = document.querySelector('main.app__body:not([hidden])');
       return body && body.scrollWidth <= body.clientWidth + 1;
@@ -69,7 +72,9 @@ test('FT-822: список, рецепт, редактор и фото рабо�
     await page.getByRole('radio', { name: 'Блюда' }).click();
     await page.getByRole('button', { name: 'Выбрать', exact: true }).click();
     await page.locator('.library-selection-mode').waitFor();
-    assert.equal(await page.locator('.dish-scopebar').count(), 0, 'scope и поиск скрыты во время выбора блюд');
+    assert.equal(await page.locator('.dish-levelbar').count(), 1, 'верхний уровень Блюда/Продукты остаётся');
+    assert.equal(await page.locator('.dish-levelbar .plib-ib').count(), 0, 'поиск и плюс скрыты во время выбора блюд');
+    assert.equal(await page.locator('[aria-label="Чьи записи"]').count(), 0, 'scope скрыт во время выбора блюд');
     assert.equal(await page.locator('.plib-chips').count(), 0, 'фильтры скрыты во время выбора блюд');
     if (SCREENSHOTS) await page.screenshot({ path: join(SCREENSHOTS, 'ft830-nutrition-selection.png'), fullPage: true });
     const selectedRows = page.locator('.library-selectbox');
