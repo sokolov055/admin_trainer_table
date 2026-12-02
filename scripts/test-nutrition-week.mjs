@@ -34,8 +34,8 @@ test('столбики: цвет по норме своего дня, часть
   ];
   const v = weekView({ days, fullDays: 5, average: { kcal: 1906, protein: 95, fat: 63, carbs: 238 }, weights: [] });
   assert.deepEqual(v.bars.map((b) => b.tone), ['good', 'over', 'under', 'good', 'empty', 'good', 'under']);
-  assert.deepEqual(v.bars.map((b) => b.part), [false, false, true, false, false, false, false]);
-  assert.deepEqual(v.inNorm, { n: 3, of: 5 }, 'в норме считаются только полные дни');
+  assert.deepEqual(v.bars.map((b) => b.part), [false, false, false, false, false, false, false]);
+  assert.deepEqual(v.inNorm, { n: 3, of: 6 }, 'в норме считаются только полные дни');
   assert.equal(v.streak, 2, '19 и 20 — полные подряд до последнего дня');
   assert.ok(v.bars.every((b) => b.h >= 0 && b.h <= 1));
   assert.ok(v.band.lo < v.band.hi && v.band.hi < 1, 'коридор помещается в график');

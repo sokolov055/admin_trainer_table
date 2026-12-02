@@ -179,3 +179,11 @@
 .plate-photo__row .nt-range { grid-column: 2 / -1; }
 .nt-shot .plate-photo__preview { margin: 0; }
 .plate-photo__row > .icon-button { grid-row: 1; grid-column: 4; }
+
+.nt-date-nav { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-block:12px; }
+.nt-date-nav .field { flex-basis:100%; }
+
+.nt-macro { display:block; }
+.nt-macro__label { display:block; color:var(--text-muted); font-size:var(--text-xs); }
+.nt-macro__label b { color:var(--text); }
+.nt-macro .nt-bar { margin-top:4px; }

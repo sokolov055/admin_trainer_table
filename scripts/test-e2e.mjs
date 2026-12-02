@@ -7,6 +7,60 @@ import { join, extname } from 'node:path';
 import { chromium } from 'playwright';
 import { fromPlan } from '../src/workout-model.js';
 
+test('FT-839: питание на 320/390 px в обеих темах', { timeout: 180000 }, async () => {
+  for (const width of [320, 390]) for (const colorScheme of ['light', 'dark']) {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, locale: 'ru-RU', colorScheme, hasTouch: true, isMobile: true });
+    try {
+      const phone = await context.newPage();
+      const errors = [];
+      phone.on('pageerror', error => errors.push(String(error)));
+      await phone.addInitScript(scheme => {
+        localStorage.setItem('auth_token_v1', 'demo-session');
+        localStorage.setItem('app_theme_v1', scheme);
+      }, colorScheme);
+      await phone.goto(origin + '/?mockRole=trainer');
+      await phone.getByRole('button', { name: 'Меню', exact: true }).click();
+      await phone.getByRole('button', { name: /Мои тренировки/ }).click();
+      const main = phone.locator('#root main:not([hidden])');
+      await main.getByRole('tab', { name: 'Питание', exact: true }).click();
+      const diary = main.getByTestId('nutrition-diary');
+      await diary.locator('.nt-day-summary').waitFor();
+      assert.deepEqual(await diary.getByRole('tab').allTextContents(), ['Дневник', 'Меню', 'Итоги']);
+      assert.equal(await diary.getByRole('button', { name: /Завершить день|Как считать еду/ }).count(), 0);
+      assert.equal(await diary.locator('.nt-days,.nt-glasses,.palm-approach').count(), 0);
+      await diary.getByRole('button', { name: 'Добавить 250 мл воды' }).click();
+      await phone.waitForFunction(() => Object.keys(localStorage).filter(k => k.startsWith('nutrition_demo_server:')).some(k => Object.values(JSON.parse(localStorage[k]).days).some(d => d.waterMl === 250)));
+      await phone.screenshot({ path: `/tmp/ft839-diary-${colorScheme}-${width}.png`, fullPage: true });
+      await diary.getByRole('button', { name: 'Предыдущий день' }).click();
+      await diary.getByRole('button', { name: 'Следующий день' }).click();
+      await diary.getByRole('tab', { name: 'Итоги', exact: true }).click();
+      await diary.getByRole('group', { name: 'Калории по дням' }).waitFor();
+      await diary.getByRole('heading', { name: 'Советы по питанию' }).waitFor();
+      assert.doesNotMatch(await diary.textContent(), /полных дней|Завершите день/);
+      await phone.screenshot({ path: `/tmp/ft839-week-${colorScheme}-${width}.png`, fullPage: true });
+      await diary.getByRole('tab', { name: 'Меню', exact: true }).click();
+      assert.equal(await diary.locator('.nt-tips').count(), 0);
+      await diary.locator('.nt-deck').waitFor();
+      await phone.screenshot({ path: `/tmp/ft839-menu-${colorScheme}-${width}.png`, fullPage: true });
+      // Поворот нижней карты выходит за внутреннюю ширину, но не должен расширять страницу.
+      assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'страница не прокручивается по горизонтали');
+      await diary.getByRole('button', { name: 'Настройки питания', exact: true }).click();
+      await diary.getByRole('button', { name: 'Норма и углеводный цикл', exact: true }).click();
+      const goal = phone.getByRole('dialog', { name: 'Норма и углеводный цикл', exact: true });
+      await goal.getByLabel('Калории', { exact: true }).fill('1800');
+      await goal.getByLabel('Углеводы по дням тренировок').uncheck();
+      await goal.getByRole('button', { name: 'Сохранить цель', exact: true }).click();
+      await goal.waitFor({ state: 'hidden' });
+      await phone.waitForFunction(() => [...document.querySelectorAll('.nt-mi')].some(el => /Норма и углеводный цикл/.test(el.textContent) && /1\s*800/.test(el.textContent)));
+      await diary.getByRole('button', { name: 'Норма и углеводный цикл', exact: true }).click();
+      assert.equal(await goal.getByLabel('Калории', { exact: true }).inputValue(), '1800');
+      assert.equal(await goal.getByLabel('Углеводы по дням тренировок').isChecked(), false);
+      await phone.keyboard.press('Escape');
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  }
+});
+
 test('FT-565: предложенное время статики принимается без ввода и сохраняется после reload', async () => {
   const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU' });
   const phone = await context.newPage();
@@ -210,7 +264,7 @@ test('цель клиента в «Целях»: тренер ставит «П�
     await card.getByText('Похудеть', { exact: true }).waitFor();
     await phone.getByRole('tab', { name: 'Питание', exact: true }).click();
     await shown().getByRole('button', { name: 'Настройки питания', exact: true }).click();
-    await phone.getByRole('button', { name: 'Норма и анкета', exact: true }).click();
+    await phone.getByRole('button', { name: 'Анкета питания', exact: true }).click();
     // Анкета по одному вопросу (этап 5 питания): доходим до цели, ответы — как есть или свои
     const next = () => phone.getByRole('button', { name: 'Дальше →' }).click();
     for (const [ph, v] of [['лет', '30'], ['кг', '70'], ['см', '170']]) {
@@ -1552,7 +1606,7 @@ test('FT-567: видимый «назад» и Back браузера на экр
     await openTabOn(phone, 'Питание');
     // Анкета теперь в «Ещё», дневник остаётся отдельной вкладкой (FT-744).
     await phone.getByRole('button', { name: 'Настройки питания', exact: true }).click();
-    await phone.getByRole('button', { name: 'Норма и анкета', exact: true }).click();
+    await phone.getByRole('button', { name: 'Анкета питания', exact: true }).click();
     // Анкета по одному вопросу (этап 5 макета питания): число — «Дальше», картинка — сама дальше
     const next = () => phone.getByRole('button', { name: 'Дальше →' }).click();
     await phone.getByPlaceholder('лет').fill('31'); await next();
@@ -1563,7 +1617,7 @@ test('FT-567: видимый «назад» и Back браузера на экр
     await phone.getByRole('radiogroup', { name: 'Тренировок в неделю' }).getByRole('radio', { name: '3', exact: true }).click();
     await phone.getByRole('radio', { name: 'Похудеть' }).click();
     await phone.getByRole('button', { name: 'Посчитать норму' }).click();
-    await phone.getByRole('tab', { name: 'Идеи', exact: true }).click();
+    await phone.getByRole('tab', { name: 'Меню', exact: true }).click();
     const build = phone.getByRole('button', { name: /Из того, что есть дома/ });
     await build.waitFor({ timeout: 10000 });
     {
@@ -2892,13 +2946,13 @@ test('FT-837: колода питания забирает свайп, наст�
       assert.ok((await settings.boundingBox()).height >= 44);
       assert.equal(await settings.locator('svg').count(), 1);
       await settings.click();
-      await diary.getByRole('button', { name: 'Норма и анкета' }).waitFor();
-      await diary.getByRole('tab', { name: 'Сегодня' }).click();
+      await diary.getByRole('button', { name: 'Анкета питания' }).waitFor();
+      await diary.getByRole('tab', { name: 'Дневник' }).click();
       await diary.locator('.nt-day-summary .panel').waitFor();
       const summary = await diary.locator('.nt-day-summary .panel').boundingBox();
       const actions = await diary.locator('.nt-add').boundingBox();
       assert.ok(actions.y - summary.y - summary.height >= 12);
-      const week = diary.getByRole('tab', { name: 'Неделя' });
+      const week = diary.getByRole('tab', { name: 'Итоги' });
       await week.click();
       await diary.getByRole('group', { name: 'Калории по дням' }).waitFor();
       const oldPeriod = await diary.locator('.nt-week__period b').textContent();
@@ -2906,11 +2960,11 @@ test('FT-837: колода питания забирает свайп, наст�
       await diary.getByRole('group', { name: 'Калории по дням' }).waitFor();
       assert.notEqual(await diary.locator('.nt-week__period b').textContent(), oldPeriod);
       await diary.locator('.nt-wb').last().click();
-      assert.equal(await diary.getByRole('tab', { name: 'Сегодня' }).getAttribute('aria-selected'), 'true');
-      const ideas = diary.getByRole('tab', { name: 'Идеи' });
+      assert.equal(await diary.getByRole('tab', { name: 'Дневник' }).getAttribute('aria-selected'), 'true');
+      const ideas = diary.getByRole('tab', { name: 'Меню' });
       await ideas.click();
       const create = diary.getByRole('button', { name: 'Создать своё блюдо' });
-      assert.ok((await create.boundingBox()).y < (await diary.locator('.nt-tips').boundingBox()).y);
+      assert.equal(await diary.locator('.nt-tips').count(), 0, 'советы перенесены в Итоги');
       await create.click();
       await phone.getByRole('heading', { name: 'Свой рецепт', exact: true }).waitFor();
       await phone.keyboard.press('Escape');

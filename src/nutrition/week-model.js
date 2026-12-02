@@ -44,10 +44,10 @@ export function weekView(data, waterGoalMl = 2000) {
     const has = kcal > 0 || (d.entries || []).length > 0;
     return {
       day: d.day, wd: weekdayOf(d.day), kcal, tone: has ? dayTone(kcal, target) : 'empty',
-      part: has && !d.complete, complete: !!d.complete, h: kcal / top,
+      part: false, complete: has, h: kcal / top,
     };
   });
-  const full = days.filter((d) => d.complete && Number(d.totals?.kcal) > 0);
+  const full = days.filter((d) => (d.entries || []).length > 0);
   const judged = full.filter((d) => Number(d.targets?.kcal || aim) > 0);
   const inNorm = judged.filter((d) => dayTone(Number(d.totals.kcal), Number(d.targets?.kcal || aim)) === 'good').length;
   const avg = data?.average || null;
@@ -65,9 +65,9 @@ export function weekView(data, waterGoalMl = 2000) {
     // Неделя без единой записи — график не рисуем пустыми полосами
     empty: !bars.some((b) => b.tone !== 'empty'),
     inNorm: judged.length ? { n: inNorm, of: judged.length } : null,
-    fullDays: data?.fullDays ?? full.length,
+    fullDays: full.length,
     // Последний день ещё не завершён (обычно — сегодня) — серию считаем до него
-    streak: fullStreak(days, days.length ? (days[days.length - 1].complete || days.length < 2 ? days[days.length - 1].day : days[days.length - 2].day) : ''),
+    streak: fullStreak(days, days.length ? ((days[days.length - 1].entries || []).length > 0 || days.length < 2 ? days[days.length - 1].day : days[days.length - 2].day) : ''),
     avg, shares: energyShares(avg), weight,
     water: days.map((d) => ({ day: d.day, wd: weekdayOf(d.day), ml: Number(d.waterMl) || 0, share: Math.min(1, (Number(d.waterMl) || 0) / goal) })),
   };

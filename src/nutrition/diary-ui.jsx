@@ -4,7 +4,7 @@ import { Note, formatNumber } from '../ui.jsx';
 import { isOffline } from '../offline-writes.js';
 import { foodUnit as unit } from './FoodFields.jsx';
 import { requestId } from './diary-model.js';
-import { palmUnit } from './palm-model.js';
+import { palmUnit } from './legacy-palm.js';
 
 /**
  * Общие кирпичики экранов дневника питания (вынесены из Diary.jsx 21.10.2026,

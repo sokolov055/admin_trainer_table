@@ -80,22 +80,20 @@ export function WeekScreen({ data, day, waterGoalMl, onOpenDay, onPickDate }) {
         <button type="button" className="button button--ghost" aria-label="Следующая неделя" onClick={() => onPickDate(shiftDay(day, 7))}>›</button>
       </div>
       <div className="nt-kpis">
-        {view.inNorm
-          ? <Kpi color="var(--nt-good)" value={view.inNorm.n + ' из ' + view.inNorm.of} label="дней в норме" />
-          : <Kpi color="var(--nt-good)" value={view.fullDays + ' из 7'} label="полных дней" />}
-        <Kpi color="var(--nt-kcal)" value={(view.streak ? '🔥 ' : '') + view.streak} label="полных подряд" />
-        <Kpi color="var(--nt-p)" value={avg ? n(avg.protein) + ' г' : '—'} label="белка в день" />
+        <Kpi color="var(--nt-kcal)" value={avg ? n(avg.kcal) : '—'} label="ккал в среднем" />
+        <Kpi color="var(--nt-p)" value={avg ? n(avg.protein) + ' г' : '—'} label="белка в среднем" />
+        <Kpi color="var(--nt-good)" value={view.fullDays + ' из 7'} label="дней записано" />
+        <Kpi color={wColor} value={weight && weight.points.length > 1 ? (weight.delta > 0 ? '+' : '') + formatNumber(weight.delta) + ' кг' : '—'} label="вес за неделю" />
       </div>
       <Section><Panel pad>
         <div className="nt-week__row"><b>Калории</b>{avg && <b>{n(avg.kcal)} ккал</b>}</div>
-        <div className="nt-week__s">{avg ? 'Среднее за полные дни' : 'Нет полных дней'}</div>
+        <div className="nt-week__s">{avg ? 'Среднее по дням с записями' : 'Нет дней с записями'}</div>
         <WeekBars view={view} day={day} onOpen={onOpenDay} />
         <div className="nt-leg">
           {view.band && !view.empty && <span className="nt-leg__band"><i />норма {n(view.band.from)}–{n(view.band.to)} ккал</span>}
           {view.band && <><span><i style={{ background: 'var(--nt-good)' }} />в норме</span><span><i style={{ background: 'var(--nt-over)' }} />больше</span><span><i style={{ background: 'var(--nt-under)' }} />меньше</span></>}
-          <span><i className="is-part" />не всё записано</span>
         </div>
-        {!avg && <p className="small muted">Завершите день кнопкой внизу «Сегодня» — полные дни попадут в среднее.</p>}
+        {!avg && <p className="small muted">Добавьте еду в дневник — дни с записями попадут в среднее автоматически.</p>}
       </Panel></Section>
       {shares && (
         <Section><Panel pad>

@@ -6,7 +6,7 @@ import renderer, { act } from 'react-test-renderer';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { totalEntries, withPending, DIARY_MEALS, today, mealNow, dayVerdict } from '../src/nutrition/diary-model.js';
-import { palmSnapshot, palmNorm, palmUnit, palmCount } from '../src/nutrition/palm-model.js';
+import { palmSnapshot, palmNorm, palmUnit, palmCount } from '../src/nutrition/legacy-palm.js';
 
 const food = { kind: 'food', id: 1, name: 'Йогурт', kcal: 70, protein: 8, fat: 2, carbs: 5, unit: 'g' };
 test('КБЖУ: граммы и порции используют разные базы расчёта', () => {
@@ -107,7 +107,7 @@ test('питание: три вкладки и ⚙︎, удаление запи
   await act(async () => { tree = renderer.create(React.createElement(NutritionDiary, { onPlan: p => { planned = p; } })); });
   await act(async () => { await new Promise(r => setTimeout(r, 0)); });
   const tabs = tree.root.findAllByProps({ role: 'tab' }).map(t => t.props.children);
-  assert.deepEqual(tabs, ['Сегодня', 'Неделя', 'Идеи']);
+  assert.deepEqual(tabs, ['Дневник', 'Меню', 'Итоги']);
   assert.equal(tree.root.findAllByProps({ 'aria-label': 'Настройки питания' }).length, 1, '«Ещё» — шестерёнкой');
   // FT-744: из итога — одна ссылка «Что съесть на …» во вкладку «Рецепты»,
   // подбор из холодильника и «Перекус, который влезет» — строками там
@@ -119,7 +119,7 @@ test('питание: три вкладки и ⚙︎, удаление запи
   // Этап 4 макета: холодильник — карточкой с кнопкой
   await act(async () => tree.root.findByProps({ 'aria-label': 'Из того, что есть дома: открыть холодильник' }).props.onClick());
   assert.equal(planned.targets.kcal, 2000); assert.equal(planned.totals.kcal, 84);
-  await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'Сегодня').props.onClick());
+  await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'Дневник').props.onClick());
   // Макет 20.11: еда — плашками; нажать → лист записи → «Удалить запись»
   await act(async () => tree.root.findByProps({ 'aria-label': 'Изменить: Йогурт' }).props.onClick());
   const del = tree.root.findAllByType('button').find(b => Array.isArray(b.props.children) && b.props.children.includes(' Удалить запись'));
@@ -132,7 +132,7 @@ test('питание: три вкладки и ⚙︎, удаление запи
 
 // План трёх разборов: «Ладонь» и итог дня
 test('«Ладонь»: норма в порциях из нормы КБЖУ, подписи порций, счёт по группам', async () => {
-  const { palmNorm, palmCount, palmUnit, PALM } = await import('../src/nutrition/palm-model.js');
+  const { palmNorm, palmCount, palmUnit, PALM } = await import('../src/nutrition/legacy-palm.js');
   assert.equal(palmNorm(null), null);
   assert.equal(palmNorm({ kcal: 0 }), null);
   // 1800 ккал, Б 120 / Ж 60 / У 200: 5 ладоней, 8 горстей, (60 − 20) / 9 ≈ 4 пальца, овощей 5
@@ -213,18 +213,16 @@ test('плашка анкеты: с нормой от тренера не пок
 
 // Сервер принимает порции ладонью от 0,5 до 10 шагом 0,5 (diary-handlers.js); форма должна отказать сама, не ждать ответа.
 // Пока открывается общая DiaryEntryForm с пределом «до 30 порций» — тест красный до правки Diary.jsx.
-test('запись «ладонью»: 1,3 порции отклоняется формой до отправки — подсказка про шаг 0,5', async () => {
+test('старые записи ладонью видны только для чтения', async () => {
   const calls = [];
   __diary.mutate = async (a, p) => { calls.push([a, p]); return {}; };
   const tree = await mountDiary({}, { entries: [palmEntry] });
   assert.match(screen(tree), /1\.5 ладони · примерно/);
-  await act(async () => tree.root.findByProps({ 'aria-label': 'Изменить: Белок · ладонь' }).props.onClick());
-  const input = tree.root.findAll(n => n.type === 'input' && n.props.id === 'diary-amount')[0];
-  await act(async () => input.props.onChange({ target: { value: '1,3' } }));
-  await act(async () => tree.root.findByType('form').props.onSubmit({ preventDefault() {} }));
-  await settle();
-  assert.equal(calls.length, 0, 'на сервер не ушло');
-  assert.match(screen(tree), /0,5/, 'подсказка про шаг 0,5');
+  const button = tree.root.findByProps({ 'aria-label': 'Изменить: Белок · ладонь' });
+  assert.equal(button.props.disabled, true);
+  await act(async () => button.props.onClick());
+  assert.equal(tree.root.findAllByType('form').length, 0);
+  assert.equal(calls.length, 0);
   tree.unmount();
 });
 
@@ -241,17 +239,17 @@ test('«примерная» запись («Только калории»): п�
   tree.unmount();
 });
 
-test('тренер в карточке клиента: видит «примерно», круги «Ладони» и норму приёма; завершить день, режим, норму по приёмам — нет', async () => {
+test('FT-839: тренер видит старые записи и норму приёма, завершения и режима Ладонь нет', async () => {
   const entries = [quickEntry, palmEntry, { id: 13, revision: 1, day: today(), meal: 'breakfast', amount: 100, product: food }];
   const tree = await mountDiary({ clientRow: 5, readOnly: true }, { entries, settings: { mode: 'palm', meals: { breakfast: 25, lunch: 35, dinner: 30, snack: 10 }, chosen: true } });
   const text = screen(tree);
   assert.match(text, /примерно · ×2/);
   assert.match(text, /1\.5 ладони · примерно/);
-  assert.equal(tree.root.findAll(n => n.type === 'div' && n.props.className === 'palm-summary').length, 1, 'круги «Ладони» при mode = palm');
-  assert.match(text, /Съедено ≈ 1473 ккал из 2000/, '70 + 1,5 × 135 + 2 × 600');
+  assert.equal(tree.root.findAll(n => n.type === 'div' && n.props.className === 'palm-summary').length, 0, 'старый режим больше не меняет дневник');
+  assert.match(text, /≈ 1403 ккал на глаз/);
   assert.match(text, /Ужин 1200 \/ 600/, 'перебор по приёму — полоской');
   assert.match(text, /Завтрак 70 \/ 500/, 'норма завтрака — 25 % от 2000');
-  assert.match(text, /Клиент ещё не завершил этот день/);
+  assert.doesNotMatch(text, /Клиент ещё не завершил этот день/);
   let buttons = buttonsText(tree);
   assert.doesNotMatch(buttons.join(' | '), /Завершить день|Дописать|Как считать|Добавить еду|Отметить порции|Повторить еду|\+ 250 мл/);
   assert.ok(buttons.includes('Назначить цель') && buttons.includes('Сохранить комментарий'), 'тренер назначает цель и пишет комментарий');
@@ -259,8 +257,9 @@ test('тренер в карточке клиента: видит «пример
   assert.equal(tree.root.findByProps({ 'aria-label': 'Изменить: Йогурт' }).props.disabled, true, 'записи клиента тренер не правит');
   await act(async () => tree.root.findByProps({ 'aria-label': 'Настройки питания' }).props.onClick());
   buttons = buttonsText(tree);
-  assert.doesNotMatch(buttons.join(' | '), /Норма по приёмам|Как считать еду/);
-  await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'Идеи').props.onClick());
+  assert.ok(tree.root.findAllByProps({ 'aria-label': 'Норма по приёмам' }).length);
+  assert.doesNotMatch(buttons.join(' | '), /Как считать еду/);
+  await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'Итоги').props.onClick());
   assert.ok(tree.root.findAllByProps({ 'aria-label': 'Совет: Как читать этикетку' }).length, 'советы — кружками в «Идеях»');
   tree.unmount();
 });
@@ -297,8 +296,8 @@ test('углеводы по дням: клиент видит цель дня с
   await act(async () => { tree = renderer.create(React.createElement(NutritionDiary, {})); });
   await settle();
   assert.match(screen(tree), /День тренировки: углеводов на 20 % больше, жиров меньше — калории и белок те же\./);
-  assert.match(screen(tree), /У 0 \/ 300 г углеводы/, 'цель дня — уже со сдвигом');
-  await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'Идеи').props.onClick());
+  assert.match(screen(tree), /углеводы 0 \/ 300 г/, 'цель дня — уже со сдвигом');
+  await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'Меню').props.onClick());
   await settle();
   const text = screen(tree);
   assert.match(text, /Сегодня тренировка в 18:00 — больше углеводов, особенно в перекус до неё и в ужин после\./);

@@ -49,7 +49,7 @@ test('итог дня и серия полных дней', () => {
   assert.equal(finishFace(2600, 2000).tone, 'over');
   assert.equal(finishFace(900, 2000).tone, 'under');
   assert.equal(finishFace(900, 0).emoji, '✅');
-  const days = [{ day: '2026-11-16', complete: true }, { day: '2026-11-17', complete: false }, { day: '2026-11-18', complete: true }, { day: '2026-11-19', complete: true }, { day: '2026-11-20', complete: false }];
+  const days = [{ day: '2026-11-16', entries: [{}] }, { day: '2026-11-17', entries: [] }, { day: '2026-11-18', entries: [{}] }, { day: '2026-11-19', entries: [{}] }, { day: '2026-11-20', entries: [] }];
   assert.equal(fullStreak(days, '2026-11-19'), 2);
   assert.equal(fullStreak(days, '2026-11-20'), 0);
   assert.equal(fullStreak(undefined, '2026-11-20'), 0);

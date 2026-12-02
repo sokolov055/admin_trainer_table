@@ -1,6 +1,6 @@
 /**
  * «Ладонь» (план трёх разборов, п. 8): КБЖУ порции рукой заданы дважды —
- * в src/nutrition/palm-model.js (экран считает итог и норму) и в
+ * в src/nutrition/legacy-palm.js (экран считает итог и норму) и в
  * server/src/lib/diary-approx.js (сервер пишет запись). Разойдутся —
  * дневник покажет одни калории, а неделя и тренер увидят другие.
  *
@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PALM } from '../src/nutrition/palm-model.js';
+import { PALM } from '../src/nutrition/legacy-palm.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // webapp/ лежит рядом с server/; worktree веба (worktrees/<имя>) — на уровень глубже.

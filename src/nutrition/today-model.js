@@ -112,6 +112,6 @@ export function finishFace(kcal, target) {
 export function fullStreak(days, day) {
   const upto = (days || []).filter((d) => d.day <= day).sort((a, b) => (a.day < b.day ? 1 : -1));
   let n = 0;
-  for (const d of upto) { if (!d.complete) break; n++; }
+  for (const d of upto) { if (!(d.entries || []).length) break; n++; }
   return n;
 }

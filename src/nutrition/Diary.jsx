@@ -1,7 +1,7 @@
 import { foodTitle, foodUnit as unit, cap } from './FoodFields.jsx';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { apiStale, apiMutate } from '../api.js';
-import { palmUnit } from './palm-model.js';
+import { palmUnit } from './legacy-palm.js';
 import { Section, Panel, Note, Loading, Chips, Sheet, Qty, BackButton, formatNumber } from '../ui.jsx';
 import { IconPlus, IconGear, IconClose, IconCopy, IconTrash, IconChevron } from '../icons.jsx';
 import { haptic } from '../telegram.js';
@@ -11,7 +11,6 @@ import { localWrites, onWritesChange, queueWrite, isOffline, dropWrite } from '.
 import { offlineAccount } from '../offline-account.js';
 import { DIARY_MEALS, today, shiftDay, dayLabel, requestId, totalEntries, withPending, mealNow, mealFromRecipe, label, paramsOf, decimal } from './diary-model.js';
 import { DIARY_LESSONS } from './diary-lessons.js';
-import { Approach, PalmSummary, PalmSheet } from './Palm.jsx';
 import { useDiaryResource, useOperation, Field, ErrorNote, n, macroLine, amountLabel } from './diary-ui.jsx';
 import { ProductFacts } from './ProductFacts.jsx';
 import { QuickEntry } from './QuickEntry.jsx';
@@ -21,12 +20,11 @@ import { PlateScanner } from './PlateScanner.jsx';
 import { AiConsentSheet, AiScannerSettings } from './AiConsent.jsx';
 import { MealShares } from './MealShares.jsx';
 import { Recipes, recipeFilter } from './Recipes.jsx';
-import { DayStrip, DayHero, AddBar, MealCards, WaterGlasses, IdeasStrip, CoachBubble, FinishCard, MealPicker, PortionPreview } from './TodayParts.jsx';
+import { DateNav, DayHero, AddBar, MealCards, WaterGlasses, CoachBubble, MealPicker, PortionPreview } from './TodayParts.jsx';
 import { weekOf, fullStreak, waterGoal, foodEmoji } from './today-model.js';
 import { WeekScreen } from './WeekParts.jsx';
 import { TipStories, TipBody } from './IdeasParts.jsx';
-import { SnackIdeas, FreeMarks } from './DiaryExtras.jsx';
-import { FinishSheet, DayFinish } from './DayFinish.jsx';
+import { SnackIdeas } from './DiaryExtras.jsx';
 import { CarbCycleField } from './CarbCycle.jsx';
 import { carbTargetLine } from './carbs.js';
 import { noteMeals, askReviewAt } from '../native-review.js';
@@ -38,17 +36,20 @@ export { useDiaryResource } from './diary-ui.jsx';
 export { ProductFacts } from './ProductFacts.jsx';
 export { QuickEntry } from './QuickEntry.jsx';
 export { recipeFilter } from './Recipes.jsx';
-// «Не сейчас» на вопросе про опыт — неделю не спрашиваем (только на этом устройстве)
-const LATER_KEY = 'diary_approach_later_v1';
-const askedLater = () => { try { return Date.now() - Number(localStorage.getItem(LATER_KEY) || 0) < 7 * 86400000; } catch { return false; } };
-const askLater = () => { try { localStorage.setItem(LATER_KEY, String(Date.now())); } catch { /* не запомнили — спросим снова */ } };
 import './diary.css';
 import './survey.css';
 
 // onRemove — удаление отдаётся родителю: он закрывает окно и показывает
 // «Удалено · Вернуть», на сервер уходит через паузу (pendingDelete.jsx).
 // Без onRemove (старые вызовы) — сразу на сервер, как раньше.
-export function DiaryEntryForm({ product, entry, day = today(), meal = 'snack', amount: initialAmount, onClose, onSaved, onRemove }) {
+export function DiaryEntryForm(props) {
+  const { product, entry, amount: initialAmount, onClose } = props;
+  // Старые порции ладонью остаются видимыми, но не редактируются.
+  if ((entry?.product || product)?.kind === 'palm') return <Sheet title="Запись из истории" onClose={onClose}><p>{entry?.product?.name || product?.name}</p><p>{amountLabel(entry || { product, amount: initialAmount || 1 })}</p><p className="small muted">Эта запись доступна только для чтения.</p></Sheet>;
+  return <EditableDiaryEntryForm {...props} />;
+}
+
+function EditableDiaryEntryForm({ product, entry, day = today(), meal = 'snack', amount: initialAmount, onClose, onSaved, onRemove }) {
   const p = entry?.product || product;
   const initial = useRef({ amount: String(entry?.amount || initialAmount || (p.unit === 'portion' ? 1 : 100)), meal: entry?.meal || meal, day: entry?.day || day });
   const [amount, setAmount] = useState(initial.current.amount);
@@ -111,7 +112,7 @@ function CopyDialog({ day, onClose, onSaved }) {
   const op = useOperation();
   const select = (text, value, change) => <label className="field"><span className="field__label">{text}</span><select className="field__input" value={value} onChange={e => change(e.target.value)}><option value="">Все приёмы</option>{DIARY_MEALS.map(m => <option value={m.id} key={m.id}>{m.label}</option>)}</select></label>;
   const submit = async e => { e.preventDefault(); setBusy(true); setError(null); try { await op('diary.copy', { day, fromDay: from, fromMeal, toMeal }); haptic('success'); onSaved('Записи скопированы. Проверьте порции.'); } catch (e) { setError(e); } finally { setBusy(false); } };
-  return <Sheet title="Повторить еду" dirty={from !== shiftDay(day, -1) || !!fromMeal || !!toMeal} onClose={onClose}><form className="diary-form" onSubmit={submit}><Field label="Из какого дня" type="date" value={from} onChange={setFrom} required />{select('Что скопировать', fromMeal, setFromMeal)}{select('Куда добавить', toMeal, setToMeal)}<p className="small muted">Записи добавятся к дню «{dayLabel(day)}». Уже внесённая еда останется. Вода и отметка полноты не копируются.</p><ErrorNote error={error} /><button className="button button--primary button--block" disabled={busy}>Скопировать записи</button></form></Sheet>;
+  return <Sheet title="Повторить еду" dirty={from !== shiftDay(day, -1) || !!fromMeal || !!toMeal} onClose={onClose}><form className="diary-form" onSubmit={submit}><Field label="Из какого дня" type="date" value={from} onChange={setFrom} required />{select('Что скопировать', fromMeal, setFromMeal)}{select('Куда добавить', toMeal, setToMeal)}<p className="small muted">Записи добавятся к дню «{dayLabel(day)}». Уже внесённая еда останется. Вода не копируется.</p><ErrorNote error={error} /><button className="button button--primary button--block" disabled={busy}>Скопировать записи</button></form></Sheet>;
 }
 
 // carbDay — с сервера: базовая цель (targets) и процент углеводов по дням (FT-709)
@@ -121,7 +122,7 @@ function GoalEditor({ clientRow, targets, carbDay, onClose, onSaved }) {
   const initial = useRef(JSON.stringify([values, from, cycle]));
   const op = useOperation();
   const submit = async e => { e.preventDefault(); setBusy(true); setError(null); try { await op('diary.target.save', { clientRow, fromDay: from, targets: values, carbCycle: cycle }); haptic('success'); onSaved(); } catch (e) { setError(e); } finally { setBusy(false); } };
-  return <Sheet title="Назначить цель питания" dirty={JSON.stringify([values, from, cycle]) !== initial.current} onClose={onClose}><form className="diary-form" onSubmit={submit}><Field label="Действует с" type="date" min={today()} value={from} onChange={setFrom} required /><div className="diary-goal-grid">{[['kcal', 'Калории'], ['protein', 'Белки, г'], ['fat', 'Жиры, г'], ['carbs', 'Углеводы, г']].map(([k, text]) => <Field key={k} label={text} inputMode="decimal" value={values[k] ?? ''} onChange={v => setValues(old => ({ ...old, [k]: v }))} required />)}</div><CarbCycleField value={cycle} onChange={setCycle} targets={values} /><p className="small muted">Новая цель действует с выбранной даты. Сохранённое прошлое не пересчитывается.</p><ErrorNote error={error} /><button className="button button--primary button--block" disabled={busy}>Сохранить цель</button></form></Sheet>;
+  return <Sheet title="Норма и углеводный цикл" dirty={JSON.stringify([values, from, cycle]) !== initial.current} onClose={onClose}><form className="diary-form" onSubmit={submit}><Field label="Действует с" type="date" min={today()} value={from} onChange={setFrom} required /><div className="diary-goal-grid">{[['kcal', 'Калории'], ['protein', 'Белки, г'], ['fat', 'Жиры, г'], ['carbs', 'Углеводы, г']].map(([k, text]) => <Field key={k} label={text} inputMode="decimal" value={values[k] ?? ''} onChange={v => setValues(old => ({ ...old, [k]: v }))} required />)}</div><CarbCycleField value={cycle} onChange={setCycle} targets={values} /><p className="small muted">Новая цель действует с выбранной даты. Сохранённое прошлое не пересчитывается.</p><ErrorNote error={error} /><button className="button button--primary button--block" disabled={busy}>Сохранить цель</button></form></Sheet>;
 }
 
 function Week({ clientRow, day, waterGoalMl, onOpenDay, onPickDate }) {
@@ -132,7 +133,7 @@ function Week({ clientRow, day, waterGoalMl, onOpenDay, onPickDate }) {
 }
 
 // Настройки питания открываются отдельно от трёх вкладок.
-const NAV = [{ value: 'diary', label: 'Сегодня' }, { value: 'week', label: 'Неделя' }, { value: 'recipes', label: 'Идеи' }];
+const NAV = [{ value: 'diary', label: 'Дневник' }, { value: 'recipes', label: 'Меню' }, { value: 'week', label: 'Итоги' }];
 const navOf = tab => NAV.some(t => t.value === tab) ? tab : '';
 
 // «0 л», «0,25 л», «1,5 л» — без хвоста нулей «0,00»
@@ -148,7 +149,7 @@ export default function NutritionDiary({ goalLabel, clientRow, readOnly = false,
   // «Ладонь» и норма по приёмам — в «Плюсе». На сайте и Android закрытое
   // видно с отметкой, на iPhone его нет совсем (rights.gate)
   const rights = useRights(), plusOf = key => gate(key, rights);
-  const weekGate = plusOf('diaryWeek'), recipesGate = plusOf('recipes'), photoGate = plusOf('foodPhoto'), palmGate = plusOf('palm'), sharesGate = plusOf('mealNorm');
+  const weekGate = plusOf('diaryWeek'), recipesGate = plusOf('recipes'), photoGate = plusOf('foodPhoto'), sharesGate = 'open';
   const nav = NAV.filter(t => !(t.value === 'week' && weekGate === 'hidden') && !(t.value === 'recipes' && recipesGate === 'hidden'));
   const tab = (t => (t === 'week' && weekGate === 'hidden') || (t === 'recipes' && recipesGate === 'hidden') ? 'diary' : t)(activeTab ?? localTab);
   // Успех — зелёной плашкой; «сохранено на телефоне» — обычной, это ещё не итог.
@@ -160,7 +161,6 @@ export default function NutritionDiary({ goalLabel, clientRow, readOnly = false,
   // Неделя кружками (этап 1 макета): колечки дней — из diary.week; без «Плюса» — просто дни
   const weekRes = useDiaryResource(weekGate === 'open' ? 'diary.week' : null, { ...paramsOf(clientRow), day: weekOf(day)[6] });
   const [catalogVersion, setCatalogVersion] = useState(0);
-  const [approachOpen, setApproachOpen] = useState(false), [later, setLater] = useState(askedLater);
   const fallback = { day, entries: [], totals: totalEntries([]), targets: fallbackTargets, complete: false, waterMl: 0, comment: '', revision: 0 };
   const data = useMemo(() => withPending(resource.data || fallback, readOnly || writes.scope !== scope ? [] : writes.rows), [resource.data, writes, day, readOnly, scope, fallbackTargets]);
   useEffect(() => { setModal(null); setError(null); setMessage(null); }, [clientRow, scope]);
@@ -216,11 +216,7 @@ export default function NutritionDiary({ goalLabel, clientRow, readOnly = false,
   const approxKcal = totalEntries(shown.filter(e => e.product.approx)).kcal;
   // Как человек считает еду (п. 8). Старый сервер настроек не знает — граммы, без вопроса
   const settings = resource.data?.settings || { mode: 'count', meals: null, chosen: true };
-  // Режим «Ладонь» без «Плюса» — граммы; выбранный режим сохранён и вернётся
-  const palm = settings.mode === 'palm' && palmGate === 'open';
-  const askApproach = !readOnly && tab === 'diary' && palmGate === 'open' && (approachOpen || (!!resource.data && !settings.chosen && !later));
-  const saveMode = async mode => { setBusy(true); setError(null); try { await op('diary.settings.save', { mode }); setApproachOpen(false); resource.reload(); say(mode === 'palm' ? 'Режим «Ладонь»: отмечайте порции рукой.' : 'Режим подсчёта в граммах.'); } catch (e) { setError(e); } finally { setBusy(false); } };
-  const add = meal => { setError(null); setModal({ type: palm ? 'palm' : 'pick', meal }); };
+  const add = meal => { setError(null); setModal({ type: 'pick', meal }); };
   // Записать еду (FT-744): фото — главное действие, если доступно; приём — по
   // часам у сегодняшнего дня, у прошлого — перекус (сменить можно в листе)
   const photoOn = !readOnly && !!resource.data?.photo && photoGate === 'open', photoPlus = !readOnly && !!resource.data?.photo && photoGate === 'plus', addMeal = day === today() ? mealNow() : 'snack';
@@ -238,21 +234,19 @@ export default function NutritionDiary({ goalLabel, clientRow, readOnly = false,
   const toToday = () => { if (day === today()) return true; setDay(today()); chooseTab('diary'); return false; };
   useQuickRequest('food', () => { if (!toToday() || !resource.data) return false; chooseTab('diary'); add(mealNow()); }, !readOnly);
   useQuickRequest('water', () => { if (!toToday() || !resource.data || busy) return false; chooseTab('diary'); haptic(); updateDay({ waterDelta: 250 }, 'Вода: +250 мл.'); }, !readOnly);
-  const openEntry = entry => { if (readOnly || entry.pending) return; setModal({ type: 'entry', entry }); };
+  const openEntry = entry => { if (readOnly || entry.pending || entry.product.kind === 'palm') return; setModal({ type: 'entry', entry }); };
   const modalView = () => {
     if (!modal) return null;
-    if (modal.type === 'pick') return <ProductPicker key={catalogVersion} meal={modal.meal} mealLine={mealLine(modal.meal)} startScan={modal.scan} onClose={() => setModal(null)} onQuick={() => setModal({ type: 'quick', meal: modal.meal })} onPalm={palmGate === 'open' ? () => setModal({ type: 'palm', meal: modal.meal }) : palmGate === 'plus' ? () => openPlusOffer('palm') : undefined} onPhoto={photoOn ? () => scan(modal.meal, true) : photoPlus ? () => openPlusOffer('foodPhoto') : undefined} photoPlus={photoPlus} onPick={p => setModal({ type: 'entry', product: p, meal: modal.meal })} />;
+    if (modal.type === 'pick') return <ProductPicker key={catalogVersion} meal={modal.meal} mealLine={mealLine(modal.meal)} startScan={modal.scan} onClose={() => setModal(null)} onQuick={() => setModal({ type: 'quick', meal: modal.meal })} onPhoto={photoOn ? () => scan(modal.meal, true) : photoPlus ? () => openPlusOffer('foodPhoto') : undefined} photoPlus={photoPlus} onPick={p => setModal({ type: 'entry', product: p, meal: modal.meal })} />;
     if (modal.type === 'aiConsent') return <AiConsentSheet version={resource.data?.photoConsentVersion} onAgreed={() => { resource.reload(); setModal({ ...modal, type: 'scan' }); }} onClose={() => setModal(modal.back ? { type: 'pick', meal: modal.meal } : null)} />;
     if (modal.type === 'aiSettings') return <AiScannerSettings consent={photoAgreed} onAllow={() => setModal({ type: 'aiConsent', meal: addMeal })} onRevoked={() => { resource.reload(); setModal(null); say('Сканер выключен, ответы сканера удалены.'); }} onClose={() => setModal(null)} />;
     // AI-сканер (FT-746): кадр снимается сам → тот же лист со списком блюд; нет камеры — лист со снимком
     if (modal.type === 'scan') return <PlateScanner onResult={preset => setModal({ ...modal, type: 'photo', preset })} onShot={file => setModal({ ...modal, type: 'photo', file })} onFallback={why => setModal({ ...modal, type: 'photo', denied: why === 'denied' })} onClose={() => setModal(modal.back ? { type: 'pick', meal: modal.meal } : null)} />;
     if (modal.type === 'photo') return <PlatePhoto day={day} meal={modal.meal} file={modal.file} preset={modal.preset} denied={modal.denied} onRescan={modal.file || modal.preset ? () => setModal({ type: 'scan', meal: modal.meal, back: modal.back }) : undefined} onClose={() => setModal(modal.back ? { type: 'pick', meal: modal.meal } : null)} onSaved={refresh} />;
-    if (modal.type === 'shares') return <MealShares meals={settings.meals} dayKcal={Number(target.kcal || 0)} onClose={() => setModal(null)} onSave={async meals => { await op('diary.settings.save', { meals }); setModal(null); resource.reload(); say(meals ? 'Норма по приёмам сохранена.' : 'Доли по приёмам убраны.'); }} />;
-    if (modal.type === 'palm') return <PalmSheet day={day} meal={modal.meal} onClose={() => setModal(null)} onSaved={refresh} onGrams={() => setModal({ type: 'pick', meal: modal.meal })} />;
+    if (modal.type === 'shares') return <MealShares meals={settings.meals} dayKcal={Number(target.kcal || 0)} onClose={() => setModal(null)} onSave={async meals => { await op('diary.settings.save', { ...paramsOf(clientRow), meals }); setModal(null); resource.reload(); say(meals ? 'Норма по приёмам сохранена.' : 'Доли по приёмам убраны.'); }} />;
     if (modal.type === 'snacks') return <SnackIdeas remaining={remaining} onClose={() => setModal(null)} onPick={(product, amount) => setModal({ type: 'entry', product, amount, meal: 'snack' })} />;
     if (modal.type === 'quick') return <QuickEntry day={day} meal={modal.meal} onClose={() => setModal(null)} onSaved={refresh} />;
     if (modal.type === 'entry') return <DiaryEntryForm {...modal} day={day} onClose={() => setModal(null)} onSaved={refresh} onRemove={removeEntry} />;
-    if (modal.type === 'finish') return <FinishSheet data={data} totals={totals} target={target} busy={busy} error={error} onClose={() => setModal(null)} onFinish={async () => { if (await updateDay({ complete: true }, 'День завершён.')) { haptic('success'); setModal(null); if (ownDiary) setTimeout(() => { askReviewAt('day-finish').catch(() => {}); }, 900); } }} />;
     if (modal.type === 'copy') return <CopyDialog day={day} onClose={() => setModal(null)} onSaved={refresh} />;
     if (modal.type === 'recipe') return <RecipeEditor recipe={modal.recipe} onClose={() => setModal(null)} onSaved={() => refresh('Рецепт сохранён.')} />;
     if (modal.type === 'goal') return <GoalEditor clientRow={clientRow} targets={data.carbDay?.base || target} carbDay={data.carbDay} onClose={() => setModal(null)} onSaved={() => refresh('Цель сохранена.')} />;
@@ -263,13 +257,15 @@ export default function NutritionDiary({ goalLabel, clientRow, readOnly = false,
   // «Что приготовить на остаток» и чип «Из того, что есть» живут во вкладке
   // «Рецепты», здесь — только ссылка туда
   const nextLink = () => !readOnly && recipesGate !== 'hidden' && target.kcal > 0 && remaining >= 50 ? <button type="button" className="diary-next" onClick={() => chooseTab('recipes')}><span>Что съесть на <Qty value={n(remaining)} unit="ккал" /></span><IconChevron size={18} style={{ transform: 'rotate(-90deg)' }} /></button> : null;
-  // «Что съесть на остаток» (этап 1 макета): три блюда тренера под остаток,
-  // сначала — к приёму по часам; нет подходящих — прежняя ссылка во вкладку
-  const ideaDishes = !readOnly && recipesGate === 'open' && day === today() && target.kcal > 0 && remaining >= 50
-    ? recipeFilter(recipeRows, { meal: null, band: 'rest', tags: [], remaining }).filter(p => p.kind === 'dish').sort((a, b) => (mealFromRecipe(b.meal) === addMeal) - (mealFromRecipe(a.meal) === addMeal)).slice(0, 3)
-    : [];
   // ⚙︎ — 4 строки со значками (этап 5 макета nutrition-redesign-2026-11-20)
-  const moreMenu = () => <Section><Panel><b className="nt-menu__title">Настройки питания</b>{onTabChange && <MenuRow icon="🎯" tint="var(--nt-kcal)" label="Норма и анкета" sub={target.kcal ? n(target.kcal) + ' ккал' + (goalLabel ? ' · ' + goalLabel.toLowerCase() : '') : 'Расчёт калорий по анкете, цель на день'} onClick={() => chooseTab('settings')} />}{!readOnly && palmGate !== 'hidden' && <MenuRow icon="✋" tint="var(--nt-teal)" label={<>Как считать еду{palmGate === 'plus' && <> <PlusBadge /></>}</>} sub={palm ? 'Сейчас: ладонью — порции без граммов' : 'Сейчас: граммы и продукты'} onClick={() => { if (palmGate === 'plus') { openPlusOffer('palm'); return; } chooseTab('diary'); setApproachOpen(true); }} />}{!readOnly && photoOn && <MenuRow icon="📷" tint="var(--nt-violet)" label="Сканер еды · AI" sub={photoAgreed ? 'Включён · кадры распознаёт Yandex AI Studio' : 'Выключен'} onClick={() => setModal({ type: 'aiSettings' })} />}{!readOnly && sharesGate !== 'hidden' && <MenuRow icon="🍽️" tint="var(--nt-c)" label={<>Норма по приёмам{sharesGate === 'plus' && <> <PlusBadge /></>}</>} sub={settings.meals && sharesGate === 'open' ? DIARY_MEALS.map(m => m.label + ' ' + settings.meals[m.id] + ' %').join(' · ') : 'Поделить норму дня на завтрак, обед, ужин и перекус'} onClick={() => sharesGate === 'plus' ? openPlusOffer('mealNorm') : setModal({ type: 'shares' })} />}</Panel></Section>;
+  const moreMenu = () => <Section><Panel><b className="nt-menu__title">Настройки питания</b>
+    {onTabChange && <MenuRow icon="🎯" label="Анкета питания" sub="Расчёт нормы по анкете" onClick={() => chooseTab('settings')} />}
+    {(!readOnly || canCoach) && <>
+      <MenuRow icon="🎯" label="Норма и углеводный цикл" sub={target.kcal ? n(target.kcal) + ' ккал' : 'Норма калорий и БЖУ на день'} onClick={() => setModal({ type: 'goal' })} />
+      <MenuRow icon="🍽️" label="Норма по приёмам" sub={settings.meals ? DIARY_MEALS.map(m => m.label + ' ' + settings.meals[m.id] + ' %').join(' · ') : 'Поделить норму дня по приёмам'} onClick={() => setModal({ type: 'shares' })} />
+    </>}
+    {!readOnly && photoOn && <MenuRow icon="📷" label="Сканер еды · AI" sub={photoAgreed ? 'Включён' : 'Выключен'} onClick={() => setModal({ type: 'aiSettings' })} />}
+  </Panel></Section>;
   const settingsOpen = tab === 'more' || tab === 'settings';
   return <div className="nutrition-diary" data-testid="nutrition-diary">
     <header className="nt-header">
@@ -279,6 +275,6 @@ export default function NutritionDiary({ goalLabel, clientRow, readOnly = false,
       </button>
     </header>
     <div className="nt-nav"><Chips variant="nav" label="Питание" items={nav} value={navOf(tab)} onChange={chooseTab} /></div>
-    {tab === 'diary' && <DayStrip day={day} weekDays={weekRes.data?.days} target={Number(target.kcal || 0)} onPick={chooseDate} />}{message && <div role="status"><Note tone={message.tone}>{message.text}</Note></div>}<ErrorNote error={error} />{tab === 'diary' && !target.kcal && notice}{askApproach && <Approach current={settings.chosen ? settings.mode : null} busy={busy} onChoose={saveMode} onCancel={() => { askLater(); setLater(true); setApproachOpen(false); }} />}{resource.error && <Note tone="warning">{resource.data ? 'Показаны сохранённые данные. ' : ''}{resource.error.message} <button type="button" className="button button--ghost" onClick={resource.reload}>Повторить загрузку</button></Note>}{tab === 'diary' && <>{resource.loading && !resource.data ? <Loading rows={2} /> : <><div className="nt-day-summary"><Panel pad>{palm ? <><PalmSummary entries={shown} targets={target} /><p className="small palm-mode-line"><span>Съедено <Qty value={'≈ ' + n(totals.kcal)} unit={'ккал' + (target.kcal ? ' из ' + n(target.kcal) : '')} /></span>{!readOnly && <button type="button" className="button button--ghost" onClick={() => setApproachOpen(true)}>Как считать</button>}</p>{dayNote && dayNote(day)}</> : <DayHero totals={totals} target={target} approxKcal={approxKcal}>{dayNote && dayNote(day)}{carbTargetLine(data.carbDay) && <span className="nt-chip">🏋️ {carbTargetLine(data.carbDay)}</span>}</DayHero>}{canCoach && <button className="button" onClick={() => setModal({ type: 'goal' })}>Назначить цель</button>}</Panel></div>{!readOnly && <AddBar photo={photoOn} photoPlus={photoPlus} palm={palm} onPhoto={photoOn ? snap : () => openPlusOffer('foodPhoto')} onSearch={() => add(addMeal)} onPalm={() => add(addMeal)} onBarcode={() => { setError(null); setModal({ type: 'pick', meal: addMeal, scan: 'barcode' }); }} />}{data.hasLegacy && <Note tone="info">Ранее добавленное «Своё» перенесено в перекусы. Эти записи могли быть неполными — проверьте день.</Note>}<MealCards meals={DIARY_MEALS} entries={shown} dayKcal={Number(target.kcal || 0)} shares={sharesGate === 'open' ? settings.meals : null} nowMeal={day === today() ? mealNow() : null} readOnly={readOnly} onAdd={add} onOpen={e => e.pending ? removeEntry(e) : openEntry(e)} onCopy={() => setModal({ type: 'copy' })} /><WaterGlasses ml={data.waterMl} goal={waterGoal(weightKg)} readOnly={readOnly} busy={busy} onDelta={d => updateDay({ waterDelta: d }, '')}>{!readOnly && <FreeMarks day={day} meal={day === today() ? mealNow() : 'snack'} disabled={busy} onSaved={(text, tone) => { say(text, tone); resource.reload(); }} onError={setError} />}</WaterGlasses>{ideaDishes.length ? <IdeasStrip remaining={remaining} dishes={ideaDishes} onAll={() => chooseTab('recipes')} onAdd={p => setModal({ type: 'entry', product: p, meal: addMeal })} /> : nextLink() && <Section>{nextLink()}</Section>}{!self && (canCoach ? <Section><Panel pad><h3 className="diary-card-title">Комментарий клиенту</h3><label className="field"><span className="field__label">Комментарий к выбранному дню</span><textarea className="field__input" value={comment} maxLength={1500} rows={3} onChange={e => setComment(e.target.value)} /></label><button className="button button--primary" disabled={busy} onClick={() => updateDay({ comment })}>Сохранить комментарий</button></Panel></Section> : <CoachBubble text={data.comment} />)}<FinishCard data={data} totals={totals} target={target} readOnly={readOnly} busy={busy} streak={fullStreak(weekRes.data?.days, day)} onFinish={async () => { setError(null); if (await updateDay({ complete: true }, '')) { haptic('success'); if (ownDiary) setTimeout(() => { askReviewAt('day-finish').catch(() => {}); }, 900); } }} onReopen={() => updateDay({ complete: false }, 'День открыт — можно дописать.')} /></>}</>}{tab === 'week' && (weekGate === 'open' ? <Week clientRow={clientRow} day={day} onPickDate={chooseDate} waterGoalMl={waterGoal(weightKg)} onOpenDay={d => { chooseDate(d); chooseTab('diary'); }} /> : <Section><PlusTeaser feature="diaryWeek">Калории по дням недели, среднее за полные дни и вес рядом — видно, как питание сказывается на весе.</PlusTeaser></Section>)}{tab === 'recipes' && recipesGate === 'open' && !readOnly && <button type="button" className="button button--primary button--block nt-own-create" onClick={() => setModal({ type: 'recipe' })}><IconPlus size={20} /> Создать своё блюдо</button>}
-{tab === 'recipes' && <TipStories lessons={DIARY_LESSONS} onOpen={id => setModal({ type: 'lesson', id })} />}{tab === 'recipes' && recipesGate === 'plus' && <Section><PlusTeaser feature="recipes">Блюда тренера под остаток калорий, свои рецепты, перекус, который влезет, и рацион из того, что есть дома.</PlusTeaser></Section>}{tab === 'recipes' && recipesGate === 'open' && <Recipes rows={recipeRows} canAsk={!readOnly && !self} loading={recipeResource.loading} error={recipeResource.error} remaining={day === today() && target.kcal ? remaining : 0} readOnly={readOnly} onEdit={p => setModal({ type: 'recipe', recipe: p })} onAdd={(p, meal) => setModal({ type: 'entry', product: p, meal: p.kind === 'dish' ? mealFromRecipe(p.meal) : meal || mealNow() })} onFridge={onPlan && target.kcal ? () => onPlan({ day, totals, targets: target }) : undefined} onSnacks={!readOnly && target.kcal > 0 && remaining >= 50 ? () => setModal({ type: 'snacks' }) : undefined} carbDay={data.carbDay && { ...data.carbDay, today: day === today() }} />}{(tab === 'more' || tab === 'learn') && moreMenu()}{tab === 'settings' && <BackButton label="Ещё" onClick={() => chooseTab('more')} />}{modalView()}{del.bar}</div>;
+    {tab === 'diary' && <DateNav day={day} onPick={chooseDate} />}{message && <div role="status"><Note tone={message.tone}>{message.text}</Note></div>}<ErrorNote error={error} />{tab === 'diary' && !target.kcal && notice}{resource.error && <Note tone="warning">{resource.data ? 'Показаны сохранённые данные. ' : ''}{resource.error.message} <button type="button" className="button button--ghost" onClick={resource.reload}>Повторить загрузку</button></Note>}{tab === 'diary' && <>{resource.loading && !resource.data ? <Loading rows={2} /> : <><div className="nt-day-summary"><Panel pad><DayHero totals={totals} target={target} approxKcal={approxKcal}>{dayNote && dayNote(day)}{carbTargetLine(data.carbDay) && <span className="nt-chip">🏋️ {carbTargetLine(data.carbDay)}</span>}</DayHero>{canCoach && <button className="button" onClick={() => setModal({ type: 'goal' })}>Назначить цель</button>}</Panel></div>{!readOnly && <AddBar photo={photoOn} photoPlus={photoPlus} onPhoto={photoOn ? snap : () => openPlusOffer('foodPhoto')} onSearch={() => add(addMeal)} onBarcode={() => { setError(null); setModal({ type: 'pick', meal: addMeal, scan: 'barcode' }); }} />}{data.hasLegacy && <Note tone="info">Ранее добавленное «Своё» перенесено в перекусы. Эти записи могли быть неполными — проверьте день.</Note>}<MealCards meals={DIARY_MEALS} entries={shown} dayKcal={Number(target.kcal || 0)} shares={sharesGate === 'open' ? settings.meals : null} nowMeal={day === today() ? mealNow() : null} readOnly={readOnly} onAdd={add} onOpen={e => e.pending ? removeEntry(e) : openEntry(e)} onCopy={() => setModal({ type: 'copy' })} /><WaterGlasses ml={data.waterMl} goal={waterGoal(weightKg)} readOnly={readOnly} busy={busy} onDelta={d => updateDay({ waterDelta: d }, '')} />{nextLink() && <Section>{nextLink()}</Section>}{!self && (canCoach ? <Section><Panel pad><h3 className="diary-card-title">Комментарий клиенту</h3><label className="field"><span className="field__label">Комментарий к выбранному дню</span><textarea className="field__input" value={comment} maxLength={1500} rows={3} onChange={e => setComment(e.target.value)} /></label><button className="button button--primary" disabled={busy} onClick={() => updateDay({ comment })}>Сохранить комментарий</button></Panel></Section> : <CoachBubble text={data.comment} />)}</>}</>}{tab === 'week' && (weekGate === 'open' ? <Week clientRow={clientRow} day={day} onPickDate={chooseDate} waterGoalMl={waterGoal(weightKg)} onOpenDay={d => { chooseDate(d); chooseTab('diary'); }} /> : <Section><PlusTeaser feature="diaryWeek">Калории по дням недели, среднее по дням с записями и вес рядом — видно, как питание сказывается на весе.</PlusTeaser></Section>)}{tab === 'recipes' && recipesGate === 'open' && !readOnly && <button type="button" className="button button--primary button--block nt-own-create" onClick={() => setModal({ type: 'recipe' })}><IconPlus size={20} /> Создать своё блюдо</button>}
+{tab === 'week' && <h3>Советы по питанию</h3>}{tab === 'week' && <TipStories lessons={DIARY_LESSONS} onOpen={id => setModal({ type: 'lesson', id })} />}{tab === 'recipes' && recipesGate === 'plus' && <Section><PlusTeaser feature="recipes">Блюда тренера под остаток калорий, свои рецепты, перекус, который влезет, и рацион из того, что есть дома.</PlusTeaser></Section>}{tab === 'recipes' && recipesGate === 'open' && <Recipes rows={recipeRows} canAsk={!readOnly && !self} loading={recipeResource.loading} error={recipeResource.error} remaining={day === today() && target.kcal ? remaining : 0} readOnly={readOnly} onEdit={p => setModal({ type: 'recipe', recipe: p })} onAdd={(p, meal) => setModal({ type: 'entry', product: p, meal: p.kind === 'dish' ? mealFromRecipe(p.meal) : meal || mealNow() })} onFridge={onPlan && target.kcal ? () => onPlan({ day, totals, targets: target }) : undefined} onSnacks={!readOnly && target.kcal > 0 && remaining >= 50 ? () => setModal({ type: 'snacks' }) : undefined} carbDay={data.carbDay && { ...data.carbDay, today: day === today() }} />}{(tab === 'more' || tab === 'learn') && moreMenu()}{tab === 'settings' && <BackButton label="Ещё" onClick={() => chooseTab('more')} />}{modalView()}{del.bar}</div>;
 }

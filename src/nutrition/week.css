@@ -58,3 +58,5 @@
   .nt-wb i, .nt-stack i, .nt-drop::after { transition: none; }
   .nt-spark path { animation: none; stroke-dashoffset: 0; }
 }
+
+.nt-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }

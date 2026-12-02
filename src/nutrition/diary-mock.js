@@ -1,7 +1,7 @@
 // Только VITE_MOCK: персистентный стенд без данных настоящих клиентов.
 import { FOOD, RECIPES } from './recipes.js';
 import { today, shiftDay, totalEntries } from './diary-model.js';
-import { PALM, palmSnapshot } from './palm-model.js';
+import { PALM, palmSnapshot } from './legacy-palm.js';
 import { cycleTargets } from './carbs.js';
 // Демо-расписание (FT-709): занятия по понедельникам, средам и пятницам в 18:00
 const demoCarbDay = (d, s) => { const train = [1, 3, 5].includes(new Date(d + 'T12:00:00Z').getUTCDay()), percent = s.carbCycle ?? 20; return { kind: train ? 'train' : 'rest', at: train ? '18:00' : null, source: train ? 'calendar' : null, percent, ...(percent ? { base: s.targets } : {}) }; };
@@ -89,7 +89,7 @@ export function diaryMock(action, p = {}) {
     dayOf(day).entries.push(...source.map((e, i) => ({ ...e, day, meal: p.toMeal || e.meal, id: p.requestId + '-' + i, requestId: p.requestId + '-' + i, revision: 1 })));
     dayOf(day).complete = false; dayOf(day).revision++; result = { copied: source.length };
   } else if (action === 'diary.week') {
-    const days = Array.from({ length: 7 }, (_, i) => present(shiftDay(day, i - 6))), full = days.filter(d => d.complete);
+    const days = Array.from({ length: 7 }, (_, i) => present(shiftDay(day, i - 6))), full = days.filter(d => d.entries.length > 0);
     result = { days, fullDays: full.length, average: full.length ? Object.fromEntries(['kcal', 'protein', 'fat', 'carbs'].map(k => [k, full.reduce((sum, d) => sum + d.totals[k], 0) / full.length])) : null, weights: (s.weights || []).filter(w => w.day >= days[0].day && w.day <= day) };
   } else if (action === 'diary.target.save') { s.targets = Object.fromEntries(['kcal', 'protein', 'fat', 'carbs'].map(k => [k, Number(p.targets[k])])); if (p.carbCycle !== undefined) s.carbCycle = Number(p.carbCycle) || 0; result = { targets: s.targets, carbCycle: s.carbCycle ?? 20 }; }
   else if (action === 'diary.recipe.save') {

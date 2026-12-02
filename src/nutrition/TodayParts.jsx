@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Section, Panel, plural } from '../ui.jsx';
 import { IconSearch, IconBarcode, IconPlus, IconCopy } from '../icons.jsx';
 import { haptic } from '../telegram.js';
-import { today, shiftDay, totalEntries } from './diary-model.js';
+import { today, shiftDay, dayLabel, totalEntries } from './diary-model.js';
 import { n, amountLabel } from './diary-ui.jsx';
 import { cap } from './FoodFields.jsx';
 import { weekOf, WEEKDAYS, dayTone, mealTarget, MEAL_ICONS, foodEmoji, WATER_GOAL, GLASS_ML, glassCount, glassDelta, finishFace } from './today-model.js';
@@ -69,36 +69,15 @@ export function CountUp({ value }) {
 
 const TONE_COLOR = { good: 'var(--nt-good)', over: 'var(--nt-over)', under: 'var(--nt-under)', neutral: 'var(--nt-kcal)', empty: 'transparent' };
 
-/**
- * Неделя кружками вместо стрелок и даты: у каждого дня колечко съеденного к
- * норме. weekDays — ответ diary.week за эту неделю (может не быть: нет
- * «Плюса» или ещё грузится — тогда просто дни). ‹ › листают неделю.
- */
-export function DayStrip({ day, weekDays, target, onPick }) {
-  const dates = weekOf(day), now = today();
-  const byDay = Object.fromEntries((weekDays || []).map((d) => [d.day, d]));
-  return (
-    <div className="nt-days" role="group" aria-label="Дни недели">
-      <button type="button" className="nt-days__arrow" aria-label="Прошлая неделя" onClick={() => onPick(shiftDay(dates[0], -7))}>‹</button>
-      {dates.map((d, i) => {
-        const info = byDay[d], kcal = info ? info.totals.kcal : 0, aim = Number(info?.targets?.kcal || target || 0);
-        const tone = dayTone(kcal, aim);
-        const share = aim > 0 ? kcal / aim : kcal > 0 ? 1 : 0;
-        // Сегодня, пока день идёт, колечко оранжевое — «ещё набираем», а не «меньше нормы»
-        const color = d === now && tone === 'under' ? 'var(--nt-kcal)' : TONE_COLOR[tone];
-        return (
-          <button key={d} type="button" className={'nt-day' + (d === day ? ' is-on' : '') + (d > now ? ' is-future' : '')}
-            aria-pressed={d === day} aria-label={d === now ? 'Сегодня' : Number(d.slice(8)) + '.' + d.slice(5, 7)}
-            onClick={() => { haptic(); onPick(d); }}>
-            <small>{WEEKDAYS[i]}</small>
-            <Ring size={30} stroke={4} parts={[{ share, color }]} className={info && info.complete ? 'is-full' : ''} />
-            <b>{Number(d.slice(8))}</b>
-          </button>
-        );
-      })}
-      <button type="button" className="nt-days__arrow" aria-label="Следующая неделя" onClick={() => onPick(shiftDay(dates[6], 1))}>›</button>
-    </div>
-  );
+/** Дата открывает календарь; стрелки меняют день. */
+export function DateNav({ day, onPick }) {
+  const [calendar, setCalendar] = useState(false);
+  return <div className="nt-date-nav">
+    <button type="button" className="button button--ghost" aria-label="Предыдущий день" onClick={() => onPick(shiftDay(day, -1))}>‹</button>
+    <button type="button" className="button button--ghost" aria-expanded={calendar} onClick={() => setCalendar(v => !v)}>{dayLabel(day)}</button>
+    <button type="button" className="button button--ghost" aria-label="Следующий день" onClick={() => onPick(shiftDay(day, 1))}>›</button>
+    {calendar && <label className="field"><span className="field__label">Дата дневника</span><input className="field__input" type="date" value={day} min="2000-01-01" max="2099-12-31" onChange={e => { onPick(e.target.value); setCalendar(false); }} /></label>}
+  </div>;
 }
 
 const MACROS = [['protein', 'Б', 'белки', 'var(--nt-p)'], ['fat', 'Ж', 'жиры', 'var(--nt-f)'], ['carbs', 'У', 'углеводы', 'var(--nt-c)']];
@@ -118,8 +97,8 @@ export function DayHero({ totals, target, approxKcal, children }) {
         <div className="nt-macros">
           {MACROS.map(([k, letter, word, color]) => (
             <div className="nt-macro" key={k}>
-              <Ring size={36} stroke={5} track={color} parts={[{ share: target[k] > 0 ? totals[k] / target[k] : 0, color }]}><i style={{ color }}>{letter}</i></Ring>
-              <span><b>{n(totals[k])}</b> <small>{target[k] ? '/ ' + n(target[k]) + ' г ' : 'г '}{word}</small></span>
+              <span className="nt-macro__label">{word} <b>{n(totals[k])}</b><small>{target[k] ? ' / ' + n(target[k]) : ''} г</small></span>
+              <div className="nt-bar"><i style={{ '--w': Math.min(100, target[k] > 0 ? totals[k] / target[k] * 100 : 0) + '%', background: color }} /></div>
             </div>
           ))}
         </div>
@@ -173,7 +152,7 @@ export function MealCards({ meals, entries, dayKcal, shares, nowMeal, readOnly, 
                   <div className="nt-pills">
                     {list.map((e) => (
                       <button key={e.id} type="button" className={'nt-pill' + (e.pending ? ' is-pending' : '') + (e.error ? ' is-error' : '')}
-                        disabled={readOnly || (e.pending && !e.error)} onClick={() => onOpen(e)}
+                        disabled={readOnly || e.product.kind === 'palm' || (e.pending && !e.error)} onClick={() => onOpen(e)}
                         aria-label={'Изменить: ' + e.product.name}>
                         <span aria-hidden="true">{foodEmoji(e.product.name)}</span> {cap(e.product.name)} <small>{amountLabel(e)} · {e.product.approx ? '≈' : ''}{n(totalEntries([e]).kcal)}</small>
                         {e.pending && <small>{e.error ? ' · нужна проверка' : ' · ждёт отправки'}</small>}
@@ -192,25 +171,13 @@ export function MealCards({ meals, entries, dayKcal, shares, nowMeal, readOnly, 
   );
 }
 
-/** Вода стаканами: нажать пустой — налить до него, последний полный — убрать */
-export function WaterGlasses({ ml, goal = WATER_GOAL, readOnly, busy, onDelta, children }) {
-  const count = glassCount(ml, goal), full = Math.floor((ml || 0) / GLASS_ML);
-  const liters = (v) => (Math.round(v / 50) / 20).toLocaleString('ru-RU');
-  return (
-    <Section>
-      <Panel pad>
-        <div className="nt-water__head"><span aria-hidden="true">💧</span><b>{liters(ml || 0)}</b><small>из {liters(goal)} л</small><span className="nt-sp" />{!readOnly && <small>нажмите стакан</small>}</div>
-        <div className="nt-glasses">
-          {Array.from({ length: count }, (_, i) => (
-            <button key={i} type="button" className={'nt-glass' + (i < full ? ' is-on' : '') + (i === full ? ' is-next' : '')}
-              disabled={readOnly || busy} aria-label={i < full ? (i === full - 1 ? 'Убрать стакан' : 'Стакан выпит') : 'Выпил стакан'}
-              onClick={() => { const d = glassDelta(i, ml); if (d) { haptic(); onDelta(d); } }} />
-          ))}
-        </div>
-        {children}
-      </Panel>
-    </Section>
-  );
+/** Вода одной строкой: шаг 250 мл, без отдельного экрана. */
+export function WaterGlasses({ ml = 0, goal = WATER_GOAL, readOnly, busy, onDelta }) {
+  const liters = v => (v / 1000).toLocaleString('ru-RU');
+  return <Section><Panel pad><div className="nt-water__head">
+    <span aria-hidden="true">💧</span><b>{liters(ml)}</b><small>из {liters(goal)} л</small><span className="nt-sp" />
+    {!readOnly && <><button type="button" className="button" disabled={busy || ml < 250} aria-label="Убрать 250 мл воды" onClick={() => onDelta(-250)}>−</button><button type="button" className="button" disabled={busy || ml > 19750} aria-label="Добавить 250 мл воды" onClick={() => onDelta(250)}>+</button></>}
+  </div></Panel></Section>;
 }
 
 /** «Что съесть на остаток»: три блюда карточками, «все ›» — во вкладку идей */
@@ -245,58 +212,6 @@ export function CoachBubble({ text }) {
     </Section>
   );
 }
-
-function confetti(el) {
-  if (!el || reduced()) return;
-  const colors = ['#f08a1c', '#e0457b', '#3b8fe0', '#1a9488', '#f2a516', '#7656cc'];
-  for (let i = 0; i < 28; i++) {
-    const s = document.createElement('i');
-    s.className = 'nt-conf';
-    s.style.left = Math.random() * 100 + '%';
-    s.style.background = colors[i % colors.length];
-    s.style.animationDelay = Math.random() * 0.3 + 's';
-    el.appendChild(s);
-    setTimeout(() => s.remove(), 1900);
-  }
-}
-
-/**
- * Итог дня: одна кнопка «Завершить день», после — эмодзи, слово и цифры.
- * Конфетти — когда день завершили только что и он в норме.
- */
-export function FinishCard({ data, totals, target, readOnly, busy, streak, onFinish, onReopen }) {
-  const box = useRef(null), justDone = useRef(false);
-  const face = finishFace(totals.kcal, Number(target.kcal || 0));
-  useEffect(() => {
-    if (data.complete && justDone.current) { justDone.current = false; if (face.tone === 'good') confetti(box.current); }
-  }, [data.complete]);
-  const pending = data.entries.some((e) => e.pending);
-  if (!data.complete && readOnly) return <p className="small muted diary-day-open">Клиент ещё не завершил этот день.</p>;
-  return (
-    <Section>
-      <Panel pad>
-        <div className="nt-finish" ref={box}>
-          {data.complete ? (
-            <div className="nt-finish__done">
-              <span className="nt-finish__emoji" aria-hidden="true">{face.emoji}</span>
-              <b>{face.title}</b>
-              <small>{n(totals.kcal)}{target.kcal ? ' из ' + n(target.kcal) : ''} ккал · белок {n(totals.protein)} г · вода {(Math.round((data.waterMl || 0) / 50) / 20).toLocaleString('ru-RU')} л</small>
-              {streak > 1 && <span className="nt-chip nt-chip--good">🔥 {streak} {plural(streak, 'полный день', 'полных дня', 'полных дней')} подряд</span>}
-              {!readOnly && <button type="button" className="button button--ghost" disabled={busy} onClick={onReopen}>Дописать</button>}
-            </div>
-          ) : (
-            <>
-              <button type="button" className="button button--primary button--block" disabled={busy || pending || !data.entries.length}
-                onClick={() => { justDone.current = true; onFinish(); }}>✓ Завершить день</button>
-              {(pending || !data.entries.length) && <p className="small muted nt-finish__hint">{pending ? 'Дождёмся отправки записей с телефона.' : 'Запишите еду — потом завершите день.'}</p>}
-            </>
-          )}
-        </div>
-      </Panel>
-    </Section>
-  );
-}
-
 
 /* ==================================================================
  * Этап 2 макета — «Добавить еду»: значки приёмов, пончик БЖУ, метки на снимке
