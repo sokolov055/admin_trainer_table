@@ -81,6 +81,7 @@ export function BlockEdit({ block, members = [], clientRow = 0, onChange, onRemo
   // Открытая карточка упражнения (номер в списке) и поиск «Заменить» в ней
   const [card, setCard] = useState(null);
   const [picking, setPicking] = useState(false);
+  const [nameDraft, setNameDraft] = useState(null);
   // Лист «＋ Упражнения» сеткой (шаг 3, 18.11.2026)
   const [adding, setAdding] = useState(false);
   const [sure, setSure] = useState(false);
@@ -157,13 +158,47 @@ export function BlockEdit({ block, members = [], clientRow = 0, onChange, onRemo
       : e)));
   };
 
+  const changeName = (i, { name, exerciseId }) => {
+    const ex = latest.current[i];
+    const pick = exerciseId && base.find((x) => x.id === exerciseId);
+    const changed = (exerciseId || null) !== (ex.exerciseId || null) || name !== ex.name;
+    if (clientRow && exerciseId && exerciseId !== ex.exerciseId && hadHistory(ex)) {
+      setHistoryAsk({ i, from: { id: ex.exerciseId || null, name: ex.name }, to: { id: exerciseId, name } });
+    } else if (historyAsk && historyAsk.i === i) setHistoryAsk(null);
+    patch(i, {
+      name, exerciseId: exerciseId || null,
+      track: pick && pick.track ? pick.track : undefined,
+      // Другое упражнение — «было» прежнего ему не подходит
+      ...(changed ? {
+        prevWeight: '', lastWeight: '', startSets: undefined,
+        lastRun: undefined, exercise: pick || null,
+        muscles: pick ? pick.muscles : undefined,
+        musclesCustom: pick ? !!pick.musclesCustom : false,
+      } : {}),
+    });
+  };
+
+  const finishName = () => {
+    const name = nameDraft?.trim();
+    if (name && latest.current[card] && name !== latest.current[card].name) {
+      changeName(card, { name, exerciseId: null });
+    }
+    setNameDraft(null);
+  };
+
   const openCard = (i) => {
     if (swallow.current) return;
     setPicking(false);
+    setNameDraft(null);
     setCard(i);
     haptic('light');
   };
-  const goCard = (i) => { setPicking(false); setHistoryAsk(null); setCard(i); };
+  const goCard = (i) => {
+    finishName();
+    setPicking(false);
+    setHistoryAsk(null);
+    setCard(i);
+  };
 
   /** Соединить со следующим в суперсет / выйти из суперсета */
   const joinNext = (i) => set((next) => {
@@ -231,6 +266,7 @@ export function BlockEdit({ block, members = [], clientRow = 0, onChange, onRemo
     const at = list.length;
     set((next) => { next.push(make()); });
     setPicking(false);
+    setNameDraft(null);
     setCard(at);
   };
 
@@ -248,6 +284,7 @@ export function BlockEdit({ block, members = [], clientRow = 0, onChange, onRemo
   /** Карточку закрыли: передумали с новым упражнением без названия — строки нет (QA 20.10.2026) */
   const closeCard = () => {
     const i = card;
+    finishName();
     setCard(null);
     setPicking(false);
     setHistoryAsk(null);
@@ -548,26 +585,13 @@ export function BlockEdit({ block, members = [], clientRow = 0, onChange, onRemo
     return (
       <ExercisePicker
         autoFocus
-        value={ex.name}
-        exerciseId={ex.exerciseId}
+        value={nameDraft ?? ex.name}
+        exerciseId={nameDraft === null ? ex.exerciseId : null}
         exercises={base}
-        onPick={({ name, exerciseId }) => {
-          const pick = exerciseId && base.find((x) => x.id === exerciseId);
-          const changed = (exerciseId || null) !== (ex.exerciseId || null) || name !== ex.name;
-          if (clientRow && exerciseId && exerciseId !== ex.exerciseId && hadHistory(ex)) {
-            setHistoryAsk({ i, from: { id: ex.exerciseId || null, name: ex.name }, to: { id: exerciseId, name } });
-          } else if (historyAsk && historyAsk.i === i) setHistoryAsk(null);
-          patch(i, {
-            name, exerciseId: exerciseId || null,
-            track: pick && pick.track ? pick.track : undefined,
-            // Другое упражнение — «было» прежнего ему не подходит
-            ...(changed ? {
-              prevWeight: '', lastWeight: '', startSets: undefined,
-              lastRun: undefined, exercise: pick || null,
-              muscles: pick ? pick.muscles : undefined,
-              musclesCustom: pick ? !!pick.musclesCustom : false,
-            } : {}),
-          });
+        onInput={setNameDraft}
+        onPick={(picked) => {
+          changeName(i, picked);
+          setNameDraft(null);
           setPicking(false);
         }}
         onAdded={(saved) => setExtra((prev) => [...prev, saved])}

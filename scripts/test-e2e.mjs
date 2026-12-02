@@ -83,6 +83,57 @@ let origin;
 /** Ошибки в консоли — такой же провал, как непрошедший сценарий */
 const consoleErrors = [];
 
+test('FT-834: название упражнения в занятии редактируется до «Готово»', async (t) => {
+  const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU', hasTouch: true, isMobile: true });
+  t.after(() => context.close());
+  const phone = await context.newPage();
+  await phone.addInitScript(() => localStorage.setItem('auth_token_v1', 'demo-session'));
+  await phone.goto(origin + '/?mockRole=trainer');
+  await phone.getByRole('tab', { name: /^Все · / }).click();
+  await phone.locator('#root main:not([hidden]) .item').first().click();
+  await phone.locator('.card-bar').getByRole('tab', { name: 'Тренировки' }).click();
+  await phone.getByRole('button', { name: 'Провести', exact: true }).first().click();
+  const title = phone.locator('.workout__name-tap:visible').first();
+  await title.waitFor();
+  const original = await title.textContent();
+  const sheet = phone.locator('.wk-name-sheet');
+  const input = sheet.getByPlaceholder('Упражнение');
+  const openName = async () => {
+    await title.click();
+    await sheet.getByRole('button', { name: 'Другое упражнение' }).click();
+    await input.waitFor();
+  };
+  await openName();
+  await input.press('End');
+  await phone.keyboard.press('Backspace');
+  assert.equal(await input.evaluate(el => el === document.activeElement), true);
+  await phone.keyboard.press('Backspace');
+  await phone.keyboard.type(' вариант');
+  assert.equal(await input.inputValue(), original.slice(0, -2) + ' вариант');
+  await phone.keyboard.press('Escape');
+  await sheet.waitFor({ state: 'detached' });
+  assert.equal(await title.textContent(), original);
+
+  await openName();
+  await input.selectText();
+  const clipboard = 'Жим гантелей с паузой';
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await phone.evaluate(value => navigator.clipboard.writeText(value), clipboard);
+  await phone.keyboard.press('Control+v');
+  await phone.waitForFunction(value => document.activeElement?.value === value, clipboard);
+  await phone.keyboard.press('ArrowLeft');
+  assert.equal(await input.evaluate(el => el.selectionStart), clipboard.length - 1);
+  await sheet.getByRole('button', { name: 'Готово' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  assert.equal(await title.textContent(), clipboard);
+  await phone.waitForFunction(value => Object.keys(localStorage)
+    .filter(key => key.startsWith('workout_demo_server:'))
+    .some(key => JSON.parse(localStorage.getItem(key)).some(session =>
+      session.exercises.some(exercise => exercise.name === value))), clipboard);
+  await openName();
+  assert.equal(await input.inputValue(), clipboard);
+});
+
 test('FT-776: Настройки владельца с выбранными стартовыми программами, сохранение и повторное открытие', async () => {
   const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU' });
   const phone = await context.newPage();
@@ -1633,6 +1684,18 @@ test('мои тренировки: программа, прогресс, пит�
     await row.click();
     const card = phone.locator('.exc-sheet .sheet__panel');
     await card.waitFor({ timeout: 5000 });
+    const originalName = await card.locator('.exc-hero b').textContent();
+    await card.getByRole('button', { name: 'Заменить', exact: true }).click();
+    const exerciseName = card.getByPlaceholder('Упражнение');
+    await exerciseName.selectText();
+    await phone.keyboard.press('Backspace');
+    await phone.keyboard.type(originalName + 'й');
+    await phone.keyboard.press('Backspace');
+    assert.equal(await exerciseName.inputValue(), originalName);
+    assert.equal(await exerciseName.evaluate(el => el === document.activeElement), true);
+    await phone.keyboard.press('Escape');
+    await card.waitFor({ state: 'detached' });
+    await row.click();
     await card.getByRole('button', { name: 'Разминка: больше' }).click();
     await assert.doesNotReject(firstBlock.locator('.exr__meta', { hasText: '1 разм. +' }).first().waitFor({ timeout: 5000 }), 'разминка в схеме');
     const bars = await card.locator('.exc-bar').count();

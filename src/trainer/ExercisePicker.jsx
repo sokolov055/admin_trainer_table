@@ -14,7 +14,7 @@ import { haptic } from '../telegram.js';
 const key = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[«»"'.,()]/g, ' ').replace(/\s+/g, ' ').trim();
 const LIMIT = 8;
 
-export default function ExercisePicker({ value, exerciseId, exercises, disabled, onPick, onAdded, autoFocus = false }) {
+export default function ExercisePicker({ value, exerciseId, exercises, disabled, onInput, onPick, onAdded, autoFocus = false }) {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [failure, setFailure] = useState('');
@@ -69,7 +69,7 @@ export default function ExercisePicker({ value, exerciseId, exercises, disabled,
         disabled={disabled}
         autoFocus={autoFocus}
         autoComplete="off"
-        onChange={(e) => { onPick({ name: e.target.value, exerciseId: null }); if (!open) lift(); setOpen(true); }}
+        onChange={(e) => { onInput(e.target.value); if (!open) lift(); setOpen(true); }}
         onFocus={() => { setOpen(true); if (value) lift(); }}
         // Задержка — чтобы нажатие по подсказке успело сработать до закрытия
         onBlur={() => setTimeout(() => setOpen(false), 150)}

@@ -51,6 +51,19 @@ test('редактор тренировки: выход с правкой спр
     await page.getByRole('button', { name: 'Остаться' }).click();
     assert.equal(await name.inputValue(), 'Ноги и ягодицы — правка', 'правка не потеряна');
 
+    await main.locator('.exr').first().click();
+    const exercise = page.locator('.exc-sheet');
+    await exercise.getByRole('button', { name: 'Заменить', exact: true }).click();
+    const exerciseName = exercise.getByPlaceholder('Упражнение');
+    await exerciseName.selectText();
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('Присед с паузойй');
+    await page.keyboard.press('Backspace');
+    assert.equal(await exerciseName.inputValue(), 'Присед с паузой');
+    assert.equal(await exerciseName.evaluate(el => el === document.activeElement), true);
+    await exercise.getByRole('button', { name: 'Закрыть', exact: true }).click();
+    await exercise.waitFor({ state: 'detached' });
+
     // Суперсет по кругам: связать два упражнения ⛓, переключить «По кругам»
     await main.locator('button.ss-link__b').first().click();
     await main.locator('.ss-head').first().waitFor({ timeout: 5000 });
@@ -76,6 +89,7 @@ test('редактор тренировки: выход с правкой спр
     assert.equal(await main.getByRole('textbox', { name: 'Название тренировки' }).inputValue(), 'Ноги и ягодицы — правка');
     await main.locator('.ss-head').first().waitFor({ timeout: 5000 });
     assert.equal(await main.locator('.ss-head').count(), 1, 'два упражнения стали одним суперсетом');
+    assert.match(await main.locator('.exr').first().textContent(), /Присед с паузой/);
     assert.deepEqual(errors, [], 'ошибок страницы нет');
   } finally {
     await browser.close();

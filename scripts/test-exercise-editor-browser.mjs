@@ -42,7 +42,12 @@ test('правка упражнения одним экраном — «Сохр
 
       // Название растёт и не принимает перевод строки
       const name = p.getByRole('textbox', { name: 'Название' });
-      await name.fill('Тяга верхнего блока к груди узким обратным хватом двумя руками (вариант)');
+      await name.press('Control+End');
+      await p.keyboard.press('Backspace');
+      await p.keyboard.press('Backspace');
+      await p.keyboard.type('ми (вариант)');
+      assert.equal(await name.inputValue(), 'Тяга верхнего блока к груди узким обратным хватом двумя руками (вариант)');
+      assert.equal(await name.evaluate(el => el === document.activeElement), true);
       await p.keyboard.press('Enter');
       assert.equal((await name.inputValue()).includes('\n'), false, 'Enter не вставляет перевод строки');
       const nameH = await name.evaluate((e) => e.getBoundingClientRect().height);

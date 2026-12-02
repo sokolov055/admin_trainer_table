@@ -266,6 +266,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
   const [renaming, setRenaming] = useState('');
   // В листе упражнения открыт поиск «Другое упражнение» (FT-802)
   const [namePick, setNamePick] = useState(false);
+  const [nameDraft, setNameDraft] = useState(null);
   // Упражнение полосой столбиков (FT-802, этап 2): какой подход нажали
   // столбиком ({ [exId]: viewSet }), где открыт «+» и заметка из «⋯»
   const [setView, setSetView] = useState({});
@@ -1677,6 +1678,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
     if (swallowClick.current || !editable || asClient) return;
     setTuning('');
     setNamePick(false);
+    setNameDraft(null);
     setRenaming(renaming === id ? '' : id);
   };
   /**
@@ -1687,6 +1689,13 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
    * те же плитки, что в «Об упражнении»: вид, мышцы, тренажёры, замены
    */
   const nameEditor = (ex, ei, id) => {
+    const draftName = nameDraft?.name.trim();
+    const finish = () => {
+      if (draftName && (draftName !== ex.name || (nameDraft.exerciseId && nameDraft.exerciseId !== ex.exerciseId))) {
+        replaceExercise(ei, { ...nameDraft, name: draftName });
+      }
+      closePanel(id);
+    };
     const info = ex.exerciseId ? setups[ex.exerciseId] : null;
     const tags = [ex.exerciseId ? 'из базы' : 'нет в базе', info && info.muscle, primaryEquipment(info)?.name].filter(Boolean);
     const hasVideo = !!(info && info.media);
@@ -1700,7 +1709,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
       </div>
       {clientRow
         ? namePick
-          ? <NameFromBase ex={ex} autoFocus onPick={(patch) => { replaceExercise(ei, patch); setNamePick(false); }} />
+          ? <NameFromBase ex={nameDraft || ex} autoFocus onInput={(name) => setNameDraft({ name, exerciseId: null })} onPick={setNameDraft} />
           : <button type="button" className="wk-swap" onClick={() => { haptic(); setNamePick(true); }}><IconSearch size={18} />Другое упражнение</button>
         : <label className="workout__field">Название<input className="field__input" aria-label="Название упражнения" value={ex.name} maxLength={160}
           onChange={e => updateExercise(ei, ({ exerciseId, ...x }) => ({ ...x, name: e.target.value }))} /></label>}
@@ -1727,10 +1736,10 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
     const dom = typeof document !== 'undefined' && !!document.body && document.body.nodeType === 1;
     if (!dom) {
       return <div className="workout__panel" key={'rename-' + id}>{body}
-        <div className="workout__panel-actions"><button type="button" className="button button--primary" onClick={() => closePanel(id)}>Готово</button></div>
+        <div className="workout__panel-actions"><button type="button" className="button button--primary" disabled={nameDraft !== null && !draftName} onClick={finish}>Готово</button></div>
       </div>;
     }
-    return <Sheet key={'rename-' + id} title="Упражнение в занятии" className="wk-name-sheet" onClose={() => closePanel(id)} onDone={() => closePanel(id)}>{body}</Sheet>;
+    return <Sheet key={'rename-' + id} title="Упражнение в занятии" className="wk-name-sheet" onClose={() => closePanel(id)} onDone={finish} doneDisabled={nameDraft !== null && !draftName}>{body}</Sheet>;
   };
 
   /**
@@ -2818,7 +2827,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
  * (ExercisePicker): набрал «жим» — выбрал из списка, и занятие получает
  * тип учёта и технику из базы. Только у тренера: база упражнений — его.
  */
-function NameFromBase({ ex, onPick, autoFocus = false }) {
+function NameFromBase({ ex, onInput, onPick, autoFocus = false }) {
   const library = useData('library.exercises', {}, []);
   const exercises = library.data ? library.data.exercises : [];
   return <div className="workout__field">Название
@@ -2827,6 +2836,7 @@ function NameFromBase({ ex, onPick, autoFocus = false }) {
       value={ex.name}
       exerciseId={ex.exerciseId}
       exercises={exercises}
+      onInput={onInput}
       onPick={({ name, exerciseId }) => {
         const base = exerciseId && exercises.find((x) => x.id === exerciseId);
         onPick({
