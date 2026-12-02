@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useData } from '../useData.js';
 import { apiMutate } from '../api.js';
 import { haptic } from '../telegram.js';
@@ -11,6 +11,7 @@ import { goalLook } from './program-list-model.js';
 import { shownWorkouts, scopeFilters, workoutFilterCount, WORKOUT_NO_FILTERS } from './workout-list-model.js';
 import { GoalIcon, GoalChips, ListBar, Tiles } from './ProgramList.jsx';
 import './programs-lib.css';
+import { ShareBadge, SelectButton, SelectBox, ShareSelectionDock } from './library-selection.jsx';
 
 /**
  * Список тренировок «Библиотеки» (этап 1 макета «Библиотека → Тренировки»,
@@ -57,6 +58,7 @@ function WorkoutCard({ t }) {
           <span className="plib-flags">
             <span className={t.isPublic ? 'is-on' : ''} title={t.isPublic ? 'Общая для тренеров' : 'Только у вас'}><IconUsers size={15} /></span>
           </span>
+          <ShareBadge item={t} />
         </span>
       )}
     </>
@@ -227,6 +229,8 @@ export default function WorkoutList({ list, scope, onScope, failure, onOpen, onA
   const [goal, setGoal] = useState('');
   const [filters, setFilters] = useState(WORKOUT_NO_FILTERS);
   const [sheet, setSheet] = useState(null); // 'filter' | 'new'
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
 
   const all = list.data ? list.data.templates : [];
   const counts = list.data && list.data.counts;
@@ -235,12 +239,22 @@ export default function WorkoutList({ list, scope, onScope, failure, onOpen, onA
   const shown = shownWorkouts(all, { q, goal, filters: applied }).filter((t) => !hidden(t.id));
   const active = workoutFilterCount(applied);
   const reset = () => { setQ(''); setGoal(''); setFilters(WORKOUT_NO_FILTERS); };
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); };
+  const toggleSelected = (id) => setSelected((before) => {
+    const next = new Set(before);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  useEffect(() => { if (selecting) stopSelecting(); }, [q, goal, filters, searching]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="plib">
-      <ListBar label="Чьи тренировки" scope={scope} onScope={onScope} counts={counts} q={q} setQ={setQ} searching={searching} setSearching={setSearching}
+      <ListBar label="Чьи тренировки" scope={scope} onScope={(next) => { stopSelecting(); onScope(next); }} counts={counts} q={q} setQ={setQ} searching={searching} setSearching={setSearching}
         searchPlaceholder="Название тренировки" addLabel="Новая тренировка" onAdd={() => setSheet('new')} />
-      <GoalChips active={active} onFilters={() => setSheet('filter')} goals={goals} goal={goal} onGoal={setGoal} />
+      <div className="library-chips-row">
+        <GoalChips active={active} onFilters={() => setSheet('filter')} goals={goals} goal={goal} onGoal={setGoal} />
+        {scope === 'mine' && shown.length > 0 && <SelectButton active={selecting} onClick={() => selecting ? stopSelecting() : setSelecting(true)} />}
+      </div>
 
       {failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}
       {list.loading && <Loading lead={false} rows={3} />}
@@ -260,10 +274,14 @@ export default function WorkoutList({ list, scope, onScope, failure, onOpen, onA
 
       {shown.map((t, i) => {
         const card = (
-          <button type="button" className="plib-card" style={{ '--i': Math.min(i, 8) }} onClick={() => { haptic(); onOpen(t); }}>
+          <button type="button" className="plib-card" style={{ '--i': Math.min(i, 8) }} onClick={() => { haptic(); selecting ? toggleSelected(t.id) : onOpen(t); }}>
             <WorkoutCard t={t} />
           </button>
         );
+        if (selecting && t.mine) return <div key={t.id} className="plib-row library-select-row">
+          <SelectBox selected={selected.has(t.id)} label={`Выбрать «${t.title}»`} onToggle={() => toggleSelected(t.id)} />
+          {card}
+        </div>;
         if (!t.mine) {
           return (
             <SwipeRow key={t.id} className="plib-row plib-swipe" extra={{ text: 'К себе', label: `Скопировать «${t.title}» к себе`, icon: <IconCopy size={20} />, onClick: () => { haptic(); onCopy(t); } }}>
@@ -278,6 +296,7 @@ export default function WorkoutList({ list, scope, onScope, failure, onOpen, onA
           </SwipeRow>
         );
       })}
+      <ShareSelectionDock kind="template" category="workout" ids={[...selected]} onCancel={stopSelecting} onDone={() => { stopSelecting(); list.reload(); }} />
       {bar}
 
       {sheet === 'filter' && <FilterSheet scope={scope} filters={filters} onChange={setFilters} onClose={() => setSheet(null)} count={shownWorkouts(all, { q, goal, filters: applied }).length} />}

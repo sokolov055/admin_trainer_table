@@ -47,7 +47,7 @@ test('FT-822: список, рецепт, редактор и фото рабо�
   page.on('pageerror', (error) => errors.push(String(error)));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   try {
-    await page.goto(origin + '/?mockRole=trainer');
+    await page.goto(origin + '/?mockRole=trainer&mockOwnExercise=1');
     await page.evaluate(() => localStorage.setItem('auth_token_v1', 'demo-session'));
     await page.reload();
     await page.getByRole('button', { name: 'Библиотека', exact: true }).waitFor({ timeout: 15000 });
@@ -67,6 +67,20 @@ test('FT-822: список, рецепт, редактор и фото рабо�
     await page.getByRole('radio', { name: 'Продукты' }).click();
     await page.getByRole('heading', { name: 'База продуктов' }).waitFor();
     await page.getByRole('radio', { name: 'Блюда' }).click();
+    await page.getByRole('button', { name: 'Выбрать', exact: true }).click();
+    const selectedRows = page.locator('.library-selectbox');
+    assert.equal(await selectedRows.count(), 3);
+    await selectedRows.nth(0).click();
+    await selectedRows.nth(1).click();
+    await page.locator('.library-selection-dock').getByRole('button', { name: 'Доступ', exact: true }).click();
+    await page.getByRole('heading', { name: 'Кому открыть' }).waitFor();
+    await page.locator('.library-share__row input').first().waitFor();
+    await page.locator('.library-share__row input').first().check({ force: true });
+    await page.getByRole('button', { name: 'Сохранить доступ', exact: true }).click();
+    await page.getByRole('heading', { name: 'Кому открыть' }).waitFor({ state: 'detached' });
+    await page.locator('.library-access').first().waitFor();
+    assert.equal(await page.locator('.library-access').count(), 2, 'на обеих выбранных карточках виден выданный доступ');
+
     await page.locator('.plib-card').first().click();
     assert.equal(await page.getByRole('radiogroup', { name: 'Карточка блюда или рецепт' }).count(), 0);
     await page.getByRole('button', { name: /^Рецепт/ }).click();
@@ -102,6 +116,19 @@ test('FT-822: список, рецепт, редактор и фото рабо�
     const background = await page.locator('body').evaluate((node) => getComputedStyle(node).backgroundColor);
     assert.notEqual(background, 'rgb(255, 255, 255)');
     if (SCREENSHOTS) await page.screenshot({ path: join(SCREENSHOTS, 'ft822-final-dark.png'), fullPage: true });
+    await page.reload();
+    await page.getByRole('button', { name: 'Библиотека', exact: true }).click();
+    for (const pane of ['Программы', 'Тренировки', 'Упражнения', 'Тренажёры']) {
+      await page.getByRole('tab', { name: pane, exact: true }).click();
+      await page.getByRole('radio', { name: /^Мои/ }).click();
+      await page.getByRole('button', { name: 'Выбрать', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Выбрать', exact: true }).click();
+      const row = page.locator('.library-selectbox').first();
+      await row.waitFor();
+      await row.click();
+      await page.locator('.library-selection-dock').getByRole('button', { name: 'Доступ', exact: true }).waitFor();
+      await page.locator('.library-selection-dock').getByRole('button', { name: 'Отмена', exact: true }).click();
+    }
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

@@ -112,7 +112,7 @@ export default function WorkoutView({ id, onBack, onEdit, onAssign, onCopied, on
           <div className="plib-togs">
             <Toggle on={!!t.isPublic} icon={<IconUsers size={18} />} hint="скопируют с вашим именем" onChange={(v) => setFlag({ isPublic: v })}>Общая для всех</Toggle>
           </div>
-          <LibraryShare kind="template" id={t.id} variant="inline" />
+          <LibraryShare kind="template" id={t.id} category="workout" variant="inline" onChanged={reload} />
         </>
       )}
       {failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}

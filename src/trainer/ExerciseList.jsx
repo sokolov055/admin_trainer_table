@@ -10,6 +10,7 @@ import { haptic } from '../telegram.js';
 import { NO_EXERCISE_FILTERS, LOAD_TILES, exerciseFilterCount, shownExercises, loadLabel, coverOf } from './exercise-list-model.js';
 import { mediaUrl } from '../library.js';
 import './exercises-lib.css';
+import { ShareBadge, SelectButton, SelectBox, ShareSelectionDock } from './library-selection.jsx';
 
 const LIMIT = 200;
 
@@ -41,12 +42,14 @@ function MenuRow({ icon, title, text, onClick }) {
 }
 
 /** Список отделён от карточки и формы: данные, права и личные версии не меняются */
-export default function ExerciseList({ list, muscles, hiddenCount = 0, onOpen, onCreate, onDelete, onSimilar, onHidden, state, setState }) {
+export default function ExerciseList({ list, muscles, hiddenCount = 0, onOpen, onCreate, onDelete, onSimilar, onHidden, onShareChanged, state, setState }) {
   const { scope, q, search, muscle, filters } = state;
   const setter = (key) => (value) => setState((s) => ({ ...s, [key]: typeof value === 'function' ? value(s[key]) : value }));
   const setScope = setter('scope'), setQ = setter('q'), setSearch = setter('search'), setMuscle = setter('muscle'), setFilters = setter('filters');
   const [sheet, setSheet] = useState(false);
   const [create, setCreate] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
   const count = exerciseFilterCount(filters);
   const scopeCount = list.filter((e) => !!e.mine === (scope === 'mine')).length;
   const narrowed = !!(q.trim() || muscle || count);
@@ -58,10 +61,17 @@ export default function ExerciseList({ list, muscles, hiddenCount = 0, onOpen, o
   const chips = [...muscles.map((m) => [m, m]), ['—', 'Без группы']];
   const toneOf = (e) => muscleClass(muscleTone({ group: e.muscle }));
   const fromPublic = () => { setCreate(false); setScope('public'); setSearch(true); };
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); };
+  const toggleSelected = (id) => setSelected((before) => {
+    const next = new Set(before);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  useEffect(() => { if (selecting) stopSelecting(); }, [q, muscle, filters, search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div className="elib">
     <div className="elib-bar">
-      <div className="elib-scope"><Segmented label="Чьи упражнения" value={scope} onChange={setScope} items={SCOPE_ITEMS.map(({ value, mine }) => (
+      <div className="elib-scope"><Segmented label="Чьи упражнения" value={scope} onChange={(value) => { stopSelecting(); setScope(value); }} items={SCOPE_ITEMS.map(({ value, mine }) => (
         { value, label: <span>{mine ? 'Мои' : 'Общие'} <em className="elib-count">{list.filter((e) => !!e.mine === mine).length}</em></span> }
       ))} /></div>
       <button type="button" className="elib-ib" aria-label={search ? 'Закрыть поиск' : 'Поиск упражнений'} aria-pressed={search} onClick={() => { setSearch(!search); if (search) setQ(''); haptic(); }}>{search ? <IconClose size={20} /> : <IconSearch size={20} />}</button>
@@ -74,11 +84,12 @@ export default function ExerciseList({ list, muscles, hiddenCount = 0, onOpen, o
       {chips.map(([value, title]) => <button type="button" key={value} aria-pressed={muscle === value} className={'chip elib-chip ' + (value === '—' ? '' : toneOf({ muscle: value })) + (muscle === value ? ' chip--active' : '')} onClick={() => { setMuscle(muscle === value ? '' : value); haptic(); }}>
         <span className="elib-dot" aria-hidden="true">{value === 'Кардио' ? <IconHeart size={13} /> : <IconBody size={13} />}</span>{title}
       </button>)}
+      {scope === 'mine' && shown.length > 0 && <SelectButton active={selecting} onClick={() => selecting ? stopSelecting() : setSelecting(true)} />}
     </div>
     {shown.map((e) => {
       const machines = (e.machines || []).length;
       const cover = coverOf(e.media, (import.meta.env && import.meta.env.BASE_URL) || '/', mediaUrl);
-      const card = <button type="button" className={'elib-card ' + toneOf(e)} onClick={() => { onOpen(e.id); haptic(); }}>
+      const card = <button type="button" className={'elib-card ' + toneOf(e)} onClick={() => { selecting ? toggleSelected(e.id) : onOpen(e.id); haptic(); }}>
         <span className={'elib-cover' + (cover ? ' elib-cover--photo' : '')} aria-hidden="true">
           {cover?.type === 'clip' ? <ClipCover src={cover.src} /> : cover ? <img className="elib-cover__img" src={cover.src} alt="" loading="lazy" draggable="false" /> : (e.muscle === 'Кардио' ? <IconHeart size={28} /> : <IconBody size={28} />)}
           {e.media && <span className="elib-cover__play"><IconPlay size={10} /></span>}
@@ -91,10 +102,15 @@ export default function ExerciseList({ list, muscles, hiddenCount = 0, onOpen, o
         <span className="elib-side"><span className="elib-flags">
           <span className={e.media ? 'is-on' : ''} role="img" aria-label={e.media ? 'Есть видео' : 'Нет видео'}><IconPlay size={15} /></span>
           <span className={String(e.setup || '').trim() ? 'is-on' : ''} role="img" aria-label={String(e.setup || '').trim() ? 'Есть техника' : 'Нет техники'}><IconList size={15} /></span>
-        </span><span className="elib-free">{e.common ? 'общее' : ''}</span></span>
+        </span><ShareBadge item={e} /><span className="elib-free">{e.common ? 'общее' : ''}</span></span>
       </button>;
+      if (selecting && e.mine) return <div key={e.id} className="elib-swipe library-select-row">
+        <SelectBox selected={selected.has(e.id)} label={`Выбрать «${e.name}»`} onToggle={() => toggleSelected(e.id)} />
+        {card}
+      </div>;
       return onDelete ? <SwipeRow key={e.id} className="elib-swipe" label={(e.common ? 'Убрать «' : 'Удалить «') + e.name + '»'} actionText={e.common ? 'Убрать' : 'Удалить'} onDelete={() => onDelete(e)}>{card}</SwipeRow> : <React.Fragment key={e.id}>{card}</React.Fragment>;
     })}
+    <ShareSelectionDock kind="exercise" ids={[...selected]} onCancel={stopSelecting} onDone={() => { stopSelecting(); onShareChanged?.(); }} />
     {all.length > LIMIT && <p className="small muted">Показаны первые {LIMIT} — уточните поиск.</p>}
     {!shown.length && <>
       <Empty icon={IconSearch}

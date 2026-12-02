@@ -730,6 +730,7 @@ function Exercises() {
         onBack={back}
         onEdit={() => setForm(true)}
         onChanged={(saved) => { setOpen(saved.id); reload(); }}
+        onShareChanged={reload}
         onOpen={(id) => { setTrail([...trail, open]); setOpen(id); window.scrollTo?.(0, 0); }}
         onRemove={() => { remove(current); setOpen(null); }}
       />
@@ -752,6 +753,7 @@ function Exercises() {
         onDelete={remove}
         onSimilar={() => setShowSimilar(true)}
         onHidden={() => setShowHidden(true)}
+        onShareChanged={reload}
       />
       {del.bar}
     </>
@@ -771,14 +773,14 @@ function Machines() {
   useBackGesture(() => { setOpen(''); setFailure(null); }, !form && !!open);
   useReturnScroll(!!(open || form));
 
-  const del = usePendingDelete((m) => apiMutate('library.machine.delete', { uid: m.uid }), { onDone: reload, onError: setFailure });
+  const del = usePendingDelete((m) => apiMutate('library.machine.delete', { uid: m.uid, catalogId: m.catalogId }), { onDone: reload, onError: setFailure });
 
   if (loading) return <Loading lead={false} rows={5} />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
 
-  const list = (data.machines || []).filter((m) => !del.hidden(m.uid));
+  const list = (data.machines || []).filter((m) => !del.hidden(m.catalogId || m.uid));
   const exercises = data.exercises || [];
-  const machine = open ? list.find((item) => item.uid === open) : null;
+  const machine = open ? list.find((item) => String(item.catalogId || item.uid) === String(open)) : null;
 
   if (form) {
     return (
@@ -788,7 +790,7 @@ function Machines() {
           machine={form.machine}
           kind={form.kind}
           canDelete={!form.machine || !!data.owner || !!form.machine.mine}
-          onDone={(saved) => { setForm(null); if (saved) { setOpen(saved.uid || open); reload(); } }}
+          onDone={(saved) => { setForm(null); if (saved) { setOpen(saved.catalogId || saved.uid || open); reload(); } }}
         />
       </>
     );
@@ -803,6 +805,7 @@ function Machines() {
         await apiMutate(attached.has(exercise.id) ? 'library.exercise.machine.delete' : 'library.exercise.machine.attach', {
           exerciseId: exercise.id,
           uid: machine.uid,
+          catalogId: machine.catalogId,
         });
         haptic('success');
         reload();
@@ -813,13 +816,14 @@ function Machines() {
       }
     };
 
-    return <>{del.bar}<MachineView initialSheet={machineSheet} key={machine.uid} machine={machine} owner={!!data.owner} exercises={exercises}
+    return <>{del.bar}<MachineView initialSheet={machineSheet} key={machine.catalogId || machine.uid} machine={machine} owner={!!data.owner} exercises={exercises}
       onBack={() => { setOpen(''); setFailure(null); }} onEdit={() => setForm({ machine })}
-      onDelete={() => { del.remove(machine.uid, machine, 'Карточка удалена'); setOpen(''); }}
+      onDelete={() => { del.remove(machine.catalogId || machine.uid, machine, 'Карточка удалена'); setOpen(''); }}
+      onShareChanged={reload}
       onToggle={toggle} busy={busyExercise} failure={failure} /></>;
   }
 
-  return <>{del.bar}{failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}<MachineList onExercises={(uid) => { setMachineSheet('attach'); setOpen(uid); }} onDelete={(m) => del.remove(m.uid, m, 'Карточка удалена')} state={listState} setState={setListState} list={list} onOpen={(uid) => { setMachineSheet(''); setOpen(uid); }} onCreate={(kind) => setForm({ machine: null, kind })} /></>;
+  return <>{del.bar}{failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}<MachineList onExercises={(id) => { setMachineSheet('attach'); setOpen(id); }} onDelete={(m) => del.remove(m.catalogId || m.uid, m, 'Карточка удалена')} state={listState} setState={setListState} list={list} onOpen={(id) => { setMachineSheet(''); setOpen(id); }} onCreate={(kind) => setForm({ machine: null, kind })} onShareChanged={reload} /></>;
 }
 
 /**

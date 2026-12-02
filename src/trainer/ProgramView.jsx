@@ -290,7 +290,7 @@ export default function ProgramView({ id, onBack, onEdit, onAssign, onCopied, on
             <Toggle on={!!t.forClients} icon={<IconEye size={18} />} onChange={(v) => setFlag({ forClients: v })}>Видят клиенты</Toggle>
             <Toggle on={!!t.isPublic} icon={<IconUsers size={18} />} onChange={(v) => setFlag({ isPublic: v })}>Общая для всех</Toggle>
           </div>
-          <LibraryShare kind="template" id={t.id} variant="inline" />
+          <LibraryShare kind="template" id={t.id} category="program" variant="inline" onChanged={reload} />
         </>
       )}
       {failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}

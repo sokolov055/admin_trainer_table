@@ -25,7 +25,7 @@ function Steps({ items }) {
 const MEDIA_CAPTION = { animation: 'Анимация', clip: 'Ролик с манекеном' };
 
 /** Карточка упражнения: только просмотр, правка — кнопкой «Изменить» внизу */
-export default function ExerciseCardView({ exercise: e, owner, all, onBack, onEdit, onOpen, onChanged, onRemove }) {
+export default function ExerciseCardView({ exercise: e, owner, all, onBack, onEdit, onOpen, onChanged, onShareChanged, onRemove }) {
   const [menu, setMenu] = useState(false);
   const steps = linesOf(e.notes);
   const mistakes = linesOf(e.mistakes);
@@ -42,7 +42,7 @@ export default function ExerciseCardView({ exercise: e, owner, all, onBack, onEd
       <h2 className="elib-hero__name">{e.name}</h2>
       <dl className="elib-stats">{cardFacts(e).map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
     </section>
-    {e.mine && <LibraryShare kind="exercise" id={e.id} variant="inline" />}
+    {e.mine && <LibraryShare kind="exercise" id={e.id} variant="inline" onChanged={onShareChanged} />}
 
     {e.media
       ? <div className="elib-media"><Media media={e.media} />{MEDIA_CAPTION[e.media.kind] && <span className="elib-media__cap">{MEDIA_CAPTION[e.media.kind]}</span>}</div>

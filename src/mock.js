@@ -1276,6 +1276,10 @@ const demoLibraryTrainers = [
   { id: 22, name: 'Андрей' },
   { id: 23, name: 'Кира' },
 ];
+const demoSharedWith = (kind, id) => {
+  const selected = demoLibraryShares.get(kind + ':' + id) || new Set();
+  return demoLibraryTrainers.filter((trainer) => selected.has(trainer.id)).map(({ id: trainerId, name }) => ({ id: trainerId, name }));
+};
 // Похожие упражнения объединены (демо): группа больше не показывается
 let demoMerged = false;
 
@@ -1343,7 +1347,7 @@ function demoTemplateCard(t, withBlocks) {
   const weekSessions = length
     ? Array.from({ length }, (_, w) => sessions(t.blocks.filter((b) => (Number(b.week) || 1) === w + 1)))
     : [t.blocks.length];
-  const card = { ...t, workouts: t.blocks.length, exercises, weekSessions, ...(t.mine && t.kind === 'program' ? { clients: DEMO_TEMPLATE_USERS[t.id] || [] } : {}) };
+  const card = { ...t, workouts: t.blocks.length, exercises, weekSessions, sharedWith: demoSharedWith('template', t.id), ...(t.mine && t.kind === 'program' ? { clients: DEMO_TEMPLATE_USERS[t.id] || [] } : {}) };
   // Тренировка в списке (25.11.2026): первые упражнения без картинок — значок группы мышц
   if (t.kind === 'workout') card.thumbs = t.blocks.flatMap((b) => b.exercises).slice(0, 4).map((e) => ({ id: 0, name: e.name, shortName: e.name, media: null, muscles: null, machines: [] }));
   if (!withBlocks) delete card.blocks;
@@ -1958,6 +1962,10 @@ const MOCK = {
   'dishes.list': () => ({
     dishes: RECIPES_DEMO.map((r, i) => ({
       ...r,
+      scope: 'mine',
+      shareable: true,
+      editable: true,
+      sharedWith: demoSharedWith('dish', r.id),
       items: r.items,
       minutes: 20 + (i % 4) * 10,
       steps: ['Подготовьте продукты.', 'Приготовьте по привычному рецепту.', 'Подавайте тёплым.'],
@@ -2689,6 +2697,7 @@ const MOCK = {
   'library.machines': () => ({
     machines: demoMachines.map((m) => ({
       ...m,
+      sharedWith: demoSharedWith('machine', m.uid),
       kind: m.kind === 'equipment' ? 'equipment' : 'machine',
       photos: m.photos || (m.photo ? [m.photo] : []),
       mine: true,
@@ -2733,13 +2742,17 @@ const MOCK = {
       .map((id) => demoExercises.find((x) => x.id === id)).filter(Boolean).map((x) => ({ id: x.id, name: x.name }));
     return { exercise: { ...e } };
   },
-  'library.exercises': (params = {}) => ({
-    // uses — сколько раз тренер ставил (лист «＋ Упражнения», «Недавние»)
-    exercises: demoExercises.filter((e) => demoHidden.has(e.id) === !!params.hidden).map((e) => ({ uses: DEMO_USES[e.id] || 0, ...e, ...demoMuscles(e.name) })),
-    muscles: DEMO_MUSCLES,
-    hiddenCount: demoHidden.size,
-    owner: true,
-  }),
+  'library.exercises': (params = {}) => {
+    const ownDemo = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mockOwnExercise') === '1';
+    const exercises = demoExercises.filter((e) => demoHidden.has(e.id) === !!params.hidden).map((e, i) => ({
+      uses: DEMO_USES[e.id] || 0,
+      ...e,
+      ...(ownDemo && i === 0 ? { mine: true, common: false } : {}),
+      sharedWith: demoSharedWith('exercise', e.id),
+      ...demoMuscles(e.name),
+    }));
+    return { exercises, muscles: DEMO_MUSCLES, hiddenCount: demoHidden.size, owner: true };
+  },
   'library.exercise.save': (params) => {
     const existing = demoExercises.find((e) => e.id === Number(params.id));
     const extras = { shortName: params.shortName ?? existing?.shortName ?? '', mistakes: params.mistakes ?? existing?.mistakes ?? '', contentOk: params.contentOk ?? false, setup: params.setup ?? existing?.setup ?? '', setupOk: params.setupOk ?? existing?.setupOk ?? false, primaryEquipmentUid: params.primaryEquipmentUid ?? existing?.primaryEquipmentUid ?? null, track: params.track ?? existing?.track, muscles: params.muscles ?? existing?.muscles, musclesCustom: !!params.muscles, machines: params.machineUids ? params.machineUids.map(uid => demoMachines.find(m => m.uid === uid)).filter(Boolean) : existing?.machines || [] };
@@ -2845,15 +2858,24 @@ const MOCK = {
   },
   'library.template.fromClient': (params) => demoTemplateSave({ kind: params.kind || 'program', title: params.title, goal: params.goal, isPublic: params.isPublic, blocks: demoBlocks }),
   'library.share.get': (params) => {
-    const key = params.kind + ':' + params.id;
-    const selected = demoLibraryShares.get(key) || new Set();
-    return { kind: params.kind, id: String(params.id), selectedCount: selected.size, trainers: demoLibraryTrainers.map((t) => ({ ...t, selected: selected.has(t.id) })) };
+    const ids = params.ids || [params.id];
+    const lists = ids.map((id) => demoLibraryShares.get(params.kind + ':' + id) || new Set());
+    return {
+      kind: params.kind,
+      id: ids.length === 1 ? String(ids[0]) : undefined,
+      ids: ids.map(String),
+      selectedCount: demoLibraryTrainers.filter((t) => lists.every((set) => set.has(t.id))).length,
+      trainers: demoLibraryTrainers.map((t) => {
+        const accessCount = lists.filter((set) => set.has(t.id)).length;
+        return { ...t, accessCount, selected: accessCount === ids.length };
+      }),
+    };
   },
   'library.share.save': (params) => {
-    const key = params.kind + ':' + params.id;
+    const ids = params.ids || [params.id];
     const selected = new Set((params.trainerIds || []).filter((id) => demoLibraryTrainers.some((t) => t.id === Number(id))).map(Number));
-    demoLibraryShares.set(key, selected);
-    return { kind: params.kind, id: String(params.id), selectedCount: selected.size };
+    ids.forEach((id) => demoLibraryShares.set(params.kind + ':' + id, new Set(selected)));
+    return { kind: params.kind, id: ids.length === 1 ? String(ids[0]) : undefined, ids: ids.map(String), selectedCount: selected.size };
   },
   'plan.fromTemplate': (params) => {
     // Как сервер: назначенная программа закрывает заявку клиента на неё (FT-497)

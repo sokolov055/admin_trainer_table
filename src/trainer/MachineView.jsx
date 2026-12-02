@@ -11,7 +11,7 @@ import './machines-lib.css';
 import LibraryShare from './LibraryShare.jsx';
 
 /** FT-819, этап 2: представление; все записи остаются у прежнего API. */
-export default function MachineView({ machine: m, owner, exercises, onBack, onEdit, onDelete, onToggle, busy, failure, initialSheet = '' }) {
+export default function MachineView({ machine: m, owner, exercises, onBack, onEdit, onDelete, onShareChanged, onToggle, busy, failure, initialSheet = '' }) {
   useStickerPack();
   const [sheet, setSheet] = useState(initialSheet);
   const [q, setQ] = useState('');
@@ -27,7 +27,7 @@ export default function MachineView({ machine: m, owner, exercises, onBack, onEd
   return <div className={'mlib-view '+tone}>
     <BackButton onClick={onBack} label="Тренажёры"/>
     <h2 className="mlib-view-title">{m.name}</h2>
-    {m.mine && <LibraryShare kind="machine" id={m.uid} variant="inline" />}
+    {m.mine && <LibraryShare kind="machine" id={m.uid} variant="inline" onChanged={onShareChanged} />}
     {m.originalName && <p className="mlib-desc">{m.originalName}</p>}
     {photos > 0 && <div className="mlib-pinned">
       <PinnedPhoto src={mediaUrl(m.photos?.[0] || m.photo)} pins={steps.flatMap((s,k)=>s.pin ? [{k,p:s.pin}] : [])}

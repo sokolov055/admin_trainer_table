@@ -10,10 +10,12 @@ import './library-share.css';
  * автором; у получателя появляется запись в «Общих», но оригинал остаётся
  * доступен только владельцу для правки.
  */
-export default function LibraryShare({ kind, id, variant = 'button', label = 'Выбранным тренерам', onChanged }) {
+export default function LibraryShare({ kind, id, ids, category, variant = 'button', label = 'Выбранным тренерам', onChanged }) {
+  const itemIds = ids || (id === undefined ? [] : [id]);
   const [open, setOpen] = useState(false);
   const [trainers, setTrainers] = useState(null);
   const [selected, setSelected] = useState(() => new Set());
+  const [keepPartial, setKeepPartial] = useState(() => new Set());
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
@@ -24,10 +26,11 @@ export default function LibraryShare({ kind, id, variant = 'button', label = 'В
     setLoading(true);
     setProblem(null);
     try {
-      const result = await apiMutate('library.share.get', { kind, id }, { quiet: true });
+      const result = await apiMutate('library.share.get', { kind, ids: itemIds, ...(category ? { category } : {}) }, { quiet: true });
       const list = result.trainers || [];
       setTrainers(list);
       setSelected(new Set(list.filter((t) => t.selected).map((t) => t.id)));
+      setKeepPartial(new Set(list.filter((t) => t.accessCount > 0 && !t.selected).map((t) => t.id)));
     } catch (err) {
       setProblem(err);
     } finally {
@@ -36,6 +39,11 @@ export default function LibraryShare({ kind, id, variant = 'button', label = 'В
   };
 
   const toggle = (trainerId) => {
+    setKeepPartial((before) => {
+      const next = new Set(before);
+      next.delete(trainerId);
+      return next;
+    });
     setSelected((before) => {
       const next = new Set(before);
       if (next.has(trainerId)) next.delete(trainerId);
@@ -48,7 +56,7 @@ export default function LibraryShare({ kind, id, variant = 'button', label = 'В
     setBusy(true);
     setProblem(null);
     try {
-      await apiMutate('library.share.save', { kind, id, trainerIds: [...selected] });
+      await apiMutate('library.share.save', { kind, ids: itemIds, trainerIds: [...selected], keepTrainerIds: [...keepPartial], ...(category ? { category } : {}) });
       haptic('success');
       setOpen(false);
       if (onChanged) onChanged();
@@ -65,6 +73,10 @@ export default function LibraryShare({ kind, id, variant = 'button', label = 'В
       <span><b>{label}</b><small>Они смогут сделать свою копию</small></span>
       <IconChevron size={18} className="plib-go" />
     </button>
+  ) : variant === 'bulk' ? (
+    <button type="button" className="button button--primary library-share__bulk" onClick={show} disabled={!itemIds.length}>
+      <IconUsers size={17} />Доступ
+    </button>
   ) : (
     <button type="button" className={variant === 'button' ? 'button button--ghost library-share__button' : 'library-share__opener'} onClick={show}>
       <IconUsers size={18} />
@@ -78,7 +90,11 @@ export default function LibraryShare({ kind, id, variant = 'button', label = 'В
     {open && (
       <Sheet title="Кому открыть" onClose={() => setOpen(false)} locked={busy}>
         <div className="library-share">
-          <p className="small muted">Запись появится у выбранных тренеров в «Общих». Оригинал правите только вы.</p>
+          <p className="small muted">
+            {itemIds.length > 1
+              ? `Доступ применится одинаково ко всем ${itemIds.length} выбранным записям.`
+              : 'Запись появится у выбранных тренеров в «Общих».'} Оригинал правите только вы.
+          </p>
           {loading && <Loading lead={false} rows={3} />}
           {problem && <Note tone="critical">{problem.message || 'Нет связи. Попробуйте ещё раз.'}</Note>}
           {!loading && !problem && trainers && trainers.length === 0 && (
@@ -88,12 +104,15 @@ export default function LibraryShare({ kind, id, variant = 'button', label = 'В
             <div className="library-share__list" role="group" aria-label="Тренеры с доступом">
               {trainers.map((trainer) => {
                 const on = selected.has(trainer.id);
+                const partial = !on && trainer.accessCount > 0;
                 return (
-                  <label className={'library-share__row' + (on ? ' is-on' : '')} key={trainer.id}>
+                  <label className={'library-share__row' + (on ? ' is-on' : partial ? ' is-partial' : '')} key={trainer.id}>
                     <span className="library-share__avatar" aria-hidden="true">{trainer.name.trim().charAt(0).toUpperCase()}</span>
-                    <span className="library-share__name">{trainer.name}</span>
-                    <input type="checkbox" checked={on} disabled={busy} onChange={() => toggle(trainer.id)} />
-                    <span className="library-share__check" aria-hidden="true">{on && <IconCheck size={15} />}</span>
+                    <span className="library-share__name">{trainer.name}<small>
+                      {partial ? `У части записей: ${trainer.accessCount} из ${itemIds.length}` : on ? (itemIds.length > 1 ? `У всех ${itemIds.length} записей` : 'Есть доступ') : 'Нет доступа'}
+                    </small></span>
+                    <input type="checkbox" checked={on} disabled={busy} aria-checked={partial ? 'mixed' : on} onChange={() => toggle(trainer.id)} />
+                    <span className="library-share__check" aria-hidden="true">{on ? <IconCheck size={15} /> : partial ? '−' : null}</span>
                   </label>
                 );
               })}

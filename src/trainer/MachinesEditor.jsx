@@ -215,7 +215,7 @@ export function MachineForm({ exercise = null, machine, onDone, canDelete = true
   const had = machine ? (machine.photos && machine.photos.length ? machine.photos : machine.photo ? [machine.photo] : []) : [];
   const [dropped, setDropped] = useState([]);
   const [added, setAdded] = useState([]); // [{ blob, url }]
-  const [saved, setSaved] = useState({ exerciseId: exercise ? exercise.id : 0, uid: machine ? machine.uid : '' });
+  const [saved, setSaved] = useState({ exerciseId: exercise ? exercise.id : 0, uid: machine ? machine.uid : '', catalogId: machine?.catalogId || 0 });
   // Запись уже могла пройти, даже если фото не загрузились: при выходе
   // каталог должен перечитаться и открыть фактически сохранённый UID.
   const [persisted, setPersisted] = useState(null);
@@ -273,14 +273,14 @@ export function MachineForm({ exercise = null, machine, onDone, canDelete = true
     let result = null;
     try {
       const r = await apiMutate(exercise ? 'library.exercise.machine.save' : 'library.machine.save', {
-        ...(exercise ? { exerciseId: saved.exerciseId } : {}), uid: saved.uid || undefined, name: singleLineName(name), setup, kind, originalName, brand, muscleGroups, setupOk, weightStep,
+        ...(exercise ? { exerciseId: saved.exerciseId } : {}), uid: saved.uid || undefined, catalogId: saved.catalogId || undefined, name: singleLineName(name), setup, kind, originalName, brand, muscleGroups, setupOk, weightStep,
         setupFields: setupFields.map((f) => f.trim()).filter(Boolean),
         setupMeta: meta,
         ...(dropped.length ? { removePhotoUrls: dropped } : {}),
       });
-      result = exercise ? r.exercise : { ...r.machine, uid: r.uid };
+      result = exercise ? r.exercise : { ...r.machine, uid: r.uid, catalogId: r.catalogId };
       setPersisted(result);
-      setSaved({ exerciseId: exercise ? r.exercise.id : 0, uid: r.uid });
+      setSaved({ exerciseId: exercise ? r.exercise.id : 0, uid: r.uid, catalogId: r.catalogId || result.catalogId || 0 });
       setDropped([]);
       // Новые — по одному, по порядку; загруженное уходит из очереди
       for (const a of added) {
@@ -307,7 +307,7 @@ export function MachineForm({ exercise = null, machine, onDone, canDelete = true
     setBusy(true);
     try {
       const r = await apiMutate(exercise ? 'library.exercise.machine.delete' : 'library.machine.delete', {
-        ...(exercise ? { exerciseId: saved.exerciseId } : {}), uid: saved.uid,
+        ...(exercise ? { exerciseId: saved.exerciseId } : {}), uid: saved.uid, catalogId: saved.catalogId || undefined,
       });
       haptic('success');
       onDone(exercise ? r.exercise : null);
@@ -480,10 +480,10 @@ function MachinePicker({ exercise, attached, onDone }) {
   const list = (data && data.machines || []).filter((m) => !used.has(m.uid) && (!normName(q) || normName(m.name).includes(normName(q))));
 
   const attach = async (m) => {
-    setBusy(m.uid);
+    setBusy(String(m.catalogId || m.uid));
     setFailure(null);
     try {
-      const r = await apiMutate('library.exercise.machine.attach', { exerciseId: exercise.id, uid: m.uid });
+      const r = await apiMutate('library.exercise.machine.attach', { exerciseId: exercise.id, uid: m.uid, catalogId: m.catalogId });
       haptic('success');
       onDone(r.exercise);
     } catch (err) {
@@ -502,7 +502,7 @@ function MachinePicker({ exercise, attached, onDone }) {
       {error && <Note tone="critical" icon={IconAlert}>{error.message}<button type="button" className="button button--ghost" onClick={reload}>Повторить</button></Note>}
       {!loading && !error && !list.length && <p className="small muted">Ничего не нашлось. Создайте новый рядом.</p>}
       {list.slice(0, 50).map((m) => (
-        <button type="button" key={m.uid} className="item" disabled={!!busy} onClick={() => attach(m)}>
+        <button type="button" key={m.catalogId || m.uid} className="item" disabled={!!busy} onClick={() => attach(m)}>
           <span className="item__name">{m.name}</span>
           <span className="item__meta">{m.kind === 'equipment' ? 'Оборудование' : 'Тренажёр'}{m.uses.length ? ' · ещё в ' + m.uses.length : ''}</span>
         </button>

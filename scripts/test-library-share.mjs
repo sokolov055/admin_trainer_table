@@ -10,11 +10,12 @@ const calls = [];
 globalThis.__shareApi = async (action, params) => {
   calls.push([action, params]);
   if (action === 'library.share.get') {
+    const count = (params.ids || [params.id]).length;
     return {
       trainers: [
-        { id: 2, name: 'Мария', selected: true },
-        { id: 3, name: 'Андрей', selected: false },
-        { id: 4, name: 'Кира', selected: false },
+        { id: 2, name: 'Мария', accessCount: count, selected: true },
+        { id: 3, name: 'Андрей', accessCount: count > 1 ? 1 : 0, selected: false },
+        { id: 4, name: 'Кира', accessCount: 0, selected: false },
       ],
     };
   }
@@ -78,7 +79,22 @@ test('FT-830: выбирает только отмеченных тренеро�
     await save.props.onClick();
   });
 
-  assert.deepEqual(calls[0], ['library.share.get', { kind: 'template', id: 7 }]);
+  assert.deepEqual(calls[0], ['library.share.get', { kind: 'template', ids: [7] }]);
   assert.deepEqual(calls[1][0], 'library.share.save');
   assert.deepEqual(calls[1][1].trainerIds.sort(), [2, 3]);
+  assert.deepEqual(calls[1][1].keepTrainerIds, []);
+});
+
+test('FT-830: массовый лист показывает частичный доступ отдельно от полного', async () => {
+  let view;
+  await act(async () => { view = renderer.create(React.createElement(LibraryShare, { kind: 'template', ids: [7, 8], variant: 'bulk' })); });
+  const open = view.root.findAllByType('button').find((b) => text(b) === 'Доступ');
+  await act(async () => { await open.props.onClick(); });
+  assert.match(text(view.root), /АндрейУ части записей: 1 из 2/);
+  assert.match(text(view.root), /Доступ применится одинаково ко всем 2 выбранным записям/);
+  await act(async () => {
+    const save = view.root.findAllByType('button').find((b) => text(b) === 'Сохранить доступ');
+    await save.props.onClick();
+  });
+  assert.deepEqual(calls.at(-1)[1].keepTrainerIds, [3], 'частичный доступ остаётся до явного переключения');
 });

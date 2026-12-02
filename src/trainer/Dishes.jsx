@@ -25,6 +25,7 @@ import FoodCatalog from './FoodCatalog.jsx';
 import './programs-lib.css';
 import './dishes-lib.css';
 import LibraryShare from './LibraryShare.jsx';
+import { ShareBadge, SelectButton, SelectBox, ShareSelectionDock } from './library-selection.jsx';
 
 /**
  * Блюда для рациона клиентов (Шаблоны → Блюда).
@@ -93,6 +94,10 @@ function DishList() {
   const [sheet, setSheet] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [failure, setFailure] = useState(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); };
+  useEffect(() => { if (selecting) stopSelecting(); }, [status, meal, q, filters, searching]); // eslint-disable-line react-hooks/exhaustive-deps
   // Из карточки блюда — обратно на то же место списка
   useReturnScroll(!!(open || editing));
 
@@ -127,6 +132,11 @@ function DishList() {
   const count = (s) => scoped.filter((d) => d.status === s).length;
   const inStatus = scoped.filter((d) => d.status === status);
   const shown = shownDishes(inStatus, { q, meal, filters });
+  const toggleSelected = (id) => setSelected((before) => {
+    const next = new Set(before);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
 
   const changeStatus = async (d, next) => {
     setBusyId(d.id);
@@ -159,7 +169,7 @@ function DishList() {
           { value: 'common', label: <>Общие<em className="plib-count">{dishes.filter((d) => scopeOf(d) === 'common').length}</em></> },
         ]}
         value={scope}
-        onChange={(value) => { setScope(value); haptic(); }}
+        onChange={(value) => { stopSelecting(); setScope(value); haptic(); }}
         label="Чьи записи"
         track
       />
@@ -178,6 +188,9 @@ function DishList() {
       <div className="dish-actions">
         {status === 'draft' && count('draft') > 0 && (
           <p className="library__hint--lead dish-hint">Черновики клиенты не видят.</p>
+        )}
+        {scope === 'mine' && shown.some((d) => d.shareable !== false) && (
+          <SelectButton active={selecting} onClick={() => selecting ? stopSelecting() : setSelecting(true)} />
         )}
         <button type="button" className="plib-ib" aria-label={searching ? 'Закрыть поиск' : 'Поиск блюд'} aria-pressed={searching}
           onClick={() => { haptic(); if (searching) setQ(''); setSearching(!searching); }}>
@@ -225,16 +238,21 @@ function DishList() {
 
       {shown.map((d, i) => {
         const card = (
-          <button type="button" className="plib-card" style={{ '--i': Math.min(i, 8) }} onClick={() => { setOpen(d.id); haptic(); }}>
+          <button type="button" className="plib-card" style={{ '--i': Math.min(i, 8) }} onClick={() => { selecting && d.shareable !== false ? toggleSelected(d.id) : setOpen(d.id); haptic(); }}>
             <DishCard d={d} />
           </button>
         );
+        if (selecting && d.shareable !== false) return <div key={d.id} className="plib-row library-select-row">
+          <SelectBox selected={selected.has(d.id)} label={`Выбрать «${d.name}»`} onToggle={() => toggleSelected(d.id)} />
+          {card}
+        </div>;
         return (
           <SwipeRow key={d.id} className="plib-row plib-swipe" disabled={busyId === d.id} extra={d.editable === false ? null : swipeExtra(d)}>
             {card}
           </SwipeRow>
         );
       })}
+      <ShareSelectionDock kind="dish" ids={[...selected]} onCancel={stopSelecting} onDone={() => { stopSelecting(); reload(); }} />
 
       {sheet === 'filter' && (
         <DishFilterSheet dishes={inStatus} q={q} meal={meal} filters={filters}
@@ -375,6 +393,7 @@ function DishCard({ d }) {
         )}
       </span>
       <span className="plib-side">
+        <ShareBadge item={d} />
         <span className="plib-flags">
           <span className={d.status === 'published' ? 'is-on' : ''} title={d.status === 'published' ? 'Видят клиенты' : 'Клиенты не видят'}><IconEye size={15} /></span>
         </span>
@@ -448,7 +467,7 @@ function DishView({ dish, onBack, onEdit, onCopy, onChanged }) {
           <div className="library__actions">
             {mine ? <>
               <button className="button button--primary" onClick={() => onEdit('recipe')}>Изменить рецепт</button>
-              {shareable && <LibraryShare kind="dish" id={dish.id} />}
+              {shareable && <LibraryShare kind="dish" id={dish.id} onChanged={onChanged} />}
             </> : (
               <button className="button button--primary" onClick={() => onCopy('recipe')}><IconCopy size={17} />К себе</button>
             )}
@@ -510,7 +529,7 @@ function DishView({ dish, onBack, onEdit, onCopy, onChanged }) {
             {dish.status !== 'hidden'
               ? <button className="button button--ghost" disabled={busy} onClick={() => setStatus('hidden')}>Скрыть</button>
               : <button className="button button--ghost" disabled={busy} onClick={() => setStatus('draft')}>В черновики</button>}
-            {shareable && <LibraryShare kind="dish" id={dish.id} />}
+            {shareable && <LibraryShare kind="dish" id={dish.id} onChanged={onChanged} />}
           </> : (
             <button className="button button--primary" disabled={busy} onClick={() => onCopy('dish')}><IconCopy size={17} />К себе</button>
           )}

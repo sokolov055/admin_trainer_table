@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useData } from '../useData.js';
 import { apiMutate } from '../api.js';
 import { haptic } from '../telegram.js';
@@ -14,6 +14,7 @@ import {
   goalLook, daysOf, LEVEL_TONE, NO_FILTERS, filterCount, shownPrograms, filterValues, initials, avatarTone,
 } from './program-list-model.js';
 import './programs-lib.css';
+import { ShareBadge, SelectButton, SelectBox, ShareSelectionDock } from './library-selection.jsx';
 
 /**
  * Список программ «Библиотеки» (макет templates-programs-mockup, согласован
@@ -95,6 +96,7 @@ function ProgramCard({ t }) {
             <span className={t.forClients ? 'is-on' : ''} title={t.forClients ? 'Видят ваши клиенты' : 'Клиенты не видят'}><IconEye size={15} /></span>
             <span className={t.isPublic ? 'is-on' : ''} title={t.isPublic ? 'Общая для тренеров' : 'Только у вас'}><IconUsers size={15} /></span>
           </span>
+          <ShareBadge item={t} />
           {(t.clients || []).length ? <Avatars people={t.clients} /> : <span className="plib-free">свободна</span>}
         </span>
       )}
@@ -284,6 +286,8 @@ export default function ProgramList({ list, scope, onScope, failure, onOpen, onA
   const [goal, setGoal] = useState('');
   const [filters, setFilters] = useState(NO_FILTERS);
   const [sheet, setSheet] = useState(null); // 'filter' | 'new'
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
 
   const all = list.data ? list.data.templates : [];
   const counts = list.data && list.data.counts;
@@ -292,12 +296,22 @@ export default function ProgramList({ list, scope, onScope, failure, onOpen, onA
   const shown = shownPrograms(all, opts).filter((t) => !hidden(t.id));
   const active = filterCount(filters);
   const reset = () => { setQ(''); setGoal(''); setFilters(NO_FILTERS); };
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); };
+  const toggleSelected = (id) => setSelected((before) => {
+    const next = new Set(before);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  useEffect(() => { if (selecting) stopSelecting(); }, [q, goal, filters, searching]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="plib">
-      <ListBar label="Чьи программы" scope={scope} onScope={onScope} counts={counts} q={q} setQ={setQ} searching={searching} setSearching={setSearching}
+      <ListBar label="Чьи программы" scope={scope} onScope={(next) => { stopSelecting(); onScope(next); }} counts={counts} q={q} setQ={setQ} searching={searching} setSearching={setSearching}
         searchPlaceholder="Название или цель" addLabel="Новая программа" onAdd={() => setSheet('new')} />
-      <GoalChips active={active} onFilters={() => setSheet('filter')} goals={goals} goal={goal} onGoal={setGoal} />
+      <div className="library-chips-row">
+        <GoalChips active={active} onFilters={() => setSheet('filter')} goals={goals} goal={goal} onGoal={setGoal} />
+        {scope === 'mine' && shown.length > 0 && <SelectButton active={selecting} onClick={() => selecting ? stopSelecting() : setSelecting(true)} />}
+      </div>
 
       {failure && <Note tone="critical" icon={IconAlert}>{failure.message}</Note>}
       {list.loading && <Loading lead={false} rows={3} />}
@@ -317,10 +331,14 @@ export default function ProgramList({ list, scope, onScope, failure, onOpen, onA
 
       {shown.map((t, i) => {
         const card = (
-          <button type="button" className="plib-card" style={{ '--i': Math.min(i, 8) }} onClick={() => { haptic(); onOpen(t); }}>
+          <button type="button" className="plib-card" style={{ '--i': Math.min(i, 8) }} onClick={() => { haptic(); selecting ? toggleSelected(t.id) : onOpen(t); }}>
             <ProgramCard t={t} />
           </button>
         );
+        if (selecting && t.mine) return <div key={t.id} className="plib-row library-select-row">
+          <SelectBox selected={selected.has(t.id)} label={`Выбрать «${t.title}»`} onToggle={() => toggleSelected(t.id)} />
+          {card}
+        </div>;
         if (!t.mine) return <div key={t.id} className="plib-row">{card}</div>;
         return (
           <SwipeRow key={t.id} className="plib-row plib-swipe" label={`Удалить «${t.title}»`} onDelete={() => onRemove(t)}
@@ -329,6 +347,7 @@ export default function ProgramList({ list, scope, onScope, failure, onOpen, onA
           </SwipeRow>
         );
       })}
+      <ShareSelectionDock kind="template" category="program" ids={[...selected]} onCancel={stopSelecting} onDone={() => { stopSelecting(); list.reload(); }} />
       {bar}
 
       {sheet === 'filter' && <FilterSheet list={all} filters={filters} onChange={setFilters} onClose={() => setSheet(null)} count={shownPrograms(all, { q, goal, filters }).length} />}
