@@ -18,36 +18,53 @@ before(async () => {
 }, { timeout: 180000 });
 after(async () => { await browser?.close(); if (server) await new Promise(resolve => server.close(resolve)); });
 
-async function open(width) {
+async function open(width, scheme = 'light') {
   const page = await browser.newPage({ viewport: { width, height: 844 }, locale: 'ru-RU', reducedMotion: 'reduce' });
   page.errors = [];
   page.on('pageerror', e => page.errors.push(e.message));
-  await page.addInitScript(() => localStorage.setItem('auth_token_v1', 'demo-session'));
+  await page.addInitScript(scheme => { localStorage.setItem('auth_token_v1', 'demo-session'); localStorage.setItem('app_theme_v1', scheme); }, scheme);
+  await page.route('**/shop/img?*', route => route.fulfill({ path: '/tmp/ft842-photo.webp', contentType: 'image/webp' }));
   await page.goto(origin);
   await page.getByRole('button', { name: 'Питание', exact: true }).click();
   return page;
 }
 const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
-for (const width of [320, 390]) {
-  test(`FT-842: товар ВкусВилла находится, подтверждается и попадает в дневник · ${width}px`, { timeout: 120000 }, async () => {
-    const page = await open(width);
+for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
+  test(`FT-842: товар ВкусВилла находится, подтверждается и попадает в дневник · ${width}px ${scheme}`, { timeout: 120000 }, async () => {
+    const page = await open(width, scheme);
     await page.getByRole('button', { name: 'Добавить в обед', exact: true }).click();
     await page.getByLabel('Поиск продуктов и блюд').fill('творог');
     await page.getByRole('button', { name: 'Проверить: Творог 5%, 400 г · ВкусВилл', exact: true }).click();
-    const sheet = page.getByRole('dialog', { name: 'Продукты ВкусВилла' });
+    const sheet = page.getByRole('dialog', { name: 'Товар' });
     // Цифры магазина подставлены, но запись требует подтверждения клиента
-    assert.equal(await sheet.getByLabel('Ккал').inputValue(), '121');
-    assert.match(await sheet.innerText(), /Сверьте все цифры с упаковкой/);
+    assert.match(await sheet.innerText(), /484/);
+    assert.equal(await sheet.getByRole('button', { pressed: true }).count(), 2);
+    await sheet.getByRole('button', { name: 'Увеличить количество' }).click();
+    assert.match(await sheet.innerText(), /968/);
+    await sheet.getByRole('button', { name: 'Уменьшить количество' }).click();
+    await sheet.getByRole('button', { name: /МОЖАЙСКИЙ/ }).click();
+    assert.match(await sheet.innerText(), /470/);
+    await sheet.getByRole('button', { name: /НИКОН/ }).click();
+    assert.equal(await sheet.locator('img').evaluate(img => img.complete && img.naturalWidth > 0), true);
+    await sheet.getByRole('button', { name: 'Поправить цифры' }).click();
+    assert.equal(await sheet.getByLabel('Ккал', { exact: true }).inputValue(), '121');
+    assert.match(await sheet.innerText(), /Сверьте с упаковкой/);
     assert.ok(await noOverflow(page));
-    await page.screenshot({ path: join(shots, `ft842-product-${width}.png`) });
-    await sheet.getByRole('button', { name: 'Использовать продукт', exact: true }).click();
+    await sheet.getByRole('button', { name: 'Поправить цифры' }).click();
+    await page.screenshot({ path: join(shots, `ft842-product-${width}-${scheme}.png`) });
+    await sheet.getByRole('button', { name: 'Добавить в обед · 484 ккал', exact: true }).click();
+    await sheet.waitFor({ state: 'hidden' });
+    assert.match(await page.locator('.nt-meal--lunch').innerText(), /Творог 5%, 400 г/);
+    await page.reload();
+    await page.getByRole('button', { name: 'Питание', exact: true }).click();
+    await page.locator('.nt-meal--lunch').getByText(/Творог 5%, 400 г/).waitFor();
     assert.deepEqual(page.errors, []);
     await page.close();
   });
 
-  test(`FT-842: список покупок собирается в корзину ВкусВилла · ${width}px`, { timeout: 120000 }, async () => {
-    const page = await open(width);
+  test(`FT-842: список покупок собирается в корзину ВкусВилла · ${width}px ${scheme}`, { timeout: 120000 }, async () => {
+    const page = await open(width, scheme);
     await page.getByText('Меню', { exact: true }).first().click();
     await page.getByText('На неделю', { exact: true }).first().click();
     await page.getByRole('button', { name: /Список покупок/ }).click();

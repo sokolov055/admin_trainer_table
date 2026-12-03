@@ -209,3 +209,21 @@ export function labelScore(result) {
   if (!result || (result.basis !== '100g' && result.basis !== '100ml')) return 0;
   return 1 + Object.keys(result.fields).length;
 }
+
+// ВкусВилл перечисляет отдельные полные наборы по изготовителям.
+// Здесь нет OCR-коррекций: берём буквальные цифры и группируем совпадения.
+export function parseLabelVariants(text) {
+  const source = String(text || '').replace(/<br\s*\/?\s*>/gi, '\n').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ');
+  const groups = new Map();
+  const pattern = /([^\n]*?)белки\s*([\d.,]+)\s*г\s*,?\s*жиры\s*([\d.,]+)\s*г\s*,?\s*углеводы\s*([\d.,]+)\s*г\s*[;,]?\s*([\d.,]+)\s*ккал/gi;
+  for (const m of source.matchAll(pattern)) {
+    const [p, f, c, kcal] = m.slice(2).map(x => Number(x.replace(',', '.')));
+    if (![p, f, c, kcal].every(Number.isFinite) || p + f + c > 101 || kcal > 1000) continue;
+    const maker = m[1].replace(/^.*(?:100\s*(?:г|мл)\s*)/i, '').replace(/[:;\s]+$/g, '').trim() || 'ВкусВилл';
+    const key = JSON.stringify([kcal, p, f, c]);
+    const previous = groups.get(key);
+    if (previous) { previous.maker += ' · ' + maker; previous.count++; }
+    else groups.set(key, { maker, kcal, p, f, c, count: 1 });
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count);
+}

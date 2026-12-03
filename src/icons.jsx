@@ -708,3 +708,5 @@ export function IconGear({ size = 18 } = {}) {
     </svg>
   );
 }
+
+export const IconStar = p => <Icon {...p}><path d="m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z" /></Icon>;

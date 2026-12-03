@@ -1960,7 +1960,7 @@ const MOCK = {
   'food.add': (params) => ({ food: { id: 99, name: params.name, kcal: Number(params.kcal) || 0, protein: Number(params.protein) || 0, fat: Number(params.fat) || 0, carbs: Number(params.carbs) || 0, piece: Number(params.piece) || 0, unit: params.unit === 'ml' ? 'ml' : 'g', uses: 0 }, existed: false }),
   'food.use': () => ({ ok: true }),
   'shop.search': () => ({ products: [
-    { id: 185, name: 'Творог 5%, 400 г', price: 205, unit: 'шт', weight: { value: 0.4, unit: 'кг' }, nutritionLabel: 'Пищевая и энергетическая ценность в 100 г', nutrition: 'Белки 16 г, жиры 5 г, углеводы 3 г, 121 ккал' },
+    { id: 185, name: 'Творог 5%, 400 г', price: 205, unit: 'шт', weight: { value: 0.4, unit: 'кг' }, nutritionLabel: 'Пищевая и энергетическая ценность в 100 г', rating: { average: 4.8, count: 63284 }, images: ['https://img.vkusvill.ru/pim/images/site/site_BigWebP/d72f5eb8-dc1e-445b-a4a6-a6021868caa5.webp'], nutrition: 'ООО НИКОН: белки 16 г, жиры 5 г, углеводы 3 г; 121 ккал ООО МОЖАЙСКИЙ: белки 15 г, жиры 5 г, углеводы 3.1 г; 117.4 ккал ООО КОСМОЛ: белки 16 г, жиры 5 г, углеводы 3 г; 121 ккал ООО МИЛКЭКСПРЕСС: белки 15 г, жиры 5 г, углеводы 3 г; 117 ккал ООО ПРИВОЛЖСКИЙ: белки 16 г, жиры 5 г, углеводы 3 г; 121 ккал' },
     { id: 186, name: 'Творог 9%, 300 г', price: 168, unit: 'шт', weight: { value: 0.3, unit: 'кг' }, nutritionLabel: 'Пищевая и энергетическая ценность в 100 г', nutrition: 'Белки 16 г, жиры 9 г, углеводы 3 г, 156 ккал' },
   ] }),
   'shop.barcode': () => ({ product: { id: 185, name: 'Творог 5%, 400 г', price: 205, unit: 'шт', weight: null, nutritionLabel: 'Пищевая и энергетическая ценность в 100 г', nutrition: 'Белки 16 г, жиры 5 г, углеводы 3 г, 121 ккал' } }),
