@@ -24,6 +24,7 @@ async function open(width, scheme = 'light') {
   page.on('pageerror', e => page.errors.push(e.message));
   await page.addInitScript(scheme => { localStorage.setItem('auth_token_v1', 'demo-session'); localStorage.setItem('app_theme_v1', scheme); }, scheme);
   await page.route('**/shop/img?*', route => route.fulfill({ path: join(root, decodeURIComponent(route.request().url()).includes('186f701b') ? 'scripts/fixtures/shop-product-2.webp' : 'scripts/fixtures/shop-product.webp'), contentType: 'image/webp' }));
+  await page.context().route('https://vkusvill.ru/**', route => route.fulfill({ body: '<html>Корзина магазина</html>', contentType: 'text/html' }));
   await page.goto(origin);
   await page.getByRole('button', { name: 'Питание', exact: true }).click();
   return page;
@@ -57,7 +58,7 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
     assert.match(await sheet.innerText(), /Сверьте с упаковкой/);
     assert.ok(await noOverflow(page));
     await sheet.getByRole('button', { name: 'Поправить цифры' }).click();
-    await page.screenshot({ path: join(shots, `ft842-product-${width}-${scheme}.png`) });
+    await page.screenshot({ animations: 'disabled', path: join(shots, `ft842-product-${width}-${scheme}.png`) });
     await sheet.getByRole('button', { name: 'Добавить в обед · 484 ккал', exact: true }).click();
     await sheet.waitFor({ state: 'hidden' });
     assert.match(await page.locator('.nt-meal--lunch').innerText(), /Творог 5%, 400 г/);
@@ -70,25 +71,57 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
 
   test(`FT-842: список покупок собирается в корзину ВкусВилла · ${width}px ${scheme}`, { timeout: 120000 }, async () => {
     const page = await open(width, scheme);
+    if (width === 390 && scheme === 'dark') await page.emulateMedia({ reducedMotion: 'no-preference' });
+    try {
     await page.getByText('Меню', { exact: true }).first().click();
     await page.getByText('На неделю', { exact: true }).first().click();
     await page.getByRole('button', { name: /Список покупок/ }).click();
-    await page.getByRole('button', { name: 'Собрать корзину во ВкусВилле', exact: true }).click();
+    await page.setViewportSize({ width, height: 568 });
+    const shoppingAction = page.getByRole('button', { name: 'Собрать корзину во ВкусВилле', exact: true });
+    await shoppingAction.click({ trial: true });
+    const shoppingBox = await shoppingAction.boundingBox();
+    assert.ok(shoppingBox.y >= 0 && shoppingBox.y + shoppingBox.height <= 568);
+    await page.screenshot({ animations: 'disabled', path: join(shots, `ft842-shopping-${width}-${scheme}.png`) });
+    await shoppingAction.click();
     const cart = page.getByRole('dialog', { name: 'Корзина ВкусВилла' });
-    assert.match(await cart.innerText(), /передаются названия продуктов/);
-    // Товары подобраны сами: есть цена и итог
-    await cart.getByText(/Итого ≈/).waitFor();
-    assert.match(await cart.innerText(), /₽/);
+    await cart.locator('.nt-cart-row').first().waitFor();
+    await page.waitForFunction(() => ![...document.querySelectorAll('.nt-cart-missing')].some(x => x.textContent.includes('Ищем…')));
+    assert.match(await cart.innerText(), /Передаём только список товаров/);
     await cart.getByRole('button', { name: /^Заменить: / }).first().click();
-    await cart.getByRole('button', { name: /^Выбрать: / }).first().click();
-    await cart.getByRole('button', { name: 'Создать ссылку на корзину', exact: true }).click();
-    const link = cart.getByRole('link', { name: 'Открыть корзину во ВкусВилле' });
-    assert.equal(await link.getAttribute('href'), 'https://vkusvill.ru/mobile?basket&share=1');
-    assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+    const alternatives = page.getByRole('dialog', { name: /^Заменить: / });
+    await alternatives.getByRole('button', { name: 'Выбрать: Творог зернёный, 200 г', exact: true }).waitFor();
+    await page.screenshot({ animations: 'disabled', path: join(shots, `ft842-alternatives-${width}-${scheme}.png`) });
+    await alternatives.getByRole('button', { name: 'Выбрать: Творог зернёный, 200 г', exact: true }).click();
+    await alternatives.waitFor({ state: 'hidden' });
+    const row = cart.locator('.nt-cart-row').first();
+    const box = await row.locator('.nt-cart-main').boundingBox();
+    await page.mouse.move(box.x + box.width - 8, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 8, box.y + box.height / 2, { steps: 12 });
+    await page.mouse.up();
+    await cart.getByRole('button', { name: 'Вернуть', exact: true }).click();
+    assert.match(await row.innerText(), /Творог зернёный/);
+    const summary = await cart.locator('.nt-cart-summary>strong').innerText();
+    await row.getByRole('button', { name: /^Увеличить:/ }).click();
+    assert.notEqual(await cart.locator('.nt-cart-summary>strong').innerText(), summary);
+    await row.getByRole('button', { name: /^Уменьшить:/ }).click();
+    assert.equal(await cart.locator('.nt-cart-summary>strong').innerText(), summary);
+    await row.dispatchEvent('contextmenu');
+    await page.getByRole('dialog', { name: 'Творог зернёный, 200 г', exact: true }).getByRole('button', { name: 'Убрать', exact: true }).click();
+    await cart.getByRole('button', { name: 'Вернуть', exact: true }).click();
+    await page.setViewportSize({ width, height: 568 });
+    const openCart = cart.getByRole('button', { name: /^Открыть во ВкусВилле/ });
+    const actionBox = await openCart.boundingBox();
+    assert.ok(actionBox.y >= 0 && actionBox.y + actionBox.height <= 568);
     assert.ok(await noOverflow(page));
-    await page.screenshot({ path: join(shots, `ft842-cart-${width}.png`) });
+    await page.screenshot({ animations: 'disabled', path: join(shots, `ft842-cart-${width}-${scheme}.png`) });
+    const popupPromise = page.waitForEvent('popup');
+    await openCart.click();
+    const popup = await popupPromise;
+    await popup.waitForURL('https://vkusvill.ru/mobile?basket&share=1');
+    await popup.close();
     assert.deepEqual(page.errors, []);
-    await page.close();
+    } catch (e) { console.error(e); throw e; } finally { await page.close(); }
   });
 }
 
@@ -110,7 +143,7 @@ for (const width of [320, 390]) {
     assert.equal(await recipe.getByLabel('Граммы: Творог 5%, 400 г', { exact: true }).inputValue(), '110');
     assert.ok(await noOverflow(page));
     assert.deepEqual(page.errors, []);
-    await page.screenshot({ path: join(shots, `ft842-review-recipe-${width}.png`) });
+    await page.screenshot({ animations: 'disabled', path: join(shots, `ft842-review-recipe-${width}.png`) });
     await page.close();
   });
 }
@@ -131,7 +164,7 @@ test('FT-842: поиск не скачет при изменении запро�
     }
   }
   assert.ok(await noOverflow(page));
-  await page.screenshot({ path: join(shots, 'ft842-stable-search-390.png') });
+  await page.screenshot({ animations: 'disabled', path: join(shots, 'ft842-stable-search-390.png') });
   assert.deepEqual(page.errors, []);
   await page.close();
 });
@@ -156,7 +189,7 @@ test('FT-842: сохранённый товар из общего поиска �
   await card.getByLabel('Дата записи').fill('2026-12-02');
   await card.getByRole('button', { name: 'Граммы', exact: true }).click();
   await card.getByRole('button', { name: 'Поправить цифры' }).click();
-  await page.screenshot({ path: join(shots, 'ft842-unified-card-390.png') });
+  await page.screenshot({ animations: 'disabled', path: join(shots, 'ft842-unified-card-390.png') });
   await card.getByRole('button', { name: 'Добавить в ужин · 468 ккал', exact: true }).click();
   await card.waitFor({ state: 'hidden' });
   assert.deepEqual(page.errors, []);
@@ -175,12 +208,12 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
     assert.equal(await picker.evaluate(el => { const own = el.querySelector('.diary-catalog-row'), shop = el.querySelector('.nt-search-row'); return !!(own.compareDocumentPosition(shop) & Node.DOCUMENT_POSITION_FOLLOWING); }), true);
     assert.equal(await picker.locator('.nt-search-photo').first().boundingBox().then(b => b.width), 44);
     assert.ok(await noOverflow(page));
-    await page.screenshot({ path: join(shots, `ft842-search-${width}-${scheme}.png`) });
+    await page.screenshot({ animations: 'disabled', path: join(shots, `ft842-search-${width}-${scheme}.png`) });
     await page.getByRole('radio', { name: /Блюда/ }).click();
     await picker.locator('.diary-catalog-row').filter({ hasText: 'Творог с ягодами и мёдом' }).waitFor();
     const dishNames = await picker.locator('.diary-catalog-row strong').allTextContents();
     assert.ok(dishNames.length > 0 && dishNames.every(name => name.trim() && !name.includes('undefined')));
-    await page.screenshot({ path: join(shots, `ft842-dishes-review-${width}-${scheme}.png`) });
+    await page.screenshot({ animations: 'disabled', path: join(shots, `ft842-dishes-review-${width}-${scheme}.png`) });
     assert.equal(await picker.locator('.nt-search-row').count(), 0);
     assert.equal(await picker.getByRole('region', { name: 'ВкусВилл' }).count(), 0);
     await page.getByRole('radio', { name: 'Продукты', exact: true }).click();

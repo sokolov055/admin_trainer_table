@@ -1,65 +1,107 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { apiPublic } from '../api.js';
+import { loadApiConfig } from '../apiConfig.js';
 import { Sheet, Note } from '../ui.jsx';
+import { IconCheck, IconHelp, IconMinus, IconPlus, IconTrash } from '../icons.jsx';
 import { ErrorNote } from './diary-ui.jsx';
-
+import { foodEmoji } from './today-model.js';
+import { parseLabelVariants } from './label-model.js';
+import { packsFor, cartTotal, changeCartItem } from './shop-cart-model.js';
+import './shop-cart.css';
+import { prepareCartWindow } from './shop-cart-link.js';
+import { ProductPicker } from './ProductPicker.jsx';
 const MAX_ROWS = 30;
-const packGrams = p => !p?.weight ? 0 : p.weight.unit === 'кг' || p.weight.unit === 'л' ? p.weight.value * 1000 : p.weight.unit === 'г' || p.weight.unit === 'мл' ? p.weight.value : 0;
-// Сколько упаковок нужно на граммы из списка; без веса упаковки — одна
-const packsFor = (grams, p) => { const g = packGrams(p); return g > 0 ? Math.min(40, Math.max(1, Math.ceil(grams / g))) : 1; };
-const money = value => Math.round(value).toLocaleString('ru-RU') + ' ₽';
-
-// Товары подбираются сами; клиент видит цену и количество и может заменить или убрать любой.
-export function ShopCart({ rows, onClose }) {
-  const list = rows.slice(0, MAX_ROWS);
-  const [items, setItems] = useState(() => list.map(() => ({ status: 'loading', product: null, quantity: 1, options: null }))), [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false), [link, setLink] = useState('');
-  const patch = (i, change) => { setItems(old => old.map((x, k) => k === i ? { ...x, ...change } : x)); setLink(''); };
-  const alive = useRef(true);
+const money = v => Math.round(v).toLocaleString('ru-RU') + ' ₽';
+function Photo({ product }) {
+  const [src, setSrc] = useState(''), [failed, setFailed] = useState(false), [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    alive.current = true;
-    (async () => {
-      for (let i = 0; i < list.length && alive.current; i++) {
-        try {
-          const r = await apiPublic('shop.search', { q: list[i].food });
-          const product = (r.products || []).find(p => p.price != null) || null;
-          if (alive.current) patch(i, product ? { status: 'ok', product, quantity: packsFor(list[i].grams, product) } : { status: 'none' });
-        } catch (e) { if (alive.current) patch(i, { status: 'error' }); }
-      }
-    })();
-    return () => { alive.current = false; };
-  }, []);
-  const alternatives = async i => {
-    patch(i, { options: [], optionsBusy: true });
-    try { const r = await apiPublic('shop.analogs', { id: items[i].product.id }); patch(i, { options: r.products || [], optionsBusy: false }); }
-    catch (e) { patch(i, { optionsBusy: false }); setError(e); }
+    let alive = true; setSrc(''); setFailed(false); setLoaded(false);
+    if (product?.images?.[0]) loadApiConfig().then(cfg => { if (alive) setSrc(new URL('/shop/img?u=' + encodeURIComponent(product.images[0]), cfg.apiUrl).href); }).catch(e => { console.error('Фото корзины не загрузилось', e); if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, [product]);
+  return <span className={'nt-cart-photo' + (src && !failed && !loaded ? ' is-loading' : '')} aria-hidden="true">{src && !failed ? <img src={src} alt="" onLoad={() => setLoaded(true)} style={{ opacity: loaded ? 1 : 0 }} onError={() => setFailed(true)} /> : foodEmoji(product?.name || '')}</span>;
+}
+function CartRow({ item, row, replace, remove, quantity, menu }) {
+  const start = useRef(null), moved = useRef(false), [offset, setOffset] = useState(0);
+  const animateRemove = node => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || !node.animate) { remove(); return; }
+    const animation = node.animate([{ transform: `translateX(${offset}px)`, opacity: 1 }, { transform: 'translateX(-100%)', opacity: 0 }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+    animation.finished.then(remove).catch(() => {});
   };
-  const choose = (i, product) => patch(i, { status: 'ok', product, quantity: packsFor(list[i].grams, product), options: null });
-  const picked = items.map((x, i) => ({ ...x, row: list[i] })).filter(x => x.status === 'ok' && x.product);
-  const total = picked.reduce((sum, x) => sum + (x.product.price || 0) * (Number(x.quantity) || 0), 0);
-  const searching = items.some(x => x.status === 'loading');
+  const finish = e => {
+    if (!start.current) return;
+    const width = e.currentTarget.getBoundingClientRect().width;
+    start.current = null;
+    if (offset < -width * .35) { animateRemove(e.currentTarget); return; }
+    setOffset(0);
+  };
+  return <div className="nt-cart-swipe" data-cart-key={row.food}><div className="nt-cart-delete" style={{ opacity: offset < -4 ? 1 : 0 }} aria-hidden="true"><IconTrash size={20} />Убрать</div><div className="nt-cart-row" style={{ transform: `translateX(${offset}px)` }}
+    onPointerDown={e => { if (e.button !== 0 || e.target.closest('.nt-cart-step')) return; start.current = { x: e.clientX, y: e.clientY }; moved.current = false; }}
+    onPointerMove={e => { const s = start.current; if (!s) return; const dx = e.clientX - s.x, dy = e.clientY - s.y; if (!moved.current && Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) { start.current = null; return; } if (dx < -8) { moved.current = true; e.currentTarget.setPointerCapture(e.pointerId); setOffset(Math.max(-e.currentTarget.clientWidth, dx)); } }}
+    onPointerUp={finish} onPointerCancel={() => { start.current = null; setOffset(0); }} onContextMenu={e => { e.preventDefault(); menu(); }}>
+    <button className="nt-cart-main" type="button" aria-label={'Заменить: ' + item.product.name} onClick={() => { if (!moved.current) replace(); }}><Photo product={item.product} /><span><strong>{item.product.name}</strong><b>{money(item.product.price || 0)}</b><small>для: {row.food} · {Math.round(row.grams)} г</small></span></button>
+    <div className="nt-cart-step"><button type="button" aria-label={'Уменьшить: ' + item.product.name} disabled={item.quantity <= 1} onClick={() => quantity(-1)}><IconMinus size={16} /></button><b>{item.quantity}</b><button type="button" aria-label={'Увеличить: ' + item.product.name} disabled={item.quantity >= 40} onClick={() => quantity(1)}><IconPlus size={16} /></button></div>
+  </div></div>;
+}
+export function ShopCart({ rows, homeCount = 0, onClose }) {
+  const list = useRef(rows.slice(0, MAX_ROWS)).current;
+  const [items, setItems] = useState(() => list.map(() => ({ status: 'loading', product: null, quantity: 1 })));
+  const [error, setError] = useState(null), [busy, setBusy] = useState(false), [replacement, setReplacement] = useState(null), [options, setOptions] = useState([]), [optionsBusy, setOptionsBusy] = useState(false), [optionsError, setOptionsError] = useState(null);
+  const [help, setHelp] = useState(false), [context, setContext] = useState(null), [undo, setUndo] = useState(null), [searchIndex, setSearchIndex] = useState(null);
+  const generation = useRef(0), mounted = useRef(false), listNode = useRef(null), positions = useRef(new Map());
+  // После удаления соседние строки занимают новое место через transform, без анимации высоты.
+  useLayoutEffect(() => {
+    const next = new Map(), reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const node of listNode.current?.children || []) {
+      const key = node.dataset.cartKey, top = node.offsetTop, previous = positions.current.get(key);
+      if (!reduced && previous != null && previous !== top && node.animate) node.animate([{ transform: `translateY(${previous - top}px)` }, { transform: 'translateY(0)' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      next.set(key, top);
+    }
+    positions.current = next;
+  }, [items]);
+  const patch = (i, change) => setItems(old => changeCartItem(old, i, change));
+  const searchRow = async i => {
+    patch(i, { status: 'loading' });
+    try { const r = await apiPublic('shop.search', { q: list[i].food }); const product = (r.products || []).find(p => p.price != null); if (mounted.current) patch(i, product ? { status: 'ok', product, quantity: packsFor(list[i].grams, product) } : { status: 'none' }); }
+    catch (e) { console.error('Не удалось подобрать товар', e); if (mounted.current) patch(i, { status: 'error' }); }
+  };
+  useEffect(() => { mounted.current = true; (async () => { for (let i = 0; i < list.length && mounted.current; i++) await searchRow(i); })(); return () => { mounted.current = false; generation.current++; }; }, []);
+  useEffect(() => { if (!undo) return; const timer = setTimeout(() => setUndo(null), 4000); return () => clearTimeout(timer); }, [undo]);
+  const remove = i => { setUndo({ i, item: items[i] }); patch(i, { status: 'removed' }); setContext(null); };
+  const loadOptions = async i => {
+    const seq = ++generation.current; setOptionsBusy(true); setOptionsError(null);
+    try { const r = await apiPublic('shop.analogs', { id: items[i].product.id }); if (seq === generation.current) setOptions((r.products || []).filter(p => p.price != null).slice(0, 6)); }
+    catch (e) { console.error('Не удалось загрузить замены', e); if (seq === generation.current) setOptionsError(e); }
+    finally { if (seq === generation.current) setOptionsBusy(false); }
+  };
+  const openReplace = i => { setReplacement(i); setOptions([]); loadOptions(i); };
+  const closeReplace = () => { generation.current++; setReplacement(null); };
+  const picked = items.filter(x => x.status === 'ok');
+  const total = cartTotal(items), searching = items.some(x => x.status === 'loading');
   const create = async () => {
-    setBusy(true); setError(null); setLink('');
-    try { const r = await apiPublic('shop.cart', { products: picked.map(x => ({ id: x.product.id, q: Number(x.quantity) })) }); setLink(r.link); }
-    catch (e) { setError(e); } finally { setBusy(false); }
+    if (busy) return;
+    setBusy(true); setError(null);
+    // Окно создаётся в обработчике жеста, чтобы браузер не заблокировал его после запроса.
+    let target;
+    try { target = prepareCartWindow(); const r = await apiPublic('shop.cart', { products: picked.map(x => ({ id: x.product.id, q: x.quantity })) }); target.open(r.link); }
+    catch (e) { target?.close(); console.error('Не удалось открыть корзину', e); setError(e); } finally { setBusy(false); }
   };
-  return <Sheet title="Корзина ВкусВилла" onClose={onClose}><div className="nt-menu-shopping nt-shop">
-    <p className="small muted">Подобрали товары к списку покупок. В магазин передаются названия продуктов для поиска и выбранные товары; оплата и доставка — во ВкусВилле.</p>
+  return <Sheet title="Корзина ВкусВилла" className="nt-cart-sheet" onClose={onClose}><div className="nt-cart-content">
+    <div className="nt-cart-summary"><small>Подобрали к меню</small><strong key={total}>≈ {money(total)}</strong><small>{picked.length} из {list.length + homeCount} подобрано · {homeCount} дома есть</small><div className="nt-cart-progress" aria-label="Подбор товаров">{items.map((x, i) => <i key={i} className={x.status === 'ok' ? 'is-picked' : ''} />)}{Array.from({ length: homeCount }, (_, i) => <i key={'home' + i} className="is-home" />)}</div></div>
     <ErrorNote error={error} />
-    {searching && <p className="small muted" role="status">Подбираем товары… {items.filter(x => x.status !== 'loading').length} из {items.length}</p>}
-    {list.map((row, i) => { const x = items[i]; return <div key={row.food}>
-      <div className="nt-menu-shopping__row">
-        <span><strong>{x.product ? x.product.name : row.food}</strong>
-          <small>{x.status === 'loading' ? 'Ищем…' : x.status === 'none' ? 'Во ВкусВилле не нашли' : x.status === 'error' ? 'Не удалось найти' : `${x.product.price} ₽ · ${row.food}, нужно ${Math.round(row.grams)} г`}</small></span>
-        {x.status === 'ok' && <label className="nt-shop__qty"><input className="field__input" aria-label={"Количество: " + x.product.name} type="number" inputMode="decimal" min="1" max="40" step="1" value={x.quantity} onChange={e => patch(i, { quantity: e.target.value })} /></label>}
-      </div>
-      {x.status === 'ok' && <div className="diary-inline-actions"><button type="button" className="button button--ghost" disabled={x.optionsBusy} onClick={() => alternatives(i)} aria-label={'Заменить: ' + x.product.name}>Заменить</button><button type="button" className="button button--ghost" onClick={() => patch(i, { status: 'none', product: null, options: null })} aria-label={'Убрать: ' + x.product.name}>Убрать</button></div>}
-      {x.optionsBusy && <p className="small muted" role="status">Ищем аналоги…</p>}
-      {x.options && !x.optionsBusy && (x.options.length ? x.options.map(p => <div className="nt-menu-shopping__row" key={p.id}><span><strong>{p.name}</strong><small>{p.price != null ? p.price + ' ₽' : ''}</small></span><button type="button" className="button" aria-label={'Выбрать: ' + p.name} onClick={() => choose(i, p)}>Выбрать</button></div>) : <p className="small muted">Аналогов нет.</p>)}
-    </div>; })}
+    <div className="nt-cart-list" ref={listNode}>{list.map((row, i) => { const x = items[i]; return x.status === 'removed' ? null : x.status === 'ok' ? <CartRow key={row.food} row={row} item={x} replace={() => openReplace(i)} remove={() => remove(i)} menu={() => setContext(i)} quantity={delta => patch(i, { quantity: Math.max(1, Math.min(40, x.quantity + delta)) })} /> : <div className="nt-cart-missing" data-cart-key={row.food} key={row.food}><span><strong>{row.food}</strong><small>{x.status === 'loading' ? 'Ищем…' : x.status === 'error' ? 'Не удалось найти товар' : 'Не нашли во ВкусВилле'}</small></span>{x.status !== 'loading' && <button className="button button--ghost" type="button" onClick={() => x.status === 'error' ? searchRow(i) : setSearchIndex(i)}>{x.status === 'error' ? 'Повторить' : 'Искать'}</button>}</div>; })}</div>
     {rows.length > MAX_ROWS && <Note tone="info">В корзину вошли первые {MAX_ROWS} продуктов списка.</Note>}
-    {picked.length > 0 && <p><strong>Итого ≈ {money(total)}</strong> · {picked.length} из {list.length} продуктов</p>}
-    <button type="button" className="button button--primary button--block" disabled={busy || searching || !picked.length} onClick={create}>Создать ссылку на корзину</button>
-    {link && <p><a className="button button--primary button--block" href={link} target="_blank" rel="noopener noreferrer">Открыть корзину во ВкусВилле</a></p>}
-  </div></Sheet>;
+    </div><div className="nt-cart-footer"><button className="nt-cart-help" type="button" onClick={() => setHelp(true)}>Передаём только список товаров <IconHelp size={14} /></button><button className="button button--primary button--block" type="button" disabled={busy || searching || !picked.length} onClick={create}>{busy ? 'Открываем…' : `Открыть во ВкусВилле · ${money(total)}`}</button></div>
+    {undo && <div className="nt-cart-undo" role="status">Убрано <button type="button" onClick={() => { patch(undo.i, undo.item); setUndo(null); }}>Вернуть</button></div>}
+    {replacement != null && <Sheet title={'Заменить: ' + list[replacement].food} onClose={closeReplace}>
+      <ErrorNote error={optionsError} />{optionsError && <button className="button" onClick={() => loadOptions(replacement)}>Повторить</button>}
+      {optionsBusy && <p role="status">Ищем аналоги…</p>}
+      {!optionsBusy && [items[replacement].product, ...options.filter(p => p.id !== items[replacement].product?.id)].filter(Boolean).map(p => <button key={p.id} type="button" className={'nt-cart-option' + (p.id === items[replacement].product?.id ? ' is-selected' : '')} aria-label={'Выбрать: ' + p.name} onClick={() => { patch(replacement, { status: 'ok', product: p, quantity: packsFor(list[replacement].grams, p) }); closeReplace(); }}><Photo product={p} /><span><strong>{p.name}</strong><small>{parseLabelVariants(p.nutrition)[0]?.kcal ?? '—'} ккал на 100 г</small></span><b>{money(p.price)}</b>{p.id === items[replacement].product?.id && <IconCheck size={16} />}</button>)}
+      {!optionsBusy && !optionsError && !options.length && <p className="small muted">Других товаров не нашли.</p>}
+    </Sheet>}
+    {searchIndex != null && <ProductPicker initialQuery={list[searchIndex].food} onClose={() => setSearchIndex(null)} onPick={() => setError(new Error('Выберите товар ВкусВилла для корзины.'))} onCartPick={p => { patch(searchIndex, { status: 'ok', product: p, quantity: packsFor(list[searchIndex].grams, p) }); setSearchIndex(null); }} />}
+    {context != null && <Sheet title={items[context].product.name} onClose={() => setContext(null)}><button className="button button--block" onClick={() => remove(context)}><IconTrash size={20} /> Убрать</button></Sheet>}
+    {help && <Sheet title="Передача товаров" onClose={() => setHelp(false)}><p>Для поиска передаются названия продуктов, для корзины — выбранные товары и количество. Имя, телефон и записи дневника не передаются. Оплата и доставка — во ВкусВилле.</p></Sheet>}
+  </Sheet>;
 }

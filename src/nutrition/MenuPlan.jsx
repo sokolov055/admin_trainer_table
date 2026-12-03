@@ -34,7 +34,7 @@ export function MenuShopping({ products, dishes, storageScope, onClose }) {
     try { localStorage.setItem(storageKey, JSON.stringify(next)); setStorageError(''); }
     catch (e) { console.error('Не удалось сохранить отметки покупок', e); setStorageError('Отметки не сохранились на устройстве. Не закрывайте список или отметьте их заново позже.'); }
   };
-  return <Sheet title="Список покупок" onClose={onClose}>
+  return <Sheet title="Список покупок" className="nt-shopping-sheet" onClose={onClose}><div className="nt-shopping-content">
     <p className="small muted">На приготовление выбранных блюд целиком. Крупы — сухими, мясо и рыба — сырыми. Отметьте «дома есть» и проверьте, что хватит.</p>
     <ErrorNote error={resource.error} />
     {storageError && <Note tone="warning">{storageError}</Note>}
@@ -46,9 +46,9 @@ export function MenuShopping({ products, dishes, storageScope, onClose }) {
         <input type="checkbox" checked={have.includes(row.food)} onChange={() => toggle(row.food)} aria-label={'Дома есть: ' + row.food} />
         <span>{row.food}<small>{have.includes(row.food) ? 'Дома есть' : 'Купить'}</small></span><b>{n(row.grams)} г</b>
       </label>)}</div>
-      {list.buy.length > 0 && <button type="button" className="button button--primary button--block" onClick={() => setShopOpen(true)}>Собрать корзину во ВкусВилле</button>}
-      {shopOpen && <ShopCart rows={list.buy} onClose={() => setShopOpen(false)} />}
     </>}
+    </div>{list.buy.length > 0 && <div className="nt-cart-footer"><button type="button" className="button button--primary button--block" onClick={() => setShopOpen(true)}>Собрать корзину во ВкусВилле</button></div>}
+      {shopOpen && <ShopCart rows={list.buy} homeCount={list.athome.length} onClose={() => setShopOpen(false)} />}
   </Sheet>;
 }
 

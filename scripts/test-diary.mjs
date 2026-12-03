@@ -34,7 +34,7 @@ const stubs = {
   offline: `export const localWrites=async()=>[]; export const onWritesChange=()=>()=>{}; export const queueWrite=async(k,p)=>{globalThis.__diary.queued.push({kind:k,params:p})}; export const isOffline=e=>e?.code===0; export const dropWrite=async()=>{};`,
   account: `export const offlineAccount=()=> 'unit-account';`,
   ui: `import React from 'react'; export const Section=({children})=><section>{children}</section>;export const Panel=({children})=><div>{children}</div>;export const Note=({children})=><aside>{children}</aside>;export const Loading=()=> <div>Загрузка</div>;export const Sheet=({title,children})=><section role="dialog"><h2>{title}</h2>{children}</section>;export const Switch=({children})=><label>{children}</label>;export const formatNumber=n=>String(n);export const useEdgeFade=()=>'';export const plural=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?b:c;export const Qty=({value,unit})=><span>{value}{unit?' '+unit:''}</span>;export const BackButton=({label,onClick})=><button aria-label={'Назад: '+label} onClick={onClick}>{label}</button>;export const Segmented=({items,value,onChange,label})=><div role="radiogroup" aria-label={label}>{items.map(i=><button key={i.value} role="radio" aria-checked={i.value===value} onClick={()=>onChange(i.value)}>{i.label}</button>)}</div>;export const Chips=({items,value,onChange,label})=><div role="tablist" aria-label={label}>{items.map(i=><button key={i.value} role="tab" aria-selected={i.value===value} onClick={()=>onChange(i.value)}>{i.label}</button>)}</div>;`,
-  icons: `import React from 'react';const I=()=> <i/>; export const IconPlus=I,IconMinus=I,IconClose=I,IconHeart=I,IconCopy=I,IconTrash=I,IconChevron=I,IconGear=I,IconNutrition=I,IconCheck=I,IconSearch=I,IconCamera=I,IconBarcode=I,IconSliders=I,IconScan=I,IconAlert=I,IconStar=I;`,
+  icons: `import React from 'react';const I=()=> <i/>; export const IconPlus=I,IconMinus=I,IconClose=I,IconHeart=I,IconCopy=I,IconTrash=I,IconChevron=I,IconGear=I,IconNutrition=I,IconCheck=I,IconSearch=I,IconCamera=I,IconBarcode=I,IconSliders=I,IconScan=I,IconAlert=I,IconStar=I,IconHelp=I;`,
   // Смахивание и «Вернуть» — свои модули с проверками; здесь удаление уходит сразу, чтобы видеть вызов сервера.
   SwipeRow: `import React from 'react'; export default ({children,onDelete,label,disabled})=><div data-swipe={label} data-disabled={disabled?'1':''}><button aria-label={label} onClick={onDelete}>x</button>{children}</div>;`,
   pendingDelete: `export const usePendingDelete=(commit,{onDone,onError}={})=>({remove:(id,payload)=>{globalThis.__diary.removed.push(id);Promise.resolve(commit(payload)).then(()=>onDone&&onDone(payload),e=>onError&&onError(e));},hidden:()=>false,bar:null,flush(){}});`,
@@ -475,5 +475,23 @@ test('FT-842 ревью #1: Блюда и Мои блюда показывают
   assert.ok(tree.root.findAllByType('strong').some(n => textOf(n.props.children) === recipe.name));
   await act(async () => tree.root.findAllByType('button').find(b => b.props['aria-label'] === 'Добавить ' + recipe.name).props.onClick());
   assert.equal(picked.kind, 'recipe');
+  tree.unmount();
+});
+
+test('FT-842: поиск замены корзины подставляет запрос и возвращает товар без записи еды', async () => {
+  const product = { id: 185, name: 'Творог 5%, 400 г', price: 205 };
+  const writes = [];
+  __diary.read = async action => action === 'shop.search' ? { products: [product] } : { products: [] };
+  __diary.mutate = async (...args) => writes.push(args);
+  let tree, chosen;
+  await act(async () => { tree = renderer.create(React.createElement(ProductPicker, { initialQuery: 'творог', onClose() {}, onCartPick: p => { chosen = p; } })); });
+  await act(async () => { await new Promise(r => setTimeout(r, 600)); });
+  assert.equal(tree.root.findAll(n => n.type === 'input' && n.props.value === 'творог').length, 1);
+  const pick = tree.root.findAllByType('button').find(b => b.props['aria-label'] === 'Проверить: ' + product.name + ' · ВкусВилл');
+  assert.ok(pick);
+  await act(async () => pick.props.onClick());
+  assert.equal(chosen.id, 185);
+  assert.deepEqual(writes, []);
+  assert.ok(!screen(tree).includes('Новый продукт'));
   tree.unmount();
 });
