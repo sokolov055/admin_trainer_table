@@ -109,30 +109,15 @@ export function DayHero({ totals, target, approxKcal, children }) {
 }
 
 /** Главное действие: фото тарелки (AI-сканер — главный способ, FT-744), рядом поиск и штрихкод */
-export function AddBar({ photo, photoPlus, palm, onPhoto, onSearch, onBarcode, onPalm }) {
-  return (
-    <div className="nt-add">
-      {(photo || photoPlus) ? (
-        <button type="button" className="nt-snap" onClick={onPhoto}>
-          <em aria-hidden="true">📷</em><span className="nt-snap__text"><b>Сфоткать тарелку{photoPlus ? ' · Плюс' : ''}</b><span>AI посчитает сам</span></span>
-        </button>
-      ) : (
-        <button type="button" className="nt-snap nt-snap--plain" onClick={palm ? onPalm : onSearch}>
-          <em aria-hidden="true">{palm ? '✋' : '🍽️'}</em><span className="nt-snap__text"><b>{palm ? 'Отметить порции' : 'Записать еду'}</b><span>{palm ? 'ладонью, без весов' : 'найдите продукт или блюдо'}</span></span>
-        </button>
-      )}
-      {palm && (photo || photoPlus) && <button type="button" className="nt-sq" onClick={onPalm}><span aria-hidden="true">✋</span><small>Ладонь</small></button>}
-      {!palm && <button type="button" className="nt-sq" onClick={onSearch}><IconSearch size={20} /><small>Поиск</small></button>}
-      {!palm && <button type="button" className="nt-sq" onClick={onBarcode}><IconBarcode size={20} /><small>Код</small></button>}
-    </div>
-  );
+export function AddBar({ onSearch }) {
+  return <div className="nt-add nt-add--unified"><button type="button" className="button button--primary button--block" onClick={onSearch}><IconPlus size={20} /> Добавить еду <span className="ai-badge">AI</span></button></div>;
 }
 
 /**
  * Приёмы карточками: значок, «съедено / норма приёма», полоска и еда
  * плашками (нажать — изменить или удалить). Приём по часам сегодня подсвечен.
  */
-export function MealCards({ meals, entries, dayKcal, shares, nowMeal, readOnly, onAdd, onOpen, onCopy }) {
+export function MealCards({ meals, entries, dayKcal, shares, nowMeal, readOnly, onAdd, onOpen, onCopy, onRepeat, canRepeat, busy }) {
   return (
     <Section>
       <Panel className="nt-meals">
@@ -159,13 +144,12 @@ export function MealCards({ meals, entries, dayKcal, shares, nowMeal, readOnly, 
                       </button>
                     ))}
                   </div>
-                ) : !readOnly && <div className="nt-meal__empty">{now ? 'сфоткайте тарелку или нажмите ＋' : ''}</div>}
+                ) : !readOnly && <div className="nt-meal__empty">{onRepeat && canRepeat?.(m.id) ? <button type="button" className="nt-link" disabled={busy} onClick={() => onRepeat(m.id)}>Как вчера?</button> : now ? 'добавьте еду кнопкой ＋' : ''}</div>}
               </div>
               {!readOnly && <button type="button" className="nt-plus" aria-label={'Добавить в ' + m.label.toLowerCase()} onClick={() => onAdd(m.id)}><IconPlus size={20} /></button>}
             </div>
           );
         })}
-        {!readOnly && <button type="button" className="nt-meals__copy" onClick={onCopy}><IconCopy size={15} /> Повторить еду</button>}
       </Panel>
     </Section>
   );

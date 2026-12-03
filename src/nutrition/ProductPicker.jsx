@@ -22,39 +22,43 @@ import { PlusBadge } from '../plus.jsx';
  * «Новый продукт» открывается листом поверх списка: список остаётся со своим
  * поиском и вкладкой, назад возвращает к нему.
  */
-// Обводка — как у icons.jsx на 22 px: 1,75 на сетке 24 (у «Ладони» сетка 32 — 2,33)
-const WAYS = [
-  { id: 'custom', title: 'Новый продукт', icon: <svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2" /><path d="M8 9h8M8 12h8M8 15h5" /></svg> },
-  { id: 'quick', title: 'Только калории', icon: <svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z" /></svg> },
-];
-
-// startScan — 'barcode': лист открывается сразу со сканером (кнопка «Штрихкод» в дневнике)
-export function ProductPicker({ meal, onPick, onClose, onQuick, onPalm, onPhoto, photoPlus = false, mealLine, ingredientsOnly = false, startScan = '' }) {
+// Все способы записи открываются из этого листа; ингредиент рецепта использует тот же поиск.
+export function ProductPicker({ meal, onPick, onClose, onQuick, onDescribe, onRepeat, repeatCount = 0, onPhoto, photoPlus = false, mealLine, ingredientsOnly = false, startScan = '' }) {
   const [scope, setScope] = useState('recent'), [query, setQuery] = useState(''), [q, setQ] = useState(''), [version, setVersion] = useState(0);
-  const [error, setError] = useState(null), [busy, setBusy] = useState(''), [custom, setCustom] = useState(false), [scan, setScan] = useState(startScan), [moreOpen, setMoreOpen] = useState(false);
+  const [error, setError] = useState(null), [busy, setBusy] = useState(''), [custom, setCustom] = useState(false), [scan, setScan] = useState(startScan);
   const op = useOperation();
-  const way = id => { haptic(); if (id === 'custom') setCustom(true); else if (id === 'quick') onQuick?.(); else if (id === 'palm') onPalm?.(); };
-  const more = ingredientsOnly ? WAYS.filter(w => w.id === 'custom') : WAYS.filter(w => (w.id !== 'quick' || onQuick) && (w.id !== 'palm' || onPalm));
-  useEffect(() => { const t = setTimeout(() => setQ(query), 200); return () => clearTimeout(t); }, [query]);
-  // Начали искать во «Недавних» — ищем во всей базе: кнопки «Искать во всей базе» больше нет
-  useEffect(() => { if (q && scope === 'recent') setScope('all'); }, [q]);
-  const resource = useDiaryResource('diary.catalog', { q, scope, refresh: version });
+  useEffect(() => { const timer = setTimeout(() => setQ(query), 200); return () => clearTimeout(timer); }, [query]);
+  const resource = useDiaryResource('diary.catalog', { q, scope: q ? 'all' : scope, refresh: version });
   const products = resource.data?.products || [];
-  // Новичку «Недавние» пусты — сразу вся база, а не объяснение про сердечко (FT-646)
-  const autoAll = useRef(false);
-  useEffect(() => { if (!autoAll.current && scope === 'recent' && !q && resource.data && !resource.stale && !products.length) { autoAll.current = true; setScope('all'); } }, [scope, q, resource.data, resource.stale, products.length]);
   const toggle = async p => { setBusy(productKey(p)); setError(null); try { await op('diary.like', { kind: p.kind, id: p.id, liked: !p.liked }); haptic(); setVersion(v => v + 1); } catch (e) { setError(e); } finally { setBusy(''); } };
-  const groups = [['Продукты', ['food', 'ingredient']], ...(!ingredientsOnly ? [['Блюда', ['dish', 'recipe']]] : [])].map(([heading, kinds]) => [heading, products.filter(p => kinds.includes(p.kind))]).filter(([, list]) => list.length);
+  const repeat = async () => {
+    if (busy || !onRepeat) return;
+    setBusy('repeat'); setError(null);
+    try { await onRepeat(); } catch (e) { setError(e); } finally { setBusy(''); }
+  };
+  const groups = [['Продукты', ['food', 'ingredient']], ...(!ingredientsOnly ? [['Блюда', ['dish', 'recipe']]] : [])]
+    .map(([heading, kinds]) => [heading, products.filter(p => kinds.includes(p.kind))]).filter(([, list]) => list.length);
+  const tabs = [['recent', 'Недавние'], ['favorites', 'Любимые'], ingredientsOnly ? ['all', 'Все'] : ['recipes', 'Мои блюда']];
   const row = p => <div className="diary-catalog-row" key={productKey(p)}><button className="diary-food-main" type="button" onClick={() => onPick(p)} aria-label={'Добавить ' + p.name}><strong>{foodTitle(p)}</strong><small>{n(p.kcal)} ккал / {foodPer(p)}</small></button><button className="diary-like" type="button" aria-label={(p.liked ? 'Убрать из любимых: ' : 'В любимые: ') + p.name} aria-pressed={!!p.liked} disabled={!!busy || p.kind === 'legacy'} onClick={() => toggle(p)}><IconHeart size={19} /></button></div>;
-  const photo = !ingredientsOnly && onPhoto;
-  return <Sheet title={ingredientsOnly ? 'Ингредиент рецепта' : 'Добавить еду · ' + label(meal)} dirty={!!query} onClose={onClose}>{photo && <PhotoHero plus={photoPlus} onClick={() => { haptic(); onPhoto(); }} />}<div className="diary-search"><Field label="Поиск продуктов и блюд" placeholder="Продукт или блюдо" value={query} onChange={setQuery} /><div className="diary-search__tools"><button type="button" className={'diary-search__tool' + (scan === 'barcode' ? ' is-on' : '')} aria-label="Штрихкод" aria-pressed={scan === 'barcode'} onClick={() => { haptic(); setScan(s => s === 'barcode' ? '' : 'barcode'); }}><IconBarcode size={22} /></button></div></div><FoodScan compact start={scan} onClose={() => setScan('')} onDraft={setCustom} onFound={onPick} /><div className="diary-tabs" aria-label="Источник продуктов">{[['recent', 'Недавние'], ['favorites', 'Любимые'], ['all', 'Все']].map(([id, name]) => <button className={'chip' + (scope === id ? ' chip--active' : '')} type="button" key={id} aria-pressed={scope === id} onClick={() => setScope(id)}>{name}</button>)}{more.length > 0 && <button type="button" className="diary-more-ways" aria-expanded={moreOpen} aria-label="Ещё способы" onClick={() => setMoreOpen(v => !v)}>Ещё<IconChevron size={16} style={{ transform: moreOpen ? 'rotate(180deg)' : undefined }} /></button>}</div>{moreOpen && <div className="diary-ways" role="group" aria-label="Способы добавить еду">{more.map(w => <button key={w.id} type="button" className="diary-way" onClick={() => way(w.id)}>{w.icon}<span>{w.title}</span></button>)}</div>}<ErrorNote error={error || resource.error} />{resource.loading ? <Loading lead={false} rows={2} /> : groups.length ? groups.map(([heading, list]) => <section key={heading} aria-label={heading}>{groups.length > 1 && <h3 className="diary-catalog-heading">{heading}</h3>}{list.map(row)}</section>) : <p className="small muted">{scope === 'favorites' ? 'Здесь пока нет совпадений. Найдите продукт в общей базе и отметьте сердечком.' : scope === 'recent' && !q ? 'Здесь появится то, что вы уже записывали.' : 'Ничего не найдено.'}</p>}{resource.stale && <div className="diary-picker-tools"><span className="small muted">Сохранённый список</span></div>}{mealLine && <div className="diary-pickbar"><span>{mealLine}</span><button type="button" className="button button--primary" onClick={onClose}>Готово</button></div>}{custom && <CustomProduct initialFields={typeof custom === 'object' ? custom : {}} onClose={() => setCustom(false)} onCreated={onPick} />}</Sheet>;
+  return <Sheet title={ingredientsOnly ? 'Ингредиент рецепта' : 'Добавить еду · ' + label(meal)} dirty={!!query} locked={busy === 'repeat'} onClose={onClose}>
+    {!ingredientsOnly && onPhoto && <PhotoHero plus={photoPlus} onClick={() => { haptic(); onPhoto(); }} />}
+    <div className="diary-search"><Field label="Поиск продуктов и блюд" placeholder="Продукт или блюдо" value={query} onChange={setQuery} /><div className="diary-search__tools"><button type="button" className={'diary-search__tool' + (scan === 'barcode' ? ' is-on' : '')} aria-label="Штрихкод" aria-pressed={scan === 'barcode'} onClick={() => { haptic(); setScan(s => s === 'barcode' ? '' : 'barcode'); }}><IconBarcode size={22} /></button></div></div>
+    <FoodScan compact start={scan} onClose={() => setScan('')} onDraft={setCustom} onFound={onPick} />
+    <div className="diary-tabs" aria-label="Источник продуктов">{tabs.map(([id, name]) => <button className={'chip' + (scope === id && !q ? ' chip--active' : '')} type="button" key={id} aria-pressed={scope === id && !q} onClick={() => { setScope(id); setQuery(''); setQ(''); }}>{name}</button>)}</div>
+    <ErrorNote error={error || resource.error} />
+    {resource.loading ? <Loading lead={false} rows={2} /> : groups.length ? groups.map(([heading, list]) => <section key={heading} aria-label={heading}>{groups.length > 1 && <h3 className="diary-catalog-heading">{heading}</h3>}{list.map(row)}</section>) : <p className="small muted">{q ? 'Ничего не найдено. Уточните запрос или добавьте продукт.' : scope === 'recent' ? 'Здесь появится записанная еда. Начните с поиска или сканера.' : scope === 'recipes' ? 'Свои рецепты можно создать в «Меню → Мои блюда».' : 'Любимых пока нет. Найдите еду поиском и отметьте сердечком.'}</p>}
+    {resource.stale && <p className="small muted">Сохранённый список</p>}
+    {!ingredientsOnly && onRepeat && repeatCount > 0 && <button type="button" className="diary-repeat" disabled={!!busy} onClick={repeat}>{busy === 'repeat' ? 'Повторяю…' : 'Повторить ' + label(meal).toLowerCase() + ' вчера'} <small>{repeatCount} {repeatCount === 1 ? 'запись' : repeatCount < 5 ? 'записи' : 'записей'}</small></button>}
+    <div className="diary-picker-more" aria-label="Другие способы добавить еду">
+      {!ingredientsOnly && onDescribe && <button type="button" className="button button--ghost" onClick={onDescribe}>Описать словами</button>}
+      {!ingredientsOnly && onQuick && <button type="button" className="button button--ghost" onClick={onQuick}>Только калории</button>}
+      <button type="button" className="button button--ghost" onClick={() => setCustom(true)}>Новый продукт</button>
+    </div>
+    {mealLine && <div className="diary-pickbar"><span>{mealLine}</span><button type="button" className="button button--primary" onClick={onClose}>Готово</button></div>}
+    {custom && <CustomProduct initialFields={typeof custom === 'object' ? custom : {}} onClose={() => setCustom(false)} onCreated={onPick} />}
+  </Sheet>;
 }
 
-/**
- * «Сканер еды · AI» (FT-744, подпись FT-746) — главное действие добавления еды: кнопка
- * во всю ширину с заливкой акцента. Общая для дневника и листа «Добавить
- * еду», чтобы вид и подпись были одни.
- */
 export function PhotoHero({ onClick, plus = false }) {
   return <button type="button" className="photo-hero" onClick={onClick}><span className="photo-hero__icon"><IconScan size={24} /></span><span className="photo-hero__text"><strong>Сканер еды <span className="ai-badge">AI</span>{plus && <> <PlusBadge /></>}</strong><small>Наведите камеру на тарелку</small></span></button>;
 }

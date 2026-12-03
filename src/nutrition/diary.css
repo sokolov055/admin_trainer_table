@@ -306,3 +306,12 @@ button.diary-food-main:active { background: var(--surface-active); }
 .ai-consent__check { display: flex; align-items: flex-start; gap: var(--space-3); padding: 14px var(--space-4); border-radius: var(--radius-lg); background: var(--surface-sunken); font-size: var(--text-base); line-height: 1.5; cursor: pointer; }
 .ai-consent__check input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent-solid); }
 .ai-consent__actions { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
+
+/* FT-840: редкие способы видны внизу единого листа. */
+.diary-picker-more { display:flex; flex-wrap:wrap; gap:4px; margin-top:16px; border-top:1px solid var(--border); padding-top:8px; }
+.diary-repeat { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:44px; padding:10px 0; border:0; border-top:1px solid var(--border); background:none; color:var(--text); text-align:left; font:inherit; cursor:pointer; }
+.diary-repeat small { color:var(--text-muted); }
+.nt-add--unified { display:block; }
+
+.diary-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); overflow:visible; }
+.diary-tabs .chip { min-width:0; padding-inline:4px; justify-content:center; }

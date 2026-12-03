@@ -50,6 +50,7 @@ const productWord = k => plural(k, 'продукт', 'продукта', 'про
 // камеры в браузере нет (denied — не дали разрешение): «как снять» и снимок
 // preset — сканер уже спросил AI сам (FT-748): { image, data, label? , labelFailed? }
 export function PlatePhoto({ day, meal: initialMeal, file, preset = null, denied = false, onRescan, onClose, onSaved }) {
+  const described = preset?.data?.source === 'description';
   // items — продукты подряд, dishes — блюда, к которым они относятся (it.dish — ключ блюда)
   const [image, setImage] = useState(''), [result, setResult] = useState(null), [items, setItems] = useState([]), [dishes, setDishes] = useState([]);
   const [busy, setBusy] = useState(''), [error, setError] = useState(null), [meal, setMeal] = useState(initialMeal);
@@ -128,7 +129,7 @@ export function PlatePhoto({ day, meal: initialMeal, file, preset = null, denied
           ? { day, meal, amount: v.grams, product: { kind: 'food', id: it.food.id }, preview: { ...it.food, ...(dish ? { dish } : {}) } }
           : (() => {
             const product = { kind: 'quick', name: (it.name.trim() || 'Продукт') + ', ~' + n(v.grams) + ' г', kcal: Math.max(1, Math.round(v.kcal)), protein: macro('protein'), fat: macro('fat'), carbs: macro('carbs') };
-            return { day, meal, amount: 1, product, preview: { ...product, id: 'pending', unit: 'portion', approx: true, source: 'Примерно · по фото', ...(dish ? { dish } : {}) } };
+            return { day, meal, amount: 1, product, preview: { ...product, id: 'pending', unit: 'portion', approx: true, source: described ? 'Примерно · по описанию' : 'Примерно · по фото', ...(dish ? { dish } : {}) } };
           })();
         await apiMutate('diary.entry.save', { ...payload, ...(dish ? { dish } : {}), requestId: requestId() });
         done++;
@@ -149,15 +150,17 @@ export function PlatePhoto({ day, meal: initialMeal, file, preset = null, denied
   return <Sheet title={'AI-распознавание · ' + label(meal)} dirty={items.length > 0} locked={!!busy} onClose={onClose}>
     <div className="plate-photo">
       {denied && !image && <Note tone="warning">Нет доступа к камере — разрешите его в настройках телефона или сделайте снимок.</Note>}
-      {!image && !busy && <ScanGuide mode="plate" />}
+      {!described && !image && !busy && <ScanGuide mode="plate" />}
       {/* Этап 2 макета: полоска сканера, пока AI думает, потом найденное — метками на снимке */}
       {image && <div className="nt-shot"><img className="food-scan-preview plate-photo__preview" src={image} alt="Снимок тарелки" />{busy && <span className="nt-shot__scan" />}{!busy && items.length > 0 && <PlateTags names={items.filter(it => nameOf(it)).map(it => foodEmoji(nameOf(it)) + ' ' + nameOf(it) + (rowValues(it).grams ? ' · ' + n(rowValues(it).grams) + ' ' + (it.label ? unit : 'г') : ''))} />}</div>}
+      {!described && <>
       <div className="diary-inline-actions">
         {onRescan ? <button type="button" className="button" disabled={!!busy} onClick={onRescan}>Сканировать снова</button> : <button type="button" className={'button' + (image ? '' : ' button--primary')} disabled={!!busy} onClick={() => camera.current.click()}>{image ? 'Переснять' : 'Сделать снимок'}</button>}
         <button type="button" className="button" disabled={!!busy} onClick={() => gallery.current.click()}>Выбрать фото</button>
       </div>
       <input ref={camera} className="food-scan-file" type="file" accept="image/*" capture="environment" aria-label="Снять тарелку" onChange={e => { void take(e.target.files?.[0]); e.target.value = ''; }} />
       <input ref={gallery} className="food-scan-file" type="file" accept="image/*" aria-label="Выбрать фото тарелки" onChange={e => { void take(e.target.files?.[0]); e.target.value = ''; }} />
+      </>}
       {busy && <p role="status" className="small">{busy}</p>}
       <ErrorNote error={error} />
       {result && !busy && items.length === 0 && <Note tone="warning">Еды на фото не нашлось. Переснимите тарелку сверху целиком.</Note>}
@@ -180,7 +183,7 @@ export function PlatePhoto({ day, meal: initialMeal, file, preset = null, denied
         <ul className="plate-photo__list" aria-label="Распознанные блюда">
           {dishes.map(d => {
             const list = items.filter(it => it.dish === d.key);
-            const row = it => <ProductRow key={it.key} it={it} unit={it.label ? unit : 'г'} onPatch={next => patch(it.key, next)} onDrop={() => drop(it.key)} />;
+            const row = it => <ProductRow key={it.key} it={it} described={described} unit={it.label ? unit : 'г'} onPatch={next => patch(it.key, next)} onDrop={() => drop(it.key)} />;
             if (list.length === 0) return null;
             if (list.length === 1) return row(list[0]);
             return <li key={d.key} className="plate-dish">
@@ -198,7 +201,7 @@ export function PlatePhoto({ day, meal: initialMeal, file, preset = null, denied
         </ul>
         {!pack && <button type="button" className="plate-photo__more" onClick={addDish}><IconPlus size={18} />Другое блюдо или продукт</button>}
         {/* Приём угадан по часам — поправить можно здесь же, до записи */}
-        <PortionPreview totals={sums} note={kept.some(it => !it.food && !it.label) ? '≈ по фото · ' : ''} />
+        <PortionPreview totals={sums} note={kept.some(it => !it.food && !it.label) ? (described ? '≈ по описанию · ' : '≈ по фото · ') : ''} />
         <MealPicker meals={DIARY_MEALS} value={meal} onChange={setMeal} label="Куда записать" />
         <div className="diary-form-footer">
           <button type="button" className="button button--primary" disabled={!!busy || !kept.length} onClick={save}>Записать в {label(meal).toLowerCase()} · {n(total)} ккал</button>
@@ -220,7 +223,7 @@ export function PlatePhoto({ day, meal: initialMeal, file, preset = null, denied
 /* Продукт блюда: название правится текстом и ищется в справочнике, выбранная
    карточка даёт КБЖУ «Из справочника»; без неё — оценка модели «примерно»,
    у добавленного вручную — калории на 100 г, если в справочнике нет */
-function ProductRow({ it, unit, onPatch, onDrop }) {
+function ProductRow({ it, unit, described = false, onPatch, onDrop }) {
   const v = rowValues(it), others = (it.options || []).filter(o => o.id !== it.food?.id);
   const name = it.food ? foodTitle(it.food) : it.name;
   useEffect(() => {
@@ -236,7 +239,7 @@ function ProductRow({ it, unit, onPatch, onDrop }) {
   const source = it.food ? 'Из справочника · ' + n(it.food.kcal) + ' ккал / 100 г'
     : it.label ? 'С этикетки · ' + n(it.per100.kcal) + ' ккал · Б ' + one(it.per100.protein) + ' · Ж ' + one(it.per100.fat) + ' · У ' + one(it.per100.carbs) + ' на 100 ' + unit
       : it.manual ? (it.per100 ? 'Примерно · ' + n(it.per100.kcal) + ' ккал / 100 г' : 'Выберите из справочника или впишите калории')
-        : 'Примерно, оценка по фото · ' + n(it.per100.kcal) + ' ккал / 100 г';
+        : 'Примерно, оценка ' + (described ? 'по описанию' : 'по фото') + ' · ' + n(it.per100.kcal) + ' ккал / 100 г';
   const g = decimal(it.grams), max = Math.max(400, Math.ceil((Number.isFinite(g) ? g : 0) * 2 / 50) * 50);
   return <li className="plate-photo__row">
     <span className="nt-row-em" aria-hidden="true">{foodEmoji(name)}</span>

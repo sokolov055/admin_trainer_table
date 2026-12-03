@@ -27,10 +27,18 @@ export function diaryMock(action, p = {}) {
   if (p.requestId && s.operations[p.requestId]) return copy(s.operations[p.requestId]);
   let result;
   // Демо видит «Фото блюда» (FT-736); ответ модели — заготовленный
-  if (action === 'diary.get') result = { ...present(day), photo: true, photoConsent: !!s.photoConsent, photoConsentVersion: '2026-10-25' };
+  if (action === 'diary.get') result = { ...present(day), photo: true, photoConsent: !!s.photoConsent, photoConsentVersion: '2026-10-25', descriptionConsent: !!s.descriptionConsent, descriptionConsentVersion: '2026-12-02' };
   // Экран-разрешение сканера (FT-752) — как на сервере
   else if (action === 'diary.photo.consent') { if (p.accept !== true) fail(400, 'Нужно отдельное согласие на распознавание фото.'); s.photoConsent = true; result = { consent: true }; }
-  else if (action === 'diary.photo.revoke') { s.photoConsent = false; result = { consent: false }; }
+  else if (action === 'diary.description.consent') { if (p.accept !== true) fail(400, 'Нужно отдельное согласие на описание еды.'); s.descriptionConsent = true; result = { consent: true }; }
+  else if (action === 'diary.photo.revoke') { s.photoConsent = false; s.descriptionConsent = false; result = { consent: false }; }
+  else if (action === 'diary.describe') {
+    if (!s.descriptionConsent) fail(403, 'Сначала разрешите обработку описания еды.');
+    if (!String(p.description || '').trim() || p.description.length > 1500) fail(400, 'Опишите еду и порции: от 1 до 1500 символов.');
+    const part = { name: 'Гречка варёная', search: 'гречка', grams: 200, per100: { kcal: 110, protein: 4, fat: 1, carbs: 21 }, match: null, options: [] };
+    result = { id: 840, source: 'description', kind: 'dish', ms: 300, note: 'Проверьте порции.', utensil: false, angle: 'unknown', shared: false, deep: false,
+      items: [{ ...part, confidence: 0.8, ingredients: [part] }] };
+  }
   else if (action === 'diary.photo') {
     if (!s.photoConsent) fail(403, 'Сначала разрешите распознавание: откройте «Сканер еды · AI» и подтвердите согласие.');
     if (!/^data:image\/jpeg;base64,/.test(String(p.image || ''))) fail(400, 'Не удалось прочитать фото. Сделайте снимок ещё раз.');
@@ -62,6 +70,7 @@ export function diaryMock(action, p = {}) {
   } else if (action === 'diary.catalog') {
     let all = catalog().filter(f => (f.name + ' ' + (f.brand || '') + ' ' + (f.barcode || '')).toLowerCase().includes(String(p.q || '').toLowerCase()));
     if (p.scope === 'favorites') all = all.filter(f => f.liked);
+    if (p.scope === 'recipes') all = all.filter(f => f.kind === 'recipe');
     if (p.scope === 'recent') { const ids = new Set(Object.values(s.days).flatMap(d => d.entries.filter(e => !['quick', 'palm'].includes(e.product.kind)).map(e => e.product.kind + ':' + e.product.id))); all = all.filter(f => ids.has(f.kind + ':' + f.id)); }
     result = { products: all, ownRecipes: s.recipes };
   } else if (action === 'diary.entry.save') {

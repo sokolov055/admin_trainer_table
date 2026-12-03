@@ -61,6 +61,67 @@ test('FT-839: питание на 320/390 px в обеих темах', { timeou
   }
 });
 
+test('FT-840: повтор вчера и описание AI через единый лист в обеих темах', { timeout: 180000 }, async () => {
+  for (const width of [320, 390]) for (const colorScheme of ['light', 'dark']) {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, locale: 'ru-RU', colorScheme, hasTouch: true, isMobile: true });
+    try {
+      const phone = await context.newPage();
+      const errors = [];
+      phone.on('pageerror', e => errors.push(String(e)));
+      await phone.addInitScript(scheme => { localStorage.setItem('auth_token_v1', 'demo-session'); localStorage.setItem('app_theme_v1', scheme); }, colorScheme);
+      const open = async () => {
+        await phone.goto(origin + '/?mockRole=trainer');
+        await phone.getByRole('button', { name: 'Меню', exact: true }).click();
+        await phone.getByRole('button', { name: /Мои тренировки/ }).click();
+        await phone.locator('#root main:not([hidden])').getByRole('tab', { name: 'Питание', exact: true }).click();
+        await phone.getByTestId('nutrition-diary').locator('.nt-day-summary').waitFor();
+      };
+      await open();
+      await phone.evaluate(() => {
+        const key = 'nutrition_demo_server:99', state = JSON.parse(localStorage.getItem(key));
+        const yesterday = new Date(Date.now() + 3 * 3600000 - 86400000).toISOString().slice(0, 10);
+        state.days[yesterday] = { day: yesterday, entries: [{ id: 'yesterday-840', revision: 1, day: yesterday, meal: 'breakfast', product: state.foods[0], amount: 150 }], waterMl: 0, complete: false, comment: '', revision: 1 };
+        localStorage.setItem(key, JSON.stringify(state));
+      });
+      await open();
+      const diary = phone.getByTestId('nutrition-diary');
+      await diary.locator('.nt-meal--breakfast').getByRole('button', { name: 'Как вчера?', exact: true }).click();
+      await phone.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem('nutrition_demo_server:99')).days).filter(d => d.entries.some(e => String(e.id).startsWith('yesterday-840'))).length === 1 && Object.values(JSON.parse(localStorage.getItem('nutrition_demo_server:99')).days).some(d => d.entries.some(e => String(e.id).includes('-0'))));
+      assert.equal(await phone.getByRole('dialog').count(), 0);
+      await diary.locator('.nt-add').getByRole('button').click();
+      let picker = phone.getByRole('dialog', { name: /^Добавить еду/ });
+      await picker.getByRole('button', { name: /Сканер еды/ }).waitFor();
+      await picker.getByRole('button', { name: 'Мои блюда', exact: true }).waitFor();
+      await picker.getByLabel('Поиск продуктов и блюд').fill('Йогурт');
+      await phone.waitForTimeout(250); // даём сработать паузе поиска 200 мс, затем ждём ответ
+      await picker.getByRole('button', { name: 'Добавить Йогурт 2%', exact: true }).waitFor();
+      await phone.screenshot({ path: `/tmp/ft840-add-${colorScheme}-${width}.png`, fullPage: true });
+      await phone.keyboard.press('Escape');
+      await phone.locator('.sheet').waitFor({ state: 'detached' });
+      await diary.getByRole('button', { name: 'Добавить в ужин', exact: true }).click();
+      picker = phone.getByRole('dialog', { name: /^Добавить еду/ });
+      await picker.getByRole('button', { name: 'Описать словами', exact: true }).click();
+      const consent = phone.getByRole('dialog', { name: 'Описание еды · AI', exact: true });
+      assert.equal(await consent.getByRole('checkbox').isChecked(), false);
+      assert.equal(await consent.getByRole('button', { name: 'Разрешить и описать' }).isDisabled(), true);
+      await consent.getByRole('checkbox').check();
+      await consent.getByRole('button', { name: 'Разрешить и описать' }).click();
+      const description = phone.getByRole('dialog', { name: 'Описать еду', exact: true });
+      await description.getByLabel('Еда и порции').fill('Гречка 200 г');
+      await description.getByRole('button', { name: 'Разобрать с AI' }).click();
+      const result = phone.getByRole('dialog', { name: /^AI-распознавание/ });
+      await result.getByRole('button', { name: /^Записать в ужин/ }).waitFor();
+      assert.equal(await result.getByRole('button', { name: /Сделать снимок|Выбрать фото/ }).count(), 0);
+      assert.equal(await phone.evaluate(() => Object.values(JSON.parse(localStorage.getItem('nutrition_demo_server:99')).days).flatMap(d => d.entries).filter(e => e.meal === 'dinner').length), 0, 'AI не записывает сам');
+      await phone.screenshot({ path: `/tmp/ft840-description-${colorScheme}-${width}.png`, fullPage: true });
+      await result.getByRole('button', { name: /^Записать в ужин/ }).click();
+      await result.waitFor({ state: 'hidden' });
+      await phone.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem('nutrition_demo_server:99')).days).some(d => d.entries.some(e => e.meal === 'dinner')));
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  }
+});
+
 test('FT-565: предложенное время статики принимается без ввода и сохраняется после reload', async () => {
   const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU' });
   const phone = await context.newPage();

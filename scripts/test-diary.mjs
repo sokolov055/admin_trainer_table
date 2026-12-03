@@ -5,7 +5,7 @@ import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
-import { totalEntries, withPending, DIARY_MEALS, today, mealNow, dayVerdict } from '../src/nutrition/diary-model.js';
+import { totalEntries, withPending, DIARY_MEALS, today, shiftDay, mealNow, dayVerdict } from '../src/nutrition/diary-model.js';
 import { palmSnapshot, palmNorm, palmUnit, palmCount } from '../src/nutrition/legacy-palm.js';
 
 const food = { kind: 'food', id: 1, name: 'Йогурт', kcal: 70, protein: 8, fat: 2, carbs: 5, unit: 'g' };
@@ -330,5 +330,81 @@ test('углеводы по дням: тренер открывает цель �
   assert.equal(action, 'diary.target.save');
   assert.equal(params.carbCycle, 10);
   assert.equal(Number(params.targets.carbs), 250, 'уходит базовая цель, не цель дня');
+  tree.unmount();
+});
+
+
+test('FT-840: пустой приём повторяет вчера одним нажатием без листа подтверждения', async () => {
+  const calls = [];
+  __diary.read = async (action, params) => action === 'diary.get' ? dayAnswer(params, { entries: params.day === shiftDay(today(), -1) ? [{ id: 'yesterday', product: food, amount: 100, meal: 'breakfast' }] : [] }) : { products: [] };
+  __diary.mutate = async (action, params) => { calls.push({ action, params }); return {}; };
+  let tree;
+  await act(async () => { tree = renderer.create(React.createElement(NutritionDiary, {})); });
+  await settle();
+  const repeat = tree.root.findAllByType('button').find(button => textOf(button.props.children) === 'Как вчера?');
+  assert.ok(repeat);
+  await act(async () => repeat.props.onClick());
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].action, 'diary.copy');
+  assert.equal(calls[0].params.fromMeal, 'breakfast');
+  assert.equal(calls[0].params.toMeal, 'breakfast');
+  assert.equal(calls[0].params.fromDay, shiftDay(today(), -1));
+  assert.equal(calls[0].params.skipArchived, true);
+  assert.equal(dialogTitle(tree), '');
+  tree.unmount();
+});
+
+test('FT-840: единый лист и отдельное согласие на описание; AI не записывает еду без проверки', async () => {
+  const calls = [];
+  let agreed = false;
+  __diary.read = async (action, params) => action === 'diary.get' ? { ...dayAnswer(params), photo: true, photoConsent: true, descriptionConsent: agreed, descriptionConsentVersion: '2026-12-02' } : { products: [] };
+  const part = { name: 'Гречка варёная', search: 'гречка', grams: 200, per100: { kcal: 110, protein: 4, fat: 1, carbs: 21 }, match: null, options: [] };
+  __diary.mutate = async (action, params) => {
+    calls.push({ action, params });
+    if (action === 'diary.description.consent') { agreed = true; return { consent: true }; }
+    if (action === 'diary.describe') return { id: 840, source: 'description', kind: 'dish', items: [{ ...part, ingredients: [part] }], note: '', utensil: false, angle: 'unknown' };
+    return {};
+  };
+  let tree;
+  await act(async () => { tree = renderer.create(React.createElement(NutritionDiary, {})); });
+  await settle();
+  await act(async () => tree.root.findByProps({ className: 'nt-add nt-add--unified' }).findByType('button').props.onClick());
+  assert.match(dialogTitle(tree), /^Добавить еду/);
+  assert.ok(buttonsText(tree).includes('Мои блюда'));
+  assert.ok(buttonsText(tree).includes('Новый продукт'));
+  assert.ok(buttonsText(tree).includes('Только калории'));
+  await act(async () => tree.root.findAllByType('button').find(button => textOf(button.props.children) === 'Описать словами').props.onClick());
+  assert.equal(dialogTitle(tree), 'Описание еды · AI');
+  const allow = () => tree.root.findAllByType('button').find(button => textOf(button.props.children) === 'Разрешить и описать');
+  assert.equal(allow().props.disabled, true);
+  await act(async () => tree.root.findByProps({ type: 'checkbox' }).props.onChange({ target: { checked: true } }));
+  await act(async () => allow().props.onClick());
+  assert.equal(dialogTitle(tree), 'Описать еду');
+  await act(async () => tree.root.findByType('textarea').props.onChange({ target: { value: 'Гречка 200 г' } }));
+  await act(async () => tree.root.findByType('form').props.onSubmit({ preventDefault() {} }));
+  await settle();
+  assert.match(dialogTitle(tree), /AI-распознавание/);
+  assert.ok(tree.root.findAll(node => node.type === 'input' && node.props.value === 'Гречка варёная').length);
+  assert.doesNotMatch(screen(tree), /Сделать снимок|Выбрать фото/);
+  assert.equal(calls.filter(call => call.action === 'diary.entry.save').length, 0);
+  tree.unmount();
+});
+
+
+test('FT-840: поздний ответ повтора не закрывает уже открытый лист добавления', async () => {
+  let finish;
+  __diary.read = async (action, params) => action === 'diary.get' ? dayAnswer(params, { entries: params.day === shiftDay(today(), -1) ? [{ id: 'yesterday-late', product: food, amount: 100, meal: 'breakfast' }] : [] }) : { products: [] };
+  __diary.mutate = async () => new Promise(resolve => { finish = resolve; });
+  let tree;
+  await act(async () => { tree = renderer.create(React.createElement(NutritionDiary, {})); });
+  await settle();
+  const repeat = tree.root.findAllByType('button').find(button => textOf(button.props.children) === 'Как вчера?');
+  await act(async () => { void repeat.props.onClick(); });
+  await act(async () => tree.root.findByProps({ className: 'nt-add nt-add--unified' }).findByType('button').props.onClick());
+  const title = dialogTitle(tree);
+  assert.match(title, /^Добавить еду/);
+  await act(async () => finish({ copied: 1 }));
+  await settle();
+  assert.equal(dialogTitle(tree), title);
   tree.unmount();
 });

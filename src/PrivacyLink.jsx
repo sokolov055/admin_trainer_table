@@ -33,3 +33,5 @@ export default function PrivacyLink() {
     </p>
   );
 }
+
+export const FOOD_DESCRIPTION_CONSENT_URL = 'https://app.fitness100.ru/food-description-consent.html';
