@@ -32,6 +32,7 @@ export default function DeleteAccount({ unlinked = false }) {
       // на устройстве: политика обещает удаление всего
       await import('./workout-outbox.js').then((m) => m.forgetOfflineAccount()).catch(() => {});
       await import('./offline-media.js').then((m) => m.forgetVideos()).catch(() => {});
+      await Promise.all([import('./offline-account.js'), import('./nutrition/menu-storage.js')]).then(([account, menu]) => menu.forgetMenuShopping(account.offlineAccount())).catch(error => console.error('Не удалось очистить отметки покупок', error));
       await import('./offline-account.js').then((m) => m.setOfflineAccount(null)).catch(() => {});
       clearApiCache();
       clearToken();

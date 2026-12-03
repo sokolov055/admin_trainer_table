@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Section, Panel, Loading, Sheet, plural, useEdgeFade } from '../ui.jsx';
+import { Section, Panel, Loading, Sheet, plural } from '../ui.jsx';
 import { haptic } from '../telegram.js';
 import { foodTitle, foodPer } from './FoodFields.jsx';
 import { DIARY_MEALS, productKey, mealFromRecipe, mealNow } from './diary-model.js';
-import { FridgeCard, DishDeck } from './IdeasParts.jsx';
+import { foodEmoji } from './today-model.js';
+import { Chips } from '../ui.jsx';
+import { MenuPlan, MenuShopping } from './MenuPlan.jsx';
 import { ErrorNote, n } from './diary-ui.jsx';
 import { CARB_LEVELS, carbLevel, carbTag, preferredLevel, carbDayLine } from './carbs.js';
 import './carbs.css';
@@ -31,15 +33,11 @@ export function recipeFilter(rows, { meal, band, tags, remaining, carbs = null }
     return tags.every(t => (p.tags || []).includes(t));
   }).sort((a, b) => (a.kind === 'dish' ? 0 : 1) - (b.kind === 'dish' ? 0 : 1));
 }
-// Фильтры (FT-745): на экране — один ряд «Фильтры · N» и приёмы пищи, строка
-// с тем, что включено; калорийность, углеводы и особенности — в листе. Четыре
-// ряда чипов занимали экран до первого блюда
-// onSnacks / onFridge (FT-744) — «Перекус, который влезет» и «Из того, что есть
-// дома» строками над фильтрами: сюда ведёт единственная ссылка «Что съесть на …»
-// из итога дня, прежние входы в итоге и чип среди фильтров убраны
-export function Recipes({ rows, loading, error, remaining, readOnly, canAsk = false, onAdd, onEdit, onFridge, onSnacks, carbDay }) {
+// FT-841: три подраздела меню; все условия подбора находятся в одном листе.
+export function Recipes({ rows, loading, error, remaining, readOnly, canAsk = false, onAdd, onEdit, onCreate, onSnacks, carbDay, targets, day, storageScope }) {
   // Состав с заменами (FT-709) — по кнопке «Состав», одна строка за раз
-  const [open, setOpen] = useState(''), [sheet, setSheet] = useState(false), row = useRef(null), edges = useEdgeFade(row);
+  const [tab, setTab] = useState('now'), [shopping, setShopping] = useState(false);
+  const [open, setOpen] = useState(''), [sheet, setSheet] = useState(false);
   const [meal, setMeal] = useState(null), [band, setBand] = useState(remaining > 0 ? 'rest' : 'any'), [tags, setTags] = useState([]);
   // День тренировки — сначала блюда с углеводами, день отдыха — без (FT-709).
   // День приходит после загрузки: выбор по умолчанию следует за ним, пока
@@ -61,10 +59,28 @@ export function Recipes({ rows, loading, error, remaining, readOnly, canAsk = fa
   const dishes = list.filter(p => p.kind === 'dish').length;
   const reset = () => { carbsTouched.current = true; setBand('any'); setCarbs(null); setTags([]); };
   const chip = (on, text, click, key) => <button key={key || text} type="button" className={'chip' + (on ? ' chip--active' : '')} aria-pressed={on} onClick={() => { haptic(); click(); }}>{text}</button>;
-  // Приём по часам — первым в колоде (макет: вечером колода сама на ужине), остальные следом
-  const nowMeal = mealNow(), dishRows = list.filter(p => p.kind === 'dish').sort((a, b) => (mealFromRecipe(b.meal) === nowMeal) - (mealFromRecipe(a.meal) === nowMeal)), own = list.filter(p => p.kind !== 'dish');
+  // Приём по часам — первым в списке, остальные следом.
+  const nowMeal = mealNow(), dishRows = list.filter(p => p.kind === 'dish').sort((a, b) => (mealFromRecipe(b.meal) === nowMeal) - (mealFromRecipe(a.meal) === nowMeal)), own = rows.filter(p => p.kind === 'recipe');
+  const suggestions = dishRows.slice(0, 5);
   const ownRow = p => { const key = productKey(p); return <React.Fragment key={key}><div className="diary-catalog-row"><button type="button" className="diary-food-main" aria-expanded={open === key} onClick={() => { haptic(); setOpen(open === key ? '' : key); }}><strong>{foodTitle(p)}</strong><small>{n(p.kcal)} ккал / {foodPer(p)} · Б {n(p.protein)} · Ж {n(p.fat)} · У {n(p.carbs)}</small><small className="swap-toggle">{open === key ? 'Скрыть состав' : 'Состав и замены'}</small></button><div className="diary-inline-actions">{!readOnly && <button className="button button--ghost" aria-label={'Изменить рецепт: ' + p.name} onClick={() => onEdit(p)}>Изменить</button>}{!readOnly && <button className="button" onClick={() => onAdd(p, meal)}>Добавить</button>}</div></div>{open === key && <ProductSwaps product={p} canAsk={canAsk} />}</React.Fragment>; };
-  // Макет nutrition-redesign-2026-11-20, этап 4: холодильник карточкой, блюда
-  // тренера колодой по одному, фильтры — в отдельном листе, на экране только приём пищи
-  return <>{onFridge && <FridgeCard onOpen={onFridge} />}<div className="nt-ideas-head"><b>{remaining > 0 ? 'Влезет в ' + n(remaining) + ' ккал' : 'Блюда тренера'}</b><button type="button" className={'nt-mchip nt-mchip--filter' + (now.length ? ' is-on' : '')} aria-label={'Фильтры' + (now.length ? ', включено ' + now.length : '')} onClick={() => { haptic(); setSheet(true); }}>Фильтры{now.length > 0 && <span className="recipe-filters__count">{now.length}</span>}</button></div><div ref={row} className={'nt-ideas-meals' + edges}>{DIARY_MEALS.map(m => <button key={m.id} type="button" className={'nt-mchip' + (meal === m.id ? ' is-on' : '')} aria-pressed={meal === m.id} onClick={() => { haptic(); setMeal(meal === m.id ? null : m.id); }}>{m.label.toLowerCase()}</button>)}</div>{(now.length > 0 || carbHint) && <p className="recipe-filters__now nt-ideas-now">{[...now, carbHint].filter(Boolean).join(' · ')}</p>}<ErrorNote error={error} />{loading ? <Loading lead={false} rows={2} /> : dishRows.length ? <DishDeck dishes={dishRows} readOnly={readOnly} canAsk={canAsk} onAdd={p => onAdd(p, meal)} /> : <div className="recipe-empty"><p className="small muted">Под эти условия блюд нет.</p><button type="button" className="button" onClick={() => { haptic(); reset(); setMeal(null); }}>Сбросить фильтры</button></div>}{onSnacks && <button type="button" className="nt-snacks" onClick={() => { haptic(); onSnacks(); }}><span aria-hidden="true">🍎</span><span><strong>Перекус, который влезет</strong><small>Порция целиком помещается в остаток</small></span><b aria-hidden="true">›</b></button>}{(own.length > 0 || !readOnly) && <Section title="Мои блюда"><Panel pad>{own.map(ownRow)}{!own.length && <p className="small muted nt-own-empty">Своё блюдо считается по составу — внесите один раз, дальше только граммы.</p>}</Panel></Section>}{sheet && <Sheet title="Фильтры" onClose={() => setSheet(false)} onDone={() => setSheet(false)} done={dishes ? 'Показать ' + dishes + ' ' + plural(dishes, 'блюдо', 'блюда', 'блюд') : 'Блюд нет — показать свои'}><div className="recipe-filters"><p className="recipe-filters__label">Калорийность порции</p><div className="chips chips--wrap chips--flush">{bands.map(([id, text]) => chip(band === id, text, () => setBand(id), id))}</div><p className="recipe-filters__label">Углеводы в порции</p><div className="chips chips--wrap chips--flush">{chip(!shownCarbs, 'Любые', () => { carbsTouched.current = true; setCarbs(null); }, 'carbs-any')}{CARB_LEVELS.map(l => chip(shownCarbs === l.id, l.label, () => { carbsTouched.current = true; setCarbs(l.id); }, 'carbs-' + l.id))}</div><p className="recipe-filters__label">Особенности</p><div className="chips chips--wrap chips--flush">{RECIPE_TAGS.map(([id, text]) => chip(tags.includes(id), text, () => setTags(t => t.includes(id) ? t.filter(x => x !== id) : [...t, id]), id))}</div>{now.length > 0 && <button type="button" className="button button--ghost recipe-filters__reset" onClick={() => { haptic(); reset(); }}>Сбросить фильтры</button>}</div></Sheet>}</>;
+  const tabs = [{ value: 'now', label: 'Сейчас' }, { value: 'week', label: 'На неделю' }, { value: 'own', label: 'Мои блюда' }];
+  return <div className="nt-menu">
+    <Chips variant="nav" label="Раздел меню" items={tabs} value={tab} onChange={setTab} />
+    {tab === 'now' && <>
+      <p className="small muted">{remaining > 0 ? 'Влезает в остаток ' + n(remaining) + ' ккал' : 'Блюда тренера'}</p>
+      <ErrorNote error={error} />
+      {loading ? <Loading lead={false} rows={3} /> : suggestions.length ? <div className="nt-menu-list">{suggestions.map(p => <div className="nt-menu-dish" key={p.id}>
+        <span className="nt-menu-dish__emoji" aria-hidden="true">{foodEmoji(p.name)}</span>
+        <button type="button" className="nt-menu-dish__body" aria-expanded={open === productKey(p)} onClick={() => setOpen(open === productKey(p) ? '' : productKey(p))}><strong>{foodTitle(p)}</strong><small>{n(p.kcal)} ккал · {n(p.protein)} г белка{p.minutes ? ' · ' + p.minutes + ' мин' : ''} · от тренера</small><small>Состав и замены</small></button>
+        {!readOnly && <button type="button" className="icon-button" aria-label={'Записать: ' + p.name} onClick={() => onAdd(p, meal)}>+</button>}
+        {open === productKey(p) && <div className="nt-menu-dish__details"><ProductSwaps product={p} canAsk={canAsk} /></div>}
+      </div>)}</div> : <div className="recipe-empty"><p>Под эти условия блюд нет.</p><button type="button" className="button" onClick={() => { reset(); setMeal(null); }}>Сбросить фильтры</button></div>}
+      <button type="button" className="diary-more" aria-label="Фильтры" onClick={() => setSheet(true)}><strong>Фильтры</strong><small>{[...now, carbHint, meal && DIARY_MEALS.find(m => m.id === meal)?.label].filter(Boolean).join(' · ') || 'Приём пищи, калорийность и особенности'}</small></button>
+      {onSnacks && <button type="button" className="nt-snacks" onClick={onSnacks}>🍎 Перекус, который влезет</button>}
+      {suggestions.length > 0 && <><h3>Продукты к этим блюдам</h3><button type="button" className="diary-more" onClick={() => setShopping(true)}><strong>🛒 Список покупок</strong><small>Что уже дома — отметьте галочкой</small></button></>}
+      {shopping && <MenuShopping products={suggestions} storageScope={storageScope} onClose={() => setShopping(false)} />}
+    </>}
+    {tab === 'week' && <MenuPlan targets={targets} day={day} readOnly={readOnly} storageScope={storageScope} onAdd={onAdd} allowedIds={rows.filter(p => p.kind === 'dish').map(p => p.id)} />}
+    {tab === 'own' && <Section title="Мои блюда"><ErrorNote error={error} />{!readOnly && <button type="button" className="button button--primary button--block" onClick={onCreate}>+ Создать своё блюдо</button>}<Panel pad>{loading ? <Loading lead={false} rows={2} /> : own.length ? own.map(ownRow) : <p className="small muted nt-own-empty">Своё блюдо считается по составу — внесите один раз, дальше только граммы.</p>}</Panel></Section>}
+{sheet && <Sheet title="Фильтры" onClose={() => setSheet(false)} onDone={() => setSheet(false)} done={dishes ? 'Показать ' + dishes + ' ' + plural(dishes, 'блюдо', 'блюда', 'блюд') : 'Показать результат'}><div className="recipe-filters"><p className="recipe-filters__label">Приём пищи</p><div className="chips chips--wrap chips--flush">{chip(!meal, 'Любой', () => setMeal(null))}{DIARY_MEALS.map(m => chip(meal === m.id, m.label, () => setMeal(m.id), m.id))}</div><p className="recipe-filters__label">Калорийность порции</p><div className="chips chips--wrap chips--flush">{bands.map(([id, text]) => chip(band === id, text, () => setBand(id), id))}</div><p className="recipe-filters__label">Углеводы в порции</p><div className="chips chips--wrap chips--flush">{chip(!shownCarbs, 'Любые', () => { carbsTouched.current = true; setCarbs(null); }, 'carbs-any')}{CARB_LEVELS.map(l => chip(shownCarbs === l.id, l.label, () => { carbsTouched.current = true; setCarbs(l.id); }, 'carbs-' + l.id))}</div><p className="recipe-filters__label">Особенности</p><div className="chips chips--wrap chips--flush">{RECIPE_TAGS.map(([id, text]) => chip(tags.includes(id), text, () => setTags(t => t.includes(id) ? t.filter(x => x !== id) : [...t, id]), id))}</div>{now.length > 0 && <button type="button" className="button button--ghost recipe-filters__reset" onClick={() => { haptic(); reset(); }}>Сбросить фильтры</button>}</div></Sheet>}</div>;
 }

@@ -40,7 +40,7 @@ test('FT-839: питание на 320/390 px в обеих темах', { timeou
       await phone.screenshot({ path: `/tmp/ft839-week-${colorScheme}-${width}.png`, fullPage: true });
       await diary.getByRole('tab', { name: 'Меню', exact: true }).click();
       assert.equal(await diary.locator('.nt-tips').count(), 0);
-      await diary.locator('.nt-deck').waitFor();
+      await diary.locator('.nt-menu-list').waitFor();
       await phone.screenshot({ path: `/tmp/ft839-menu-${colorScheme}-${width}.png`, fullPage: true });
       // Поворот нижней карты выходит за внутреннюю ширину, но не должен расширять страницу.
       assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'страница не прокручивается по горизонтали');
@@ -1613,7 +1613,7 @@ test('глазами клиента — из карточки, и обратно
  * место. Раньше из «Настроек» уйти можно было только жестом, а Back
  * браузера уводил со страницы целиком.
  */
-test('FT-567: видимый «назад» и Back браузера на экранах меню, в занятии и в рационе', async () => {
+test('FT-567: видимый «назад» и Back браузера на экранах меню, в занятии и в покупках', async () => {
   const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU' });
   const phone = await context.newPage();
   phone.on('pageerror', (error) => consoleErrors.push(String(error)));
@@ -1679,22 +1679,16 @@ test('FT-567: видимый «назад» и Back браузера на экр
     await phone.getByRole('radio', { name: 'Похудеть' }).click();
     await phone.getByRole('button', { name: 'Посчитать норму' }).click();
     await phone.getByRole('tab', { name: 'Меню', exact: true }).click();
-    const build = phone.getByRole('button', { name: /Из того, что есть дома/ });
-    await build.waitFor({ timeout: 10000 });
-    {
-      await build.click();
-      await phone.getByRole('heading', { name: 'Что есть дома' }).waitFor({ timeout: 10000 });
-      // Блюда подбираются от трёх продуктов
-      const items = phone.locator('.pantry__item:not(.pantry__item--on)');
-      while (await phone.getByRole('button', { name: 'Подобрать блюда' }).isDisabled()) await items.first().click();
-      await phone.getByRole('button', { name: 'Подобрать блюда' }).click();
-      await phone.getByRole('heading', { name: 'Что приготовить' }).waitFor({ timeout: 5000 });
-      await phone.waitForTimeout(100);
-      await phone.goBack();
-      await phone.getByRole('heading', { name: 'Что есть дома' }).waitFor({ timeout: 5000 });
-      await phone.getByRole('button', { name: 'К норме' }).click();
-      await build.waitFor({ timeout: 5000 });
-    }
+    // FT-841: вместо отдельного холодильника — покупки в листе меню.
+    const purchases = phone.getByRole('button', { name: /🛒 Список покупок/ });
+    await purchases.waitFor({ timeout: 10000 });
+    await purchases.click();
+    await phone.getByRole('dialog', { name: 'Список покупок' }).waitFor();
+    await phone.waitForTimeout(100);
+    await phone.goBack();
+    await phone.locator('.sheet').waitFor({ state: 'detached' });
+    await purchases.waitFor({ timeout: 5000 });
+    assert.equal(await phone.getByRole('tab', { name: 'Меню', exact: true }).getAttribute('aria-selected'), 'true');
 
     // Тренер: учёт расходов живёт внутри «Сводки → Деньги»
     await phone.goto(origin + '/?mockRole=trainer');
@@ -2988,11 +2982,12 @@ test('внеплановая тренировка из библиотеки и �
   } finally { await context.close(); }
 });
 
-test('FT-837: колода питания забирает свайп, настройки и рецепт доступны с начала вкладки', async (t) => {
-  for (const colorScheme of ['light', 'dark']) {
-    const context = await browser.newContext({ viewport: { width: 320, height: 844 }, locale: 'ru-RU', colorScheme, hasTouch: true, isMobile: true });
+test('FT-841: список меню, свои блюда, фильтры и покупки на узком экране', async (t) => {
+  for (const width of [320, 390]) for (const colorScheme of ['light', 'dark']) {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, locale: 'ru-RU', colorScheme, hasTouch: true, isMobile: true });
     try {
       const phone = await context.newPage();
+      phone.setDefaultTimeout(10000);
       await phone.addInitScript(scheme => {
         localStorage.setItem('auth_token_v1', 'demo-session');
         localStorage.setItem('app_theme_v1', scheme);
@@ -3024,12 +3019,14 @@ test('FT-837: колода питания забирает свайп, наст�
       assert.equal(await diary.getByRole('tab', { name: 'Дневник' }).getAttribute('aria-selected'), 'true');
       const ideas = diary.getByRole('tab', { name: 'Меню' });
       await ideas.click();
-      const create = diary.getByRole('button', { name: 'Создать своё блюдо' });
+      await diary.getByRole('tab', { name: 'Мои блюда', exact: true }).click();
+      const create = diary.getByRole('button', { name: /Создать своё блюдо/ });
       assert.equal(await diary.locator('.nt-tips').count(), 0, 'советы перенесены в Итоги');
       await create.click();
       await phone.getByRole('heading', { name: 'Свой рецепт', exact: true }).waitFor();
       await phone.keyboard.press('Escape');
       await phone.getByRole('heading', { name: 'Свой рецепт', exact: true }).waitFor({ state: 'hidden' });
+      await diary.getByRole('tab', { name: 'Сейчас', exact: true }).click();
       const filters = diary.getByRole('button', { name: /^Фильтры/ });
       assert.equal(await filters.locator('svg').count(), 0);
       await filters.click();
@@ -3037,27 +3034,40 @@ test('FT-837: колода питания забирает свайп, наст�
       await filterSheet.getByRole('button', { name: 'Любая', exact: true }).click();
       await filterSheet.getByRole('button', { name: /^Показать/ }).click();
 
-      const cdp = await context.newCDPSession(phone);
-      const front = diary.locator('.nt-dcard:not(.nt-dcard--under)');
-      async function touchCard(distance) {
-        await front.scrollIntoViewIfNeeded();
-        const { x, y, width, height } = await front.boundingBox();
-        const start = { x: x + width / 2, y: y + height / 2 };
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
-        for (let step = 1; step <= 6; step++) {
-          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...start, x: start.x + distance * step / 6 }] });
-          assert.equal(await phone.locator('.swipeback--live').count(), 0, 'навигация не подхватывает карточку даже во время жеста');
-        }
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      }
-      const number = front.locator('.nt-dcard__s');
-      assert.match(await number.textContent(), /1 из /);
-      await touchCard(-105);
-      await number.filter({ hasText: /2 из / }).waitFor();
-      await touchCard(105);
+      assert.equal(await diary.locator('.nt-deck').count(), 0);
+      const count = await diary.locator('.nt-menu-dish').count();
+      assert.ok(count >= 3 && count <= 5);
+      await diary.getByRole('button', { name: /🛒 Список покупок/ }).click();
+      const shopping = phone.getByRole('dialog', { name: 'Список покупок' });
+      const check = shopping.getByRole('checkbox').first();
+      const checkName = await check.getAttribute('aria-label');
+      await check.check();
+      assert.ok(await shopping.getByRole('checkbox', { name: checkName, exact: true }).isChecked());
+      await phone.keyboard.press('Escape');
+      await phone.locator('.sheet.is-leaving').waitFor({ state: 'detached' });
+      await diary.getByRole('button', { name: /🛒 Список покупок/ }).click();
+      assert.ok(await shopping.getByRole('checkbox', { name: checkName, exact: true }).isChecked());
+      await phone.screenshot({ path: `/tmp/ft841-shopping-${colorScheme}-${width}.png`, fullPage: true });
+      await phone.keyboard.press('Escape');
+      await phone.locator('.sheet.is-leaving').waitFor({ state: 'detached' });
+      await diary.getByRole('tab', { name: 'На неделю', exact: true }).click();
+      await diary.locator('.nt-menu-week__day').first().waitFor();
+      assert.equal(await diary.locator('.nt-menu-week__day').count(), 7);
+      await phone.screenshot({ path: `/tmp/ft841-week-${colorScheme}-${width}.png`, fullPage: true });
+      const weekAdd = diary.locator('.nt-menu-week__day').first().getByRole('button', { name: /^Записать:/ }).first();
+      const plannedDay = (await weekAdd.getAttribute('aria-label')).match(/(\d{4}-\d{2}-\d{2})$/)[1];
+      await weekAdd.click();
+      const plannedEntry = phone.getByRole('dialog', { name: 'Записать съеденное', exact: true });
+      await plannedEntry.getByRole('button', { name: 'Записать в дневник', exact: true }).click();
+      await phone.waitForFunction(date => Object.values(JSON.parse(localStorage.getItem('nutrition_demo_server:99')).days).some(d => d.day === date && d.entries.length > 0), plannedDay);
+      await phone.locator('.sheet.is-leaving').waitFor({ state: 'detached' });
+
+      await diary.getByRole('tab', { name: 'Сейчас', exact: true }).click();
+      await phone.screenshot({ path: `/tmp/ft841-now-${colorScheme}-${width}.png`, fullPage: true });
+      await diary.getByRole('button', { name: /^Записать:/ }).first().click();
       await phone.getByRole('heading', { name: 'Записать съеденное', exact: true }).waitFor();
       assert.equal(await ideas.getAttribute('aria-selected'), 'true');
-      assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320);
+      assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), width);
     } finally {
       await context.close();
     }

@@ -327,3 +327,24 @@ test('жидкости — миллилитрами по плотности', as
   assert.equal(mlLabel('масло оливковое', 5), '5 мл');
   assert.equal(mlLabel('гречка', 60), null);
 });
+
+// FT-841: покупки недели складывают порции до округления до целого блюда.
+import { menuShopping } from '../src/nutrition/menu-model.js';
+test('FT-841: одинаковые блюда недели и отметки дома есть', () => {
+  const recipe = { id: 'week', portions: 4, items: [{ food: 'рис', grams: 400 }] };
+  const dishes = Array.from({ length: 7 }, () => ({ recipe, servings: 1 }));
+  assert.equal(menuShopping(dishes).buy[0].grams, 800);
+  assert.equal(menuShopping(dishes, ['рис']).buy.length, 0);
+  assert.equal(menuShopping(dishes, ['рис']).athome[0].grams, 800);
+  assert.deepEqual(menuShopping([{ recipe: undefined }]).buy, []);
+});
+
+import { forgetMenuShopping } from '../src/nutrition/menu-storage.js';
+test('FT-841: удаление аккаунта очищает покупки его карточек и сохраняет чужие', () => {
+  const values = new Map([['nutrition_menu_home_v1:alice:self', '[]'], ['nutrition_menu_home_v1:alice:7', '[]'], ['nutrition_menu_home_v1:alice2:self', '[]'], ['auth_token', 'token']]);
+  const storage = { get length() { return values.size; }, key: i => [...values.keys()][i], removeItem: k => values.delete(k) };
+  forgetMenuShopping('', storage);
+  assert.equal(values.size, 4);
+  forgetMenuShopping('alice', storage);
+  assert.deepEqual([...values.keys()], ['nutrition_menu_home_v1:alice2:self', 'auth_token']);
+});

@@ -1,0 +1,20 @@
+.nt-menu { min-width: 0; }
+.nt-menu-list { border-block: 1px solid var(--border); }
+.nt-menu-dish { display: grid; grid-template-columns: 32px minmax(0, 1fr) 44px; align-items: center; gap: var(--space-2); padding-block: var(--space-3); border-bottom: 1px solid var(--border); }
+.nt-menu-dish:last-child { border-bottom: 0; }
+.nt-menu-dish__emoji { font-size: var(--text-title); text-align: center; }
+.nt-menu-dish__body { appearance: none; border: 0; background: none; color: var(--text); font: inherit; padding: 0; text-align: left; min-width: 0; min-height: 44px; }
+.nt-menu-dish strong, .nt-menu-week strong { font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.nt-menu-dish small, .nt-menu-week small, .nt-menu-shopping small { display: block; color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.5; }
+.nt-menu-dish__details { grid-column: 1 / -1; }
+.nt-menu-shopping__row, .nt-menu-week__dish { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-3); border-bottom: 1px solid var(--border); min-height: 44px; }
+.nt-menu-shopping__row span, .nt-menu-week__dish > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nt-menu-shopping__row input { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--accent); }
+.nt-menu-shopping__row b { white-space: nowrap; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.nt-menu-shopping__row.is-home > span { color: var(--text-secondary); }
+.nt-menu-week__day { margin-top: var(--space-5); }
+.nt-menu-week__day h3 { font-size: var(--text-md); }
+/* Все три подраздела видны даже на 320 px, без горизонтальной прокрутки. */
+.nt-menu > .chips--nav { display: flex; width: 100%; max-width: 100%; overflow: visible; }
+.nt-menu > .chips--nav .chip { flex: 1 1 0; min-width: 0; padding-inline: var(--space-1); justify-content: center; font-size: var(--text-sm); }
+.nt-menu-dish > .icon-button, .nt-menu-week__dish > .icon-button { color: var(--accent); font-size: var(--text-title); }

@@ -114,11 +114,8 @@ test('питание: три вкладки и ⚙︎, удаление запи
   const next = tree.root.findAllByType('button').find(b => b.props.className === 'diary-next');
   assert.ok(next, 'ссылка «Что съесть на остаток» в итоге дня');
   await act(async () => next.props.onClick());
-  const entry = title => tree.root.findAllByType('strong').find(s => s.props.children === title)?.parent;
-  assert.ok(entry('Перекус, который влезет'));
-  // Этап 4 макета: холодильник — карточкой с кнопкой
-  await act(async () => tree.root.findByProps({ 'aria-label': 'Из того, что есть дома: открыть холодильник' }).props.onClick());
-  assert.equal(planned.targets.kcal, 2000); assert.equal(planned.totals.kcal, 84);
+  assert.match(screen(tree), /Перекус, который влезет/);
+  assert.equal(tree.root.findAllByProps({ 'aria-label': 'Из того, что есть дома: открыть холодильник' }).length, 0);
   await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'Дневник').props.onClick());
   // Макет 20.11: еда — плашками; нажать → лист записи → «Удалить запись»
   await act(async () => tree.root.findByProps({ 'aria-label': 'Изменить: Йогурт' }).props.onClick());
@@ -302,10 +299,9 @@ test('углеводы по дням: клиент видит цель дня с
   const text = screen(tree);
   assert.match(text, /Сегодня тренировка в 18:00 — больше углеводов, особенно в перекус до неё и в ужин после\./);
   // Этап 4 макета: блюда — колодой по одному; что в колоде — по её списку
-  const deck = () => tree.root.findByType(DishDeck).props.dishes.map(p => p.name).join(' | ');
+  const deck = () => screen(tree);
   assert.match(deck(), /Каша с бананом/);
   assert.doesNotMatch(deck(), /Омлет с сыром/, 'в день тренировки по умолчанию — блюда с углеводами');
-  assert.match(text, /углеводов (много|средне|мало)/, 'подпись уровня у блюда');
   assert.match(text, /Углеводов много/, 'включённый фильтр — строкой под рядом (FT-745)');
   await act(async () => tree.root.findAll(n => n.type === 'button' && /^Фильтры/.test(n.props['aria-label'] || ''))[0].props.onClick());
   await act(async () => tree.root.findAll(n => n.type === 'button' && n.props.children === 'Любые')[0].props.onClick());
