@@ -51,7 +51,14 @@ export function MenuShopping({ products, dishes, storageScope, onClose }) {
 export function MenuPlan({ targets, day, readOnly, storageScope, onAdd, allowedIds }) {
   const resource = useCatalog();
   const [variant, setVariant] = useState(0), [shopping, setShopping] = useState(false);
-  const variants = useMemo(() => planVariants(resource.catalog.filter(r => allowedIds.includes(r.id)).map(r => r.id), targets, { limit: 7 }), [resource.catalog, targets, allowedIds]);
+  // Родитель собирает rows/targets заново: поиск зависит от содержимого,
+  // а переключение варианта и покупки только выбирают уже рассчитанное.
+  const allowedKey = JSON.stringify(allowedIds);
+  const { kcal, protein, fat, carbs } = targets || {};
+  const variants = useMemo(() => {
+    const allowed = new Set(JSON.parse(allowedKey));
+    return planVariants(resource.catalog.filter(r => allowed.has(r.id)).map(r => r.id), { kcal, protein, fat, carbs }, { limit: 7 });
+  }, [resource.catalog, allowedKey, kcal, protein, fat, carbs]);
   const days = Array.from({ length: 7 }, (_, i) => ({ day: shiftDay(day, i), plan: variants.length ? variants[(variant + i) % variants.length] : null }));
   const all = days.flatMap(d => d.plan?.dishes || []);
   return <div className="nt-menu-week">

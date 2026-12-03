@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import vm from 'node:vm';
@@ -39,14 +40,15 @@ const stubs = {
   pendingDelete: `export const usePendingDelete=(commit,{onDone,onError}={})=>({remove:(id,payload)=>{globalThis.__diary.removed.push(id);Promise.resolve(commit(payload)).then(()=>onDone&&onDone(payload),e=>onError&&onError(e));},hidden:()=>false,bar:null,flush(){}});`,
 };
 // «+» нижнего меню: requestQuick — из той же сборки, что и дневник (одна очередь запросов)
-const bundle = await build({ stdin: { contents: "export * from './src/nutrition/Diary.jsx'; export { default } from './src/nutrition/Diary.jsx'; export { requestQuick } from './src/quick-actions.js'; export { DishDeck } from './src/nutrition/IdeasParts.jsx';", resolveDir: process.cwd(), loader: 'js' }, bundle: true, write: false, format: 'cjs', platform: 'node', external: ['react'], logLevel: 'silent', plugins: [{ name: 'diary-stubs', setup(b) {
+const bundle = await build({ stdin: { contents: "export * from './src/nutrition/Diary.jsx'; export { default } from './src/nutrition/Diary.jsx'; export { requestQuick } from './src/quick-actions.js'; export { DishDeck } from './src/nutrition/IdeasParts.jsx'; export { Recipes } from './src/nutrition/Recipes.jsx';", resolveDir: process.cwd(), loader: 'js' }, bundle: true, write: false, format: 'cjs', platform: 'node', external: ['react'], logLevel: 'silent', plugins: [{ name: 'diary-stubs', setup(b) {
   b.onResolve({ filter: /\/(api|gestures|ui|icons|offline-writes|offline-account|SwipeRow|pendingDelete)\.(js|jsx)$/ }, a => ({ path: ({ 'offline-writes': 'offline', 'offline-account': 'account' })[a.path.split('/').at(-1).split('.')[0]] || a.path.split('/').at(-1).split('.')[0], namespace: 'stub' }));
   b.onLoad({ filter: /.*/, namespace: 'stub' }, a => ({ contents: stubs[a.path], loader: 'jsx' }));
+  b.onLoad({ filter: /[\\/]nutrition[\\/]match\.js$/ }, a => ({ contents: readFileSync(a.path, 'utf8').replace('export function planVariants(likedIds, target, { limit = 6, prefer = null } = {}) {', 'export function planVariants(likedIds, target, { limit = 6, prefer = null } = {}) { globalThis.__diary.planCalls = (globalThis.__diary.planCalls || 0) + 1;'), loader: 'js' }));
   b.onLoad({ filter: /\.css$/ }, () => ({ contents: '', loader: 'js' }));
 } }] });
 const module = { exports: {} };
 vm.runInThisContext('(function(require,module,exports){' + bundle.outputFiles[0].text + '\n})')(createRequire(import.meta.url), module, module.exports);
-const { useDiaryResource, DiaryEntryForm, default: NutritionDiary, requestQuick, DishDeck } = module.exports;
+const { useDiaryResource, DiaryEntryForm, default: NutritionDiary, requestQuick, DishDeck, Recipes } = module.exports;
 globalThis.window = { addEventListener() {}, removeEventListener() {} };
 globalThis.document = { activeElement: null, addEventListener() {}, removeEventListener() {} };
 globalThis.__diary = { queued: [], removed: [] };
@@ -403,4 +405,37 @@ test('FT-840: поздний ответ повтора не закрывает �
   await settle();
   assert.equal(dialogTitle(tree), title);
   tree.unmount();
+});
+
+
+test('FT-841 ревью #1: поиск меню зависит от данных, а не ссылок и действий листа', async () => {
+  const { RECIPES, FOOD } = await import('../src/nutrition/recipes.js');
+  const catalog = { dishes: RECIPES, foods: Object.entries(FOOD).map(([name, f]) => ({ name, ...f })) };
+  __diary.read = async () => catalog;
+  __diary.planCalls = 0;
+  const rows = RECIPES.map(r => ({ id: r.id, kind: 'dish', name: r.name, meal: r.meal, ...r.per }));
+  const targets = { kcal: 2000, protein: 120, fat: 70, carbs: 230 };
+  let tree;
+  const props = (extra = {}) => ({ rows, targets, remaining: 1000, day: '2026-12-03', storageScope: 'test:self', onAdd() {}, ...extra });
+  try {
+    await act(async () => { tree = renderer.create(React.createElement(Recipes, props())); });
+    await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'На неделю').props.onClick());
+    await settle();
+    const ready = __diary.planCalls;
+    assert.ok(ready > 0, 'проверяется реальный planVariants, не заглушка');
+    await act(async () => tree.root.findAllByType('button').find(b => textOf(b.props.children) === 'Другой вариант').props.onClick());
+    assert.equal(__diary.planCalls, ready, 'смена показанного варианта не запускает поиск');
+    await act(async () => tree.root.findAllByType('button').find(b => textOf(b.props.children) === '🛒 Список покупок').props.onClick());
+    await settle();
+    assert.equal(__diary.planCalls, ready, 'открытие покупок не запускает поиск');
+    const shopping = tree.root.findAll(n => typeof n.type === 'function' && n.type.name === 'MenuShopping')[0];
+    await act(async () => shopping.props.onClose());
+    assert.equal(__diary.planCalls, ready, 'закрытие покупок не запускает поиск');
+    await act(async () => tree.update(React.createElement(Recipes, props({ rows: rows.map(r => ({ ...r })), targets: { ...targets } }))));
+    assert.equal(__diary.planCalls, ready, 'равные данные в новых объектах не запускают поиск');
+    await act(async () => tree.update(React.createElement(Recipes, props({ targets: { ...targets, kcal: 2100 } }))));
+    assert.equal(__diary.planCalls, ready + 1, 'новая норма пересчитывает меню');
+    await act(async () => tree.update(React.createElement(Recipes, props({ rows: rows.slice(1), targets: { ...targets, kcal: 2100 } }))));
+    assert.equal(__diary.planCalls, ready + 2, 'изменённый доступный состав пересчитывает меню');
+  } finally { await act(async () => tree?.unmount()); }
 });
