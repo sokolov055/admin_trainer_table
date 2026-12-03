@@ -17,10 +17,10 @@ test('#1: упаковка — только известная единица т
   assert.deepEqual(measure(6, 'шт', 'в 100 мл'), { unit: 'ml', pack: null });
   for (const value of [0, -1, Infinity, 6000]) assert.equal(measure(value, 'г').pack, null);
 });
-const bundled = await build({ entryPoints: ['src/nutrition/ShopProductCard.jsx'], bundle: true, write: false, format: 'cjs', platform: 'node', external: ['react'], plugins: [{ name: 'stubs', setup(b) {
+const bundled = await build({ stdin: { contents: "export { ShopProductCard } from './src/nutrition/ShopProductCard.jsx'; export { SavedShopProduct } from './src/nutrition/SavedShopProduct.jsx';", resolveDir: process.cwd() }, bundle: true, write: false, format: 'cjs', platform: 'node', external: ['react'], plugins: [{ name: 'stubs', setup(b) {
   b.onResolve({ filter: /\/(api|apiConfig|ui|diary-ui)\.(js|jsx)$/ }, a => ({ path: a.path.split('/').at(-1).split('.')[0], namespace: 'stub' }));
   b.onLoad({ filter: /.*/, namespace: 'stub' }, a => ({ contents: ({
-    api: 'export const apiMutate=(...a)=>globalThis.__shop.mutate(...a);',
+    api: 'export const apiMutate=(...a)=>globalThis.__shop.mutate(...a);export const apiPublic=(...a)=>globalThis.__shop.read(...a);',
     apiConfig: 'export const loadApiConfig=()=>globalThis.__shop.config();',
     ui: "import React from 'react';export const Sheet=({children})=><section>{children}</section>;",
     'diary-ui': "import React from 'react';export const Field=()=>null;export const ErrorNote=({error})=><span>{error?.message}</span>;",
@@ -43,6 +43,7 @@ test('#1: штуки не становятся весом; сохранение 
   assert.equal(button(r, 'Упаковка').props.disabled, true);
   await act(async () => button(r, 'Добавить в обед · 121 ккал').props.onClick());
   assert.equal(imported.unit, 'ml'); assert.equal(imported.piece, ''); assert.equal(calls[0][1], 100);
+  assert.equal(calls[0][0].sourceRef, 'https://vkusvill.ru/goods/185/');
   await act(async () => r.unmount());
 });
 test('#2: выбор продукта вне дневника сохраняет количество без перекуса; каталог без количества', async () => {
@@ -69,4 +70,42 @@ test('#3: reject конфигурации и неверный URL дают fallb
     }
     assert.equal(errors.length, 2);
   } finally { console.error = original; }
+});
+
+test('FT-842: сохранённый товар определяется только по ссылке ВкусВилла', async () => {
+  const { savedShopProductId } = await import('../src/nutrition/shop-product-model.js');
+  assert.equal(savedShopProductId({ sourceRef: 'https://vkusvill.ru/goods/185/' }), 185);
+  assert.equal(savedShopProductId({ sourceRef: 'https://vkusvill.ru/goods/tvorog-5-185/' }), 185);
+  for (const sourceRef of ['https://evil.test/goods/185/', 'https://vkusvill.ru.evil.test/goods/185/', 'https://x@vkusvill.ru/goods/185/', '', 'https://vkusvill.ru/goods/0/']) assert.equal(savedShopProductId({ sourceRef }), null);
+});
+test('FT-842: галерея не сбрасывает выбранные КБЖУ; приём и дата передаются в запись', async () => {
+  const calls = [];
+  const p = { ...product, images: ['https://img.vkusvill.ru/a.webp', 'https://img.vkusvill.ru/b.webp'] };
+  const r = await mount({ product: p, meal: 'lunch', day: '2026-12-03', onPick: (...a) => calls.push(a) });
+  const first = r.root.findByType('img').props.src;
+  await act(async () => button(r, 'Следующее фото товара').props.onClick());
+  assert.notEqual(r.root.findByType('img').props.src, first);
+  await act(async () => button(r, 'Ужин').props.onClick());
+  await act(async () => button(r, 'Добавить в ужин · 121 ккал').props.onClick());
+  assert.deepEqual(calls[0][3], { day: '2026-12-03', meal: 'dinner' });
+  await act(async () => r.unmount());
+});
+test('FT-842: открытие сохранённого товара сохраняет выбранный вариант, а не большинство', async () => {
+  const p = { ...product, nutrition: 'Никон: белки 16 г, жиры 5 г, углеводы 3 г; 121 ккал Милка: белки 15 г, жиры 5 г, углеводы 3 г; 117 ккал' };
+  const r = await mount({ product: p, initialFood: { kcal: 117, protein: 15, fat: 5, carbs: 3 }, initialAmount: 200, meal: 'lunch', onPick: () => {} });
+  assert.equal(button(r, 'Милка · 117').props['aria-pressed'], true);
+  assert.ok(button(r, 'Добавить в обед · 234 ккал'));
+  await act(async () => r.unmount());
+});
+
+test('FT-842: без сети сохранённые цифры доступны, повторный импорт не нужен', async () => {
+  const calls = []; let imports = 0;
+  globalThis.__shop = { read: async () => { throw new Error('offline'); }, mutate: async () => { imports++; throw new Error('Импорт не должен вызываться'); }, config: async () => ({ apiUrl: 'https://api.fitness100.ru' }) };
+  let r;
+  const food = { id: 5185, name: 'Творог', unit: 'g', piece: 400, kcal: 117, protein: 15, fat: 5, carbs: 3, sourceRef: 'https://vkusvill.ru/goods/185/' };
+  await act(async () => { r = renderer.create(React.createElement(mod.exports.SavedShopProduct, { food, meal: 'lunch', day: '2026-12-03', onPick: (...args) => calls.push(args) })); });
+  assert.ok(button(r, 'Повторить загрузку'));
+  await act(async () => button(r, 'Добавить в обед · 468 ккал').props.onClick());
+  assert.equal(calls[0][0].id, 5185); assert.equal(calls[0][1], 400); assert.equal(imports, 0);
+  await act(async () => r.unmount());
 });

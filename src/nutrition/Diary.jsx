@@ -14,6 +14,7 @@ import { DIARY_LESSONS } from './diary-lessons.js';
 import { useDiaryResource, useOperation, Field, ErrorNote, n, macroLine, amountLabel } from './diary-ui.jsx';
 import { ProductFacts } from './ProductFacts.jsx';
 import { QuickEntry } from './QuickEntry.jsx';
+import { SavedShopProduct } from './SavedShopProduct.jsx';
 import { ProductPicker } from './ProductPicker.jsx';
 import { DescribeFood } from './DescribeFood.jsx';
 import { PlatePhoto } from './PlatePhoto.jsx';
@@ -250,9 +251,14 @@ export default function NutritionDiary({ goalLabel, clientRow, readOnly = false,
   };
   const describe = meal => setModal({ type: resource.data?.descriptionConsent ? 'describe' : 'descriptionConsent', meal });
   const openEntry = entry => { if (readOnly || entry.pending || entry.product.kind === 'palm') return; setModal({ type: 'entry', entry }); };
+  const saveShopPortion = async (product, amount, operationId, when) => {
+    const params = { day: when?.day || day, meal: when?.meal || modal?.meal, amount, product: { kind: product.kind, id: product.id }, preview: product, requestId: operationId };
+    try { await apiMutate('diary.entry.save', params); refresh(); }
+    catch (e) { if (!isOffline(e)) throw e; await queueWrite('diaryEntry', params); refresh('Сохранено на телефоне. Отправим при появлении связи.', 'info'); }
+  };
   const modalView = () => {
     if (!modal) return null;
-    if (modal.type === 'pick') return <ProductPicker onShopPick={async (product, amount, operationId) => { await op('diary.entry.save', { day, meal: modal.meal, amount, product: { kind: product.kind, id: product.id }, preview: product, requestId: operationId }); refresh(); }} key={catalogVersion} meal={modal.meal} mealLine={mealLine(modal.meal)} startScan={modal.scan} onDescribe={photoOn ? () => describe(modal.meal) : photoPlus ? () => openPlusOffer('foodPhoto') : undefined} onRepeat={() => repeatMeal(modal.meal)} repeatCount={yesterdayEntries(modal.meal).length} onClose={() => setModal(null)} onQuick={() => setModal({ type: 'quick', meal: modal.meal })} onPhoto={photoOn ? () => scan(modal.meal, true) : photoPlus ? () => openPlusOffer('foodPhoto') : undefined} photoPlus={photoPlus} onPick={(p, amount) => setModal({ type: 'entry', product: p, amount, meal: modal.meal })} />;
+    if (modal.type === 'pick') return <ProductPicker day={day} onShopPick={saveShopPortion} key={catalogVersion} meal={modal.meal} mealLine={mealLine(modal.meal)} startScan={modal.scan} onDescribe={photoOn ? () => describe(modal.meal) : photoPlus ? () => openPlusOffer('foodPhoto') : undefined} onRepeat={() => repeatMeal(modal.meal)} repeatCount={yesterdayEntries(modal.meal).length} onClose={() => setModal(null)} onQuick={() => setModal({ type: 'quick', meal: modal.meal })} onPhoto={photoOn ? () => scan(modal.meal, true) : photoPlus ? () => openPlusOffer('foodPhoto') : undefined} photoPlus={photoPlus} onPick={(p, amount) => setModal({ type: 'entry', product: p, amount, meal: modal.meal })} />;
     if (modal.type === 'descriptionConsent') return <DescriptionConsentSheet version={resource.data?.descriptionConsentVersion} onClose={() => setModal({ type: 'pick', meal: modal.meal })} onAgreed={() => { resource.reload(); setModal({ type: 'describe', meal: modal.meal }); }} />;
     if (modal.type === 'describe') return <DescribeFood onClose={() => setModal({ type: 'pick', meal: modal.meal })} onResult={preset => setModal({ type: 'photo', meal: modal.meal, preset, back: true })} />;
     if (modal.type === 'aiConsent') return <AiConsentSheet version={resource.data?.photoConsentVersion} onAgreed={() => { resource.reload(); setModal({ ...modal, type: 'scan' }); }} onClose={() => setModal(modal.back ? { type: 'pick', meal: modal.meal } : null)} />;
@@ -263,6 +269,7 @@ export default function NutritionDiary({ goalLabel, clientRow, readOnly = false,
     if (modal.type === 'shares') return <MealShares meals={settings.meals} dayKcal={Number(target.kcal || 0)} onClose={() => setModal(null)} onSave={async meals => { await op('diary.settings.save', { ...paramsOf(clientRow), meals }); setModal(null); resource.reload(); say(meals ? 'Норма по приёмам сохранена.' : 'Доли по приёмам убраны.'); }} />;
     if (modal.type === 'snacks') return <SnackIdeas remaining={remaining} onClose={() => setModal(null)} onPick={(product, amount) => setModal({ type: 'entry', product, amount, meal: 'snack' })} />;
     if (modal.type === 'quick') return <QuickEntry day={modal.day || day} meal={modal.meal} onClose={() => setModal(null)} onSaved={refresh} />;
+    if (modal.type === 'entry' && !modal.entry && modal.product?.sourceType === 'vkusvill') return <SavedShopProduct food={modal.product} amount={modal.amount} day={modal.day || day} meal={modal.meal} onClose={() => setModal(null)} onPick={saveShopPortion} />;
     if (modal.type === 'entry') return <DiaryEntryForm {...modal} day={modal.day || day} onClose={() => setModal(null)} onSaved={refresh} onRemove={removeEntry} />;
     if (modal.type === 'copy') return <CopyDialog day={day} onClose={() => setModal(null)} onSaved={refresh} />;
     if (modal.type === 'recipe') return <RecipeEditor recipe={modal.recipe} onClose={() => setModal(null)} onSaved={() => refresh('Рецепт сохранён.')} />;

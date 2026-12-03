@@ -25,7 +25,7 @@ import { PlusBadge } from '../plus.jsx';
  * поиском и вкладкой, назад возвращает к нему.
  */
 // Все способы записи открываются из этого листа; ингредиент рецепта использует тот же поиск.
-export function ProductPicker({ meal, onPick, onShopPick, onClose, onQuick, onDescribe, onRepeat, repeatCount = 0, onPhoto, photoPlus = false, mealLine, ingredientsOnly = false, startScan = '' }) {
+export function ProductPicker({ meal, day, onPick, onShopPick, onClose, onQuick, onDescribe, onRepeat, repeatCount = 0, onPhoto, photoPlus = false, mealLine, ingredientsOnly = false, startScan = '' }) {
   const [scope, setScope] = useState('recent'), [query, setQuery] = useState(''), [q, setQ] = useState(''), [version, setVersion] = useState(0);
   const [error, setError] = useState(null), [busy, setBusy] = useState(''), [custom, setCustom] = useState(false), [scan, setScan] = useState(startScan);
   const [shop, setShop] = useState(null), [shopFound, setShopFound] = useState({ q: '', products: [], failed: false });
@@ -55,10 +55,10 @@ export function ProductPicker({ meal, onPick, onShopPick, onClose, onQuick, onDe
     .map(([heading, kinds]) => [heading, products.filter(p => kinds.includes(p.kind))]).filter(([, list]) => list.length);
   const tabs = [['recent', 'Недавние'], ['favorites', 'Любимые'], ingredientsOnly ? ['all', 'Все'] : ['recipes', 'Мои блюда']];
   const row = p => <div className="diary-catalog-row" key={productKey(p)}><button className="diary-food-main" type="button" onClick={() => onPick(p)} aria-label={'Добавить ' + p.name}><strong>{foodTitle(p)}</strong><small>{n(p.kcal)} ккал / {foodPer(p)}</small></button><button className="diary-like" type="button" aria-label={(p.liked ? 'Убрать из любимых: ' : 'В любимые: ') + p.name} aria-pressed={!!p.liked} disabled={!!busy || p.kind === 'legacy'} onClick={() => toggle(p)}><IconHeart size={19} /></button></div>;
-  return <Sheet title={ingredientsOnly ? 'Ингредиент рецепта' : 'Добавить еду · ' + label(meal)} dirty={!!query} locked={busy === 'repeat'} onClose={onClose}>
+  return <Sheet title={ingredientsOnly ? 'Ингредиент рецепта' : 'Добавить еду · ' + label(meal)} dirty={!!query} locked={busy === 'repeat'} onClose={onClose} className="nt-product-picker">
     {!ingredientsOnly && onPhoto && <PhotoHero plus={photoPlus} onClick={() => { haptic(); onPhoto(); }} />}
     <div className="diary-search"><Field label="Поиск продуктов и блюд" placeholder="Продукт или блюдо" value={query} onChange={setQuery} /><div className="diary-search__tools"><button type="button" className={'diary-search__tool' + (scan === 'barcode' ? ' is-on' : '')} aria-label="Штрихкод" aria-pressed={scan === 'barcode'} onClick={() => { haptic(); setScan(s => s === 'barcode' ? '' : 'barcode'); }}><IconBarcode size={22} /></button></div></div>
-    <FoodScan withAmount meal={meal} onShopPick={onShopPick} compact start={scan} onClose={() => setScan('')} onDraft={setCustom} onFound={onPick} />
+    <FoodScan day={day} withAmount meal={meal} onShopPick={onShopPick} compact start={scan} onClose={() => setScan('')} onDraft={setCustom} onFound={onPick} />
     <div className="diary-tabs" aria-label="Источник продуктов">{tabs.map(([id, name]) => <button className={'chip' + (scope === id && !q ? ' chip--active' : '')} type="button" key={id} aria-pressed={scope === id && !q} onClick={() => { setScope(id); setQuery(''); setQ(''); }}>{name}</button>)}</div>
     <ErrorNote error={error || resource.error} />
     {resource.loading ? <Loading lead={false} rows={2} /> : groups.length ? groups.map(([heading, list]) => <section key={heading} aria-label={heading}>{groups.length > 1 && <h3 className="diary-catalog-heading">{heading}</h3>}{list.map(row)}</section>) : <p className="small muted">{q ? 'Ничего не найдено. Уточните запрос или добавьте продукт.' : scope === 'recent' ? 'Здесь появится записанная еда. Начните с поиска или сканера.' : scope === 'recipes' ? 'Свои рецепты можно создать в «Меню → Мои блюда».' : 'Любимых пока нет. Найдите еду поиском и отметьте сердечком.'}</p>}
@@ -67,7 +67,7 @@ export function ProductPicker({ meal, onPick, onShopPick, onClose, onQuick, onDe
     {!ingredientsOnly && query.trim().length >= 3 && <section aria-label="ВкусВилл"><h3 className="diary-catalog-heading">ВкусВилл</h3>
       {!shopReady ? <p className="small muted" role="status">Ищем во ВкусВилле…</p> : shopFound.failed ? <p className="small muted">ВкусВилл сейчас недоступен.</p> : shopFound.products.length ? shopFound.products.map(p => <div className="diary-catalog-row" key={p.id}><button className="diary-food-main" type="button" onClick={() => setShop(p)} aria-label={'Проверить: ' + p.name + ' · ВкусВилл'}><strong>{p.name} · ВкусВилл</strong><small>{p.price != null ? p.price + ' ₽ · ' : ''}{p.nutrition ? 'цифры подтвердите по упаковке' : 'нужно ввести КБЖУ'}</small></button></div>) : <p className="small muted">Во ВкусВилле ничего не найдено.</p>}
     </section>}
-    {shop && <ShopProducts meal={meal} onShopPick={onShopPick} query={shop.name} initialProduct={shop} confirm onClose={() => setShop(null)} onPick={onPick} />}
+    {shop && <ShopProducts day={day} meal={meal} onShopPick={onShopPick} query={shop.name} initialProduct={shop} confirm onClose={() => setShop(null)} onPick={onPick} />}
     <div className="diary-picker-more" aria-label="Другие способы добавить еду">
       {!ingredientsOnly && onDescribe && <button type="button" className="button button--ghost" onClick={onDescribe}>Описать словами</button>}
       {!ingredientsOnly && onQuick && <button type="button" className="button button--ghost" onClick={onQuick}>Только калории</button>}

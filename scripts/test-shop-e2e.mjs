@@ -23,7 +23,7 @@ async function open(width, scheme = 'light') {
   page.errors = [];
   page.on('pageerror', e => page.errors.push(e.message));
   await page.addInitScript(scheme => { localStorage.setItem('auth_token_v1', 'demo-session'); localStorage.setItem('app_theme_v1', scheme); }, scheme);
-  await page.route('**/shop/img?*', route => route.fulfill({ path: join(root, 'scripts/fixtures/shop-product.webp'), contentType: 'image/webp' }));
+  await page.route('**/shop/img?*', route => route.fulfill({ path: join(root, decodeURIComponent(route.request().url()).includes('186f701b') ? 'scripts/fixtures/shop-product-2.webp' : 'scripts/fixtures/shop-product.webp'), contentType: 'image/webp' }));
   await page.goto(origin);
   await page.getByRole('button', { name: 'Питание', exact: true }).click();
   return page;
@@ -39,12 +39,17 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
     const sheet = page.getByRole('dialog', { name: 'Товар' });
     // Цифры магазина подставлены, но запись требует подтверждения клиента
     assert.match(await sheet.innerText(), /484/);
-    assert.equal(await sheet.getByRole('button', { pressed: true }).count(), 2);
+    assert.equal(await sheet.getByRole('button', { pressed: true }).count(), 3);
+    const oldPhoto = await sheet.locator('img').getAttribute('src');
+    await sheet.getByRole('button', { name: 'Следующее фото товара' }).click();
+    await page.waitForFunction(old => { const img = document.querySelector('.nt-product-photo img'); return img && img.src !== old && img.complete && img.naturalWidth > 0; }, oldPhoto);
+    const nextPhoto = await sheet.locator('img').getAttribute('src');
     await sheet.getByRole('button', { name: 'Увеличить количество' }).click();
     assert.match(await sheet.innerText(), /968/);
     await sheet.getByRole('button', { name: 'Уменьшить количество' }).click();
     await sheet.getByRole('button', { name: /МОЖАЙСКИЙ/ }).click();
     assert.match(await sheet.innerText(), /470/);
+    assert.equal(await sheet.locator('img').getAttribute('src'), nextPhoto);
     await sheet.getByRole('button', { name: /НИКОН/ }).click();
     assert.equal(await sheet.locator('img').evaluate(img => img.complete && img.naturalWidth > 0), true);
     await sheet.getByRole('button', { name: 'Поправить цифры' }).click();
@@ -109,3 +114,52 @@ for (const width of [320, 390]) {
     await page.close();
   });
 }
+
+test('FT-842: поиск не скачет при изменении запроса и загрузке результатов', { timeout: 120000 }, async () => {
+  const page = await open(390);
+  await page.getByRole('button', { name: 'Добавить в обед', exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 560 });
+  const input = page.getByLabel('Поиск продуктов и блюд');
+  await input.focus();
+  const start = await input.boundingBox();
+  for (const q of ['т', 'тво', 'творог', '', 'рис']) {
+    await input.fill(q);
+    for (const wait of [100, 250, 400]) {
+      await page.waitForTimeout(wait);
+      const box = await input.boundingBox();
+      assert.ok(Math.abs(box.y - start.y) <= 1, `Поле сдвинулось: ${start.y} → ${box.y}`);
+    }
+  }
+  assert.ok(await noOverflow(page));
+  await page.screenshot({ path: join(shots, 'ft842-stable-search-390.png') });
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
+test('FT-842: сохранённый товар из общего поиска открывает ту же карточку и выбранные КБЖУ', { timeout: 120000 }, async () => {
+  const page = await open(390);
+  await page.getByRole('button', { name: 'Добавить в обед', exact: true }).click();
+  await page.getByLabel('Поиск продуктов и блюд').fill('творог');
+  await page.getByRole('button', { name: 'Проверить: Творог 5%, 400 г · ВкусВилл', exact: true }).click();
+  let card = page.getByRole('dialog', { name: 'Товар', exact: true });
+  await card.getByRole('button', { name: /МИЛКЭКСПРЕСС/ }).click();
+  await card.getByRole('button', { name: 'Добавить в обед · 468 ккал', exact: true }).click();
+  await card.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Добавить еду AI', exact: true }).click();
+  await page.getByLabel('Поиск продуктов и блюд').fill('творог');
+  await page.getByRole('button', { name: 'Добавить Творог 5%, 400 г', exact: true }).click();
+  card = page.getByRole('dialog', { name: 'Товар', exact: true });
+  await card.getByRole('button', { name: 'Поправить цифры' }).click();
+  assert.equal(await card.getByLabel('Ккал', { exact: true }).inputValue(), '117');
+  await card.getByRole('button', { name: 'Ужин', exact: true }).click();
+  await card.getByLabel('Дата записи').fill('');
+  assert.equal(await card.getByRole('button', { name: /Добавить в ужин/ }).isDisabled(), true);
+  await card.getByLabel('Дата записи').fill('2026-12-02');
+  await card.getByRole('button', { name: 'Граммы', exact: true }).click();
+  await card.getByRole('button', { name: 'Поправить цифры' }).click();
+  await page.screenshot({ path: join(shots, 'ft842-unified-card-390.png') });
+  await card.getByRole('button', { name: 'Добавить в ужин · 468 ккал', exact: true }).click();
+  await card.waitFor({ state: 'hidden' });
+  assert.deepEqual(page.errors, []);
+  assert.ok(await noOverflow(page));
+  await page.close();
+});

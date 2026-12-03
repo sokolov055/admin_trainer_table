@@ -439,3 +439,19 @@ test('FT-841 ревью #1: поиск меню зависит от данных
     assert.equal(__diary.planCalls, ready + 2, 'изменённый доступный состав пересчитывает меню');
   } finally { await act(async () => tree?.unmount()); }
 });
+
+test('FT-842: общая карточка сохраняет выбранную порцию без сети с тем же requestId', async () => {
+  __diary.queued = [];
+  __diary.mutate = async () => { throw Object.assign(new Error('Нет связи'), { code: 0 }); };
+  requestQuick('food');
+  const tree = await mountDiary({});
+  const picker = tree.root.findAll(n => Object.hasOwn(n.props, 'onShopPick') && Object.hasOwn(n.props, 'mealLine'))[0];
+  assert.ok(picker);
+  await act(async () => { await picker.props.onShopPick(food, 200, 'shop-offline-req', { day: today(), meal: 'dinner' }); });
+  assert.equal(__diary.queued.length, 1);
+  assert.equal(__diary.queued[0].params.requestId, 'shop-offline-req');
+  assert.equal(__diary.queued[0].params.amount, 200);
+  assert.equal(__diary.queued[0].params.meal, 'dinner');
+  assert.match(screen(tree), /Сохранено на телефоне/);
+  tree.unmount();
+});

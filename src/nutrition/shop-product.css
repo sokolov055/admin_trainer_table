@@ -38,3 +38,9 @@
 @media(prefers-reduced-motion:reduce){.nt-product-card *{animation:none!important;transition:none!important}.nt-product-card button:active{transform:none}}
 
 @keyframes nt-product-grow{from{transform:scaleX(0)}}
+/* Высота поиска не зависит от ответа каталога и короткого skeleton. */
+.nt-product-picker .sheet__panel,.nt-product-diary .sheet__panel{height:calc(100vh - 40px);height:calc(100dvh - 40px)}
+.nt-product-photo{border:0;padding:0;color:var(--text)}
+.nt-product-photo-index{position:absolute;bottom:0;right:0;padding:0 4px;background:var(--surface);color:var(--text);font-size:var(--text-xs);z-index:1}
+.nt-product-meals{display:flex;gap:4px;margin-top:8px}
+.nt-product-meals button{flex:1;min-width:0;font-size:var(--text-sm);padding:4px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-active);color:var(--text)}

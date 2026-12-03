@@ -4,7 +4,7 @@ import { Sheet } from '../ui.jsx';
 import { Field, ErrorNote } from './diary-ui.jsx';
 import { ShopProductCard } from './ShopProductCard.jsx';
 
-export function ShopProducts({ query, initialProduct, confirm = false, onClose, onPick, onShopPick, meal, withAmount = true }) {
+export function ShopProducts({ query, initialProduct, confirm = false, onClose, onPick, onShopPick, meal, day, withAmount = true }) {
   const [products, setProducts] = useState(initialProduct ? [initialProduct] : []);
   const [selected, setSelected] = useState(confirm ? initialProduct : null);
   const [q, setQ] = useState(query || ''), [error, setError] = useState(null);
@@ -15,7 +15,7 @@ export function ShopProducts({ query, initialProduct, confirm = false, onClose, 
     catch (e) { console.error('Ошибка поиска ВкусВилла', e); setError(e); }
     finally { setBusy(false); }
   };
-  if (selected) return <ShopProductCard withAmount={withAmount} product={selected} meal={meal} onClose={onClose} onPick={onShopPick || onPick} />;
+  if (selected) return <ShopProductCard day={day} withAmount={withAmount} product={selected} meal={meal} onClose={onClose} onPick={onShopPick || onPick} />;
   return <Sheet title="Продукты ВкусВилла" onClose={onClose} locked={busy}><div className="nt-shop">
     <p className="small muted">Во ВкусВилл отправится текст поиска. Не вводите имя, телефон и сведения о здоровье.</p>
     <form className="nt-shop" onSubmit={find}><Field label="Найти товар" value={q} onChange={setQ} maxLength={120} /><button className="button" type="submit" disabled={busy || q.trim().length < 2}>Найти</button></form>
