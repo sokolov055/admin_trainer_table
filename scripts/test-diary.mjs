@@ -33,14 +33,14 @@ const stubs = {
   gestures: `export const useBackGesture=()=>{};`,
   offline: `export const localWrites=async()=>[]; export const onWritesChange=()=>()=>{}; export const queueWrite=async(k,p)=>{globalThis.__diary.queued.push({kind:k,params:p})}; export const isOffline=e=>e?.code===0; export const dropWrite=async()=>{};`,
   account: `export const offlineAccount=()=> 'unit-account';`,
-  ui: `import React from 'react'; export const Section=({children})=><section>{children}</section>;export const Panel=({children})=><div>{children}</div>;export const Note=({children})=><aside>{children}</aside>;export const Loading=()=> <div>Загрузка</div>;export const Sheet=({title,children})=><section role="dialog"><h2>{title}</h2>{children}</section>;export const Switch=({children})=><label>{children}</label>;export const formatNumber=n=>String(n);export const useEdgeFade=()=>'';export const plural=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?b:c;export const Qty=({value,unit})=><span>{value}{unit?' '+unit:''}</span>;export const BackButton=({label,onClick})=><button aria-label={'Назад: '+label} onClick={onClick}>{label}</button>;export const Chips=({items,value,onChange,label})=><div role="tablist" aria-label={label}>{items.map(i=><button key={i.value} role="tab" aria-selected={i.value===value} onClick={()=>onChange(i.value)}>{i.label}</button>)}</div>;`,
+  ui: `import React from 'react'; export const Section=({children})=><section>{children}</section>;export const Panel=({children})=><div>{children}</div>;export const Note=({children})=><aside>{children}</aside>;export const Loading=()=> <div>Загрузка</div>;export const Sheet=({title,children})=><section role="dialog"><h2>{title}</h2>{children}</section>;export const Switch=({children})=><label>{children}</label>;export const formatNumber=n=>String(n);export const useEdgeFade=()=>'';export const plural=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?b:c;export const Qty=({value,unit})=><span>{value}{unit?' '+unit:''}</span>;export const BackButton=({label,onClick})=><button aria-label={'Назад: '+label} onClick={onClick}>{label}</button>;export const Segmented=({items,value,onChange,label})=><div role="radiogroup" aria-label={label}>{items.map(i=><button key={i.value} role="radio" aria-checked={i.value===value} onClick={()=>onChange(i.value)}>{i.label}</button>)}</div>;export const Chips=({items,value,onChange,label})=><div role="tablist" aria-label={label}>{items.map(i=><button key={i.value} role="tab" aria-selected={i.value===value} onClick={()=>onChange(i.value)}>{i.label}</button>)}</div>;`,
   icons: `import React from 'react';const I=()=> <i/>; export const IconPlus=I,IconMinus=I,IconClose=I,IconHeart=I,IconCopy=I,IconTrash=I,IconChevron=I,IconGear=I,IconNutrition=I,IconCheck=I,IconSearch=I,IconCamera=I,IconBarcode=I,IconSliders=I,IconScan=I,IconAlert=I,IconStar=I;`,
   // Смахивание и «Вернуть» — свои модули с проверками; здесь удаление уходит сразу, чтобы видеть вызов сервера.
   SwipeRow: `import React from 'react'; export default ({children,onDelete,label,disabled})=><div data-swipe={label} data-disabled={disabled?'1':''}><button aria-label={label} onClick={onDelete}>x</button>{children}</div>;`,
   pendingDelete: `export const usePendingDelete=(commit,{onDone,onError}={})=>({remove:(id,payload)=>{globalThis.__diary.removed.push(id);Promise.resolve(commit(payload)).then(()=>onDone&&onDone(payload),e=>onError&&onError(e));},hidden:()=>false,bar:null,flush(){}});`,
 };
 // «+» нижнего меню: requestQuick — из той же сборки, что и дневник (одна очередь запросов)
-const bundle = await build({ stdin: { contents: "export * from './src/nutrition/Diary.jsx'; export { default } from './src/nutrition/Diary.jsx'; export { requestQuick } from './src/quick-actions.js'; export { DishDeck } from './src/nutrition/IdeasParts.jsx'; export { Recipes } from './src/nutrition/Recipes.jsx';", resolveDir: process.cwd(), loader: 'js' }, bundle: true, write: false, format: 'cjs', platform: 'node', external: ['react'], logLevel: 'silent', plugins: [{ name: 'diary-stubs', setup(b) {
+const bundle = await build({ stdin: { contents: "export * from './src/nutrition/Diary.jsx'; export { default } from './src/nutrition/Diary.jsx'; export { ProductPicker } from './src/nutrition/ProductPicker.jsx'; export { requestQuick } from './src/quick-actions.js'; export { DishDeck } from './src/nutrition/IdeasParts.jsx'; export { Recipes } from './src/nutrition/Recipes.jsx';", resolveDir: process.cwd(), loader: 'js' }, bundle: true, write: false, format: 'cjs', platform: 'node', external: ['react'], logLevel: 'silent', plugins: [{ name: 'diary-stubs', setup(b) {
   b.onResolve({ filter: /\/(api|gestures|ui|icons|offline-writes|offline-account|SwipeRow|pendingDelete)\.(js|jsx)$/ }, a => ({ path: ({ 'offline-writes': 'offline', 'offline-account': 'account' })[a.path.split('/').at(-1).split('.')[0]] || a.path.split('/').at(-1).split('.')[0], namespace: 'stub' }));
   b.onLoad({ filter: /.*/, namespace: 'stub' }, a => ({ contents: stubs[a.path], loader: 'jsx' }));
   b.onLoad({ filter: /[\\/]nutrition[\\/]match\.js$/ }, a => ({ contents: readFileSync(a.path, 'utf8').replace('export function planVariants(likedIds, target, { limit = 6, prefer = null } = {}) {', 'export function planVariants(likedIds, target, { limit = 6, prefer = null } = {}) { globalThis.__diary.planCalls = (globalThis.__diary.planCalls || 0) + 1;'), loader: 'js' }));
@@ -48,7 +48,7 @@ const bundle = await build({ stdin: { contents: "export * from './src/nutrition/
 } }] });
 const module = { exports: {} };
 vm.runInThisContext('(function(require,module,exports){' + bundle.outputFiles[0].text + '\n})')(createRequire(import.meta.url), module, module.exports);
-const { useDiaryResource, DiaryEntryForm, default: NutritionDiary, requestQuick, DishDeck, Recipes } = module.exports;
+const { ProductPicker, useDiaryResource, DiaryEntryForm, default: NutritionDiary, requestQuick, DishDeck, Recipes } = module.exports;
 globalThis.window = { addEventListener() {}, removeEventListener() {} };
 globalThis.document = { activeElement: null, addEventListener() {}, removeEventListener() {} };
 globalThis.__diary = { queued: [], removed: [] };
@@ -453,5 +453,27 @@ test('FT-842: общая карточка сохраняет выбранную 
   assert.equal(__diary.queued[0].params.amount, 200);
   assert.equal(__diary.queued[0].params.meal, 'dinner');
   assert.match(screen(tree), /Сохранено на телефоне/);
+  tree.unmount();
+});
+
+
+test('FT-842 ревью #1: Блюда и Мои блюда показывают объекты с названием и выбором', async () => {
+  const dish = { kind: 'dish', id: 'dish-1', name: 'Творог с ягодами', kcal: 300, unit: 'portion' };
+  const recipe = { kind: 'recipe', id: 'recipe-1', name: 'Мои сырники', kcal: 200, unit: 'g' };
+  __diary.read = async () => ({ products: [food, dish, recipe] });
+  let tree, picked;
+  await act(async () => { tree = renderer.create(React.createElement(ProductPicker, { meal: 'lunch', onClose() {}, onPick(p) { picked = p; } })); });
+  await settle();
+  await act(async () => tree.root.findAllByType('button').find(b => b.props.role === 'radio' && textOf(b.props.children) === 'Блюда').props.onClick());
+  await settle();
+  assert.ok(tree.root.findAllByType('strong').some(n => textOf(n.props.children) === dish.name));
+  assert.ok(!tree.root.findAllByType('strong').some(n => textOf(n.props.children) === food.name));
+  await act(async () => tree.root.findAllByType('button').find(b => b.props['aria-label'] === 'Добавить ' + dish.name).props.onClick());
+  assert.equal(picked.kind, 'dish');
+  await act(async () => tree.root.findAllByType('button').find(b => textOf(b.props.children) === 'Мои блюда').props.onClick());
+  await settle();
+  assert.ok(tree.root.findAllByType('strong').some(n => textOf(n.props.children) === recipe.name));
+  await act(async () => tree.root.findAllByType('button').find(b => b.props['aria-label'] === 'Добавить ' + recipe.name).props.onClick());
+  assert.equal(picked.kind, 'recipe');
   tree.unmount();
 });

@@ -306,9 +306,9 @@ export async function apiBatch(requests) {
  * Кэш вернул бы «ещё ждём» навсегда, а склейка — один и тот же ответ на
  * два подряд идущих опроса.
  */
-export function apiPublic(action, params = {}) {
+export function apiPublic(action, params = {}, options = {}) {
   if (action.includes('.onboarding.')) return apiPrimary(action, params);
-  return request(action, params);
+  return request(action, params, options);
 }
 
 /**
@@ -396,7 +396,7 @@ export function apiWait(action, params = {}, ms = 25000) {
 }
 
 /** read — только чтение: его можно повторить, не боясь задвоить (READ_FIRST_TIMEOUT_MS) */
-async function request(action, params, { read = false, wait = 0 } = {}) {
+async function request(action, params, { read = false, wait = 0, signal } = {}) {
   if (import.meta.env.VITE_MOCK === '1') {
     const { mockApi } = await import('./mock.js');
     return mockApi(action, params);
@@ -427,9 +427,9 @@ async function request(action, params, { read = false, wait = 0 } = {}) {
   const retry = !wait && read && Date.now() >= quietUntil;
   // Долгий запрос не ведёт за собой остальных: иначе они ждали бы его 25 с
   const lead = !wait;
-  let body = await tryEndpoint(url, payload, retry ? READ_FIRST_TIMEOUT_MS : timeout, lead);
+  let body = await tryEndpoint(url, payload, retry ? READ_FIRST_TIMEOUT_MS : timeout, lead, signal);
   if (body === TIMED_OUT && retry) {
-    body = await tryEndpoint(url, payload, REQUEST_TIMEOUT_MS - READ_FIRST_TIMEOUT_MS, lead);
+    body = await tryEndpoint(url, payload, REQUEST_TIMEOUT_MS - READ_FIRST_TIMEOUT_MS, lead, signal);
   }
 
   // Запасной адрес: основной не соединился — идём на запасной. С
@@ -446,8 +446,9 @@ async function request(action, params, { read = false, wait = 0 } = {}) {
   const spareIsScript = /script\.google/.test(spare || '');
   const scriptWouldLie = spareIsScript && (JSON.stringify(params).includes('"familyRow"') || trainingAction(action, params));
   if (body === null && spare && spare !== url && !scriptWouldLie && !wait) {
-    body = await tryEndpoint(spare, payload, timeout, lead);
+    body = await tryEndpoint(spare, payload, timeout, lead, signal);
   }
+  signal?.throwIfAborted();
   if (body === TIMED_OUT) body = null;
   // Не дозвались — пару минут ждём коротко; дозвались — как обычно
   if (!wait || body !== null) quietUntil = body === null ? Date.now() + QUIET_FOR_MS : 0;
@@ -525,8 +526,8 @@ async function throughLink(fn, opened, lead = true) {
 }
 
 /** Один адрес с очередью рукопожатий (throughLink) */
-function tryEndpoint(url, payload, timeoutMs, lead = true) {
-  return throughLink(() => tryEndpointNow(url, payload, timeoutMs), (body) => body !== null && body !== TIMED_OUT, lead);
+function tryEndpoint(url, payload, timeoutMs, lead = true, signal) {
+  return throughLink(() => tryEndpointNow(url, payload, timeoutMs, signal), (body) => body !== null && body !== TIMED_OUT, lead);
 }
 
 /**
@@ -534,16 +535,17 @@ function tryEndpoint(url, payload, timeoutMs, lead = true) {
  * Не дождались ответа — GET не пробуем: запрос мог дойти до сервера, и
  * повтор записи (оплата, занятие) задвоил бы её.
  */
-async function tryEndpointNow(url, payload, timeoutMs) {
+async function tryEndpointNow(url, payload, timeoutMs, signal) {
   try {
-    return await postJson(url, payload, timeoutMs);
+    return await postJson(url, payload, timeoutMs, signal);
   } catch (error) {
+    signal?.throwIfAborted();
     if (error && error.name === 'AbortError') return TIMED_OUT;
     // Дневник содержит данные о питании и комментарии: в URL их не переносим.
     // Данные о здоровье (FT-708) — тоже: сервер принимает их только POST-ом
     if (noGet(payload.action) || (Array.isArray(payload.requests) && payload.requests.some(r => noGet(r.action)))) return null;
     try {
-      return await getJson(url, payload, timeoutMs);
+      return await getJson(url, payload, timeoutMs, signal);
     } catch (_) {
       return null;
     }
@@ -557,11 +559,14 @@ function noGet(action) {
   return a.startsWith('diary.') || POST_ONLY.has(a);
 }
 
-async function postJson(url, payload, timeoutMs) {
+async function postJson(url, payload, timeoutMs, signal) {
   // Предел ставим только там, где его попросили: у Apps Script честный
   // ответ бывает и через минуту, и обрывать его значило бы ломать рабочее.
-  const controller = timeoutMs && typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  signal?.throwIfAborted();
+  const controller = (timeoutMs || signal) && typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const cancel = () => controller?.abort();
+  signal?.addEventListener('abort', cancel, { once: true });
+  const timer = controller && timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : null;
 
   try {
     const resp = await fetch(url, {
@@ -589,10 +594,11 @@ async function postJson(url, payload, timeoutMs) {
     return await resp.json();
   } finally {
     if (timer) clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
   }
 }
 
-async function getJson(url, payload, timeoutMs = 0) {
+async function getJson(url, payload, timeoutMs = 0, signal) {
   // Ключ входа — заголовком, не в адресе (24.10.2026): адрес целиком
   // попадает в журналы nginx, и ключ лежал там открытым текстом. Сервер
   // берёт его из Authorization так же, как из тела POST
@@ -607,8 +613,11 @@ async function getJson(url, payload, timeoutMs = 0) {
     .join('&');
 
   // Тот же предел, что у POST: без него запасной путь висел бесконечно
-  const controller = timeoutMs && typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  signal?.throwIfAborted();
+  const controller = (timeoutMs || signal) && typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const cancel = () => controller?.abort();
+  signal?.addEventListener('abort', cancel, { once: true });
+  const timer = controller && timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     const resp = await fetch(url + '?' + qs, {
       method: 'GET',
@@ -619,6 +628,7 @@ async function getJson(url, payload, timeoutMs = 0) {
     return await resp.json();
   } finally {
     if (timer) clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
   }
 }
 

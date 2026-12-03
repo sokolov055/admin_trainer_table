@@ -110,3 +110,15 @@ test('долгое ожидание (workout.wait) не ведёт осталь�
   await answer(0);
   await r; await w;
 });
+
+test('FT-842: отмена поиска прерывает fetch без GET и запасного адреса', async () => {
+  const controller = new AbortController();
+  started.length = 0;
+  const result = mod.exports.apiPublic('shop.search', { q: 'творог' }, { signal: controller.signal });
+  const rejected = assert.rejects(result, e => e.name === 'AbortError');
+  await settle();
+  controller.abort();
+  await rejected;
+  assert.deepEqual(started, ['shop.search']);
+  open.length = 0;
+});

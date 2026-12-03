@@ -20,3 +20,25 @@
 .nt-menu > .chips--nav { display: flex; width: 100%; max-width: 100%; overflow: visible; }
 .nt-menu > .chips--nav .chip { flex: 1 1 0; min-width: 0; padding-inline: var(--space-1); justify-content: center; font-size: var(--text-sm); }
 .nt-menu-dish > .icon-button, .nt-menu-week__dish > .icon-button { color: var(--accent); font-size: var(--text-title); }
+
+/* FT-842: результаты магазина продолжают общий список продуктов. */
+.nt-search-row { display:flex; align-items:center; min-height:68px; border-bottom:1px solid var(--border); animation:nt-search-enter 200ms cubic-bezier(.2,.8,.2,1) both; animation-delay:var(--row-delay); }
+.nt-search-main { display:flex; align-items:center; gap:8px; flex:1; min-width:0; padding:8px 0; background:none; border:0; color:var(--text); text-align:left; font:inherit; }
+.nt-search-photo { position:relative; width:44px; height:44px; flex:none; border-radius:var(--radius-sm); background:var(--surface-sunken); display:grid; place-items:center; overflow:hidden; }
+.nt-search-photo img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.nt-search-photo small { position:absolute; bottom:0; right:0; background:var(--good-fill); color:var(--good-text); font-size:11px; font-weight:700; padding:0 4px; border-radius:var(--radius-sm); }
+.nt-search-name { flex:1; min-width:0; }
+.nt-search-name strong { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:var(--text-sm); }
+.nt-search-name > small { display:block; color:var(--text-muted); font-size:var(--text-xs); }
+.nt-search-price { white-space:nowrap; text-align:right; font-size:var(--text-sm); font-variant-numeric:tabular-nums; }
+.nt-search-add { width:44px; height:44px; flex:none; padding:6px; border:0; background:none; color:var(--accent); display:grid; place-items:center; }
+.nt-search-add > span { width:32px; height:32px; display:grid; place-items:center; border-radius:50%; background:var(--accent-wash); }
+.nt-search-add:active { transform:scale(.97); }
+.nt-search-skeleton { display:flex; align-items:center; gap:8px; height:68px; }
+.nt-search-skeleton span { display:block; width:44px; height:44px; background:var(--surface-sunken); border-radius:var(--radius-sm); animation:nt-search-shimmer 1.4s ease-in-out infinite; }
+.nt-search-skeleton span + span { width:65%; height:28px; }
+.nt-search-photo.is-loading { animation:nt-search-shimmer 1.4s ease-in-out infinite; }
+.nt-product-picker .chips__thumb { transition-duration:200ms; }
+@keyframes nt-search-enter { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+@keyframes nt-search-shimmer { 50% { opacity:.45; } }
+@media(prefers-reduced-motion:reduce) { .nt-search-row, .nt-search-skeleton span, .nt-search-photo.is-loading { animation:none; } .nt-search-add:active { transform:none; } }

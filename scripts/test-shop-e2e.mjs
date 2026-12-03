@@ -163,3 +163,31 @@ test('FT-842: сохранённый товар из общего поиска �
   assert.ok(await noOverflow(page));
   await page.close();
 });
+
+for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
+  test(`FT-842 5.2: общий список и отдельные блюда · ${width} ${scheme}`, { timeout: 120000 }, async () => {
+    const page = await open(width, scheme);
+    await page.getByRole('button', { name: 'Добавить в обед', exact: true }).click();
+    await page.getByLabel('Поиск продуктов и блюд').fill('тво');
+    const picker = page.locator('.nt-product-picker');
+    await picker.locator('.nt-search-row').first().waitFor();
+    assert.ok(await picker.locator('.diary-catalog-row').count() > 0);
+    assert.equal(await picker.evaluate(el => { const own = el.querySelector('.diary-catalog-row'), shop = el.querySelector('.nt-search-row'); return !!(own.compareDocumentPosition(shop) & Node.DOCUMENT_POSITION_FOLLOWING); }), true);
+    assert.equal(await picker.locator('.nt-search-photo').first().boundingBox().then(b => b.width), 44);
+    assert.ok(await noOverflow(page));
+    await page.screenshot({ path: join(shots, `ft842-search-${width}-${scheme}.png`) });
+    await page.getByRole('radio', { name: /Блюда/ }).click();
+    await picker.locator('.diary-catalog-row').filter({ hasText: 'Творог с ягодами и мёдом' }).waitFor();
+    const dishNames = await picker.locator('.diary-catalog-row strong').allTextContents();
+    assert.ok(dishNames.length > 0 && dishNames.every(name => name.trim() && !name.includes('undefined')));
+    await page.screenshot({ path: join(shots, `ft842-dishes-review-${width}-${scheme}.png`) });
+    assert.equal(await picker.locator('.nt-search-row').count(), 0);
+    assert.equal(await picker.getByRole('region', { name: 'ВкусВилл' }).count(), 0);
+    await page.getByRole('radio', { name: 'Продукты', exact: true }).click();
+    await picker.locator('.nt-search-row').first().waitFor();
+    await picker.locator('.nt-search-row .nt-search-add').first().click();
+    await page.getByRole('dialog', { name: 'Товар', exact: true }).waitFor();
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+}
