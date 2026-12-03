@@ -5,6 +5,7 @@ import { IconHeart, IconChevron, IconScan, IconBarcode } from '../icons.jsx';
 import { haptic } from '../telegram.js';
 import { FoodFields, foodTitle, foodPer } from './FoodFields.jsx';
 import FoodScan from './FoodScan.jsx';
+import { ShopProducts } from './ShopProducts.jsx';
 import { productKey, label } from './diary-model.js';
 import { useDiaryResource, useOperation, Field, ErrorNote, n, macroLine } from './diary-ui.jsx';
 import { PlusBadge } from '../plus.jsx';
@@ -26,6 +27,7 @@ import { PlusBadge } from '../plus.jsx';
 export function ProductPicker({ meal, onPick, onClose, onQuick, onDescribe, onRepeat, repeatCount = 0, onPhoto, photoPlus = false, mealLine, ingredientsOnly = false, startScan = '' }) {
   const [scope, setScope] = useState('recent'), [query, setQuery] = useState(''), [q, setQ] = useState(''), [version, setVersion] = useState(0);
   const [error, setError] = useState(null), [busy, setBusy] = useState(''), [custom, setCustom] = useState(false), [scan, setScan] = useState(startScan);
+  const [shop, setShop] = useState(false);
   const op = useOperation();
   useEffect(() => { const timer = setTimeout(() => setQ(query), 200); return () => clearTimeout(timer); }, [query]);
   const resource = useDiaryResource('diary.catalog', { q, scope: q ? 'all' : scope, refresh: version });
@@ -49,6 +51,8 @@ export function ProductPicker({ meal, onPick, onClose, onQuick, onDescribe, onRe
     {resource.loading ? <Loading lead={false} rows={2} /> : groups.length ? groups.map(([heading, list]) => <section key={heading} aria-label={heading}>{groups.length > 1 && <h3 className="diary-catalog-heading">{heading}</h3>}{list.map(row)}</section>) : <p className="small muted">{q ? 'Ничего не найдено. Уточните запрос или добавьте продукт.' : scope === 'recent' ? 'Здесь появится записанная еда. Начните с поиска или сканера.' : scope === 'recipes' ? 'Свои рецепты можно создать в «Меню → Мои блюда».' : 'Любимых пока нет. Найдите еду поиском и отметьте сердечком.'}</p>}
     {resource.stale && <p className="small muted">Сохранённый список</p>}
     {!ingredientsOnly && onRepeat && repeatCount > 0 && <button type="button" className="diary-repeat" disabled={!!busy} onClick={repeat}>{busy === 'repeat' ? 'Повторяю…' : 'Повторить ' + label(meal).toLowerCase() + ' вчера'} <small>{repeatCount} {repeatCount === 1 ? 'запись' : repeatCount < 5 ? 'записи' : 'записей'}</small></button>}
+    {q && <button className="button button--ghost" type="button" onClick={() => setShop(true)}>Искать во ВкусВилле</button>}
+    {shop && <ShopProducts query={q} onClose={() => setShop(false)} onPick={onPick} />}
     <div className="diary-picker-more" aria-label="Другие способы добавить еду">
       {!ingredientsOnly && onDescribe && <button type="button" className="button button--ghost" onClick={onDescribe}>Описать словами</button>}
       {!ingredientsOnly && onQuick && <button type="button" className="button button--ghost" onClick={onQuick}>Только калории</button>}

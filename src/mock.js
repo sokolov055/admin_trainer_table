@@ -1959,6 +1959,13 @@ const MOCK = {
   },
   'food.add': (params) => ({ food: { id: 99, name: params.name, kcal: Number(params.kcal) || 0, protein: Number(params.protein) || 0, fat: Number(params.fat) || 0, carbs: Number(params.carbs) || 0, piece: Number(params.piece) || 0, unit: params.unit === 'ml' ? 'ml' : 'g', uses: 0 }, existed: false }),
   'food.use': () => ({ ok: true }),
+  'shop.search': () => ({ products: [
+    { id: 185, name: 'Творог 5%, 400 г', price: 205, unit: 'шт', weight: { value: 0.4, unit: 'кг' }, nutritionLabel: 'Пищевая и энергетическая ценность в 100 г', nutrition: 'Белки 16 г, жиры 5 г, углеводы 3 г, 121 ккал' },
+    { id: 186, name: 'Творог 9%, 300 г', price: 168, unit: 'шт', weight: { value: 0.3, unit: 'кг' }, nutritionLabel: 'Пищевая и энергетическая ценность в 100 г', nutrition: 'Белки 16 г, жиры 9 г, углеводы 3 г, 156 ккал' },
+  ] }),
+  'shop.barcode': () => ({ product: { id: 185, name: 'Творог 5%, 400 г', price: 205, unit: 'шт', weight: null, nutritionLabel: 'Пищевая и энергетическая ценность в 100 г', nutrition: 'Белки 16 г, жиры 5 г, углеводы 3 г, 121 ккал' } }),
+  'shop.analogs': () => ({ products: [{ id: 190, name: 'Творог зернёный, 200 г', price: 119, unit: 'шт' }] }),
+  'shop.cart': () => ({ link: 'https://vkusvill.ru/mobile?basket&share=1' }),
   'dishes.list': () => ({
     dishes: RECIPES_DEMO.map((r, i) => ({
       ...r,
@@ -3093,7 +3100,7 @@ const mockGameProgress = { enabled: false, states: {} };
 export function mockApi(action, params) {
   const role = new URLSearchParams(window.location.search).get('mockRole') || demoLoginRole() || 'client';
   // Тренер без номера карточки — свой дневник «Моих тренировок» (№99), как на сервере (selfAsClient)
-  const handler = action.startsWith('diary.') || ['food.add', 'food.search', 'food.review', 'food.hide'].includes(action) ? p => diaryMock(action, role === 'trainer' && !p.clientRow && action.startsWith('diary.') ? { ...p, clientRow: 99 } : p)
+  const handler = action.startsWith('diary.') || ['food.add', 'food.search', 'food.review', 'food.hide', 'shop.import'].includes(action) ? p => diaryMock(action, role === 'trainer' && !p.clientRow && action.startsWith('diary.') ? { ...p, clientRow: 99 } : p)
     : action.includes('.onboarding.') ? p => onboardingMock(action, p, mockCompute)
     : action === 'client.focus' ? () => focusMock(nutrition, mockCompute)
     : action.startsWith('client.firstSteps.') ? p => firstStepsMock(action, p)

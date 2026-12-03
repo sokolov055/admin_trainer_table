@@ -116,6 +116,10 @@ export function diaryMock(action, p = {}) {
     result = { food: old };
   } else if (action === 'food.hide') {
     s.foods = s.foods.filter(f => f.id !== p.id); result = { hidden: p.id };
+  } else if (action === 'shop.import') {
+    const product = { id: 5000 + Number(p.id), kind: 'food', name: 'Творог 5%, 400 г', brand: 'ВкусВилл', barcode: '', preparation: 'as_sold', revision: 1, reviewStatus: 'unverified', unit: p.unit === 'ml' ? 'ml' : 'g', sourceType: 'vkusvill', source: 'ВкусВилл · цифры подтверждены пользователем, сверьте с упаковкой', ...Object.fromEntries(['kcal', 'protein', 'fat', 'carbs'].map(k => [k, Number(p[k])])) };
+    if (!s.foods.some(f => f.id === product.id)) s.foods.push(product);
+    result = { food: product, existed: false };
   } else if (action === 'food.add') {
     const old = s.foods.find(f => f.name.toLowerCase() === p.name.toLowerCase() && (f.brand || '') === (p.brand || ''));
     const product = old || { id: Date.now(), kind: 'food', name: p.name, brand: p.brand || '', barcode: p.barcode || '', preparation: p.preparation || 'as_sold', revision: 1, reviewStatus: 'unverified', unit: p.unit === 'ml' ? 'ml' : 'g', source: 'Демо: данные с этикетки', ...Object.fromEntries(['kcal', 'protein', 'fat', 'carbs'].map(k => [k, Number(p[k])])) };

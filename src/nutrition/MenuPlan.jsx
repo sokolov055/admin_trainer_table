@@ -7,6 +7,7 @@ import { CATALOG, setCatalog } from './catalog.js';
 import { shiftDay, dayLabel } from './diary-model.js';
 import { MENU_HOME_PREFIX } from './menu-storage.js';
 import './menu.css';
+import { ShopCart } from './ShopCart.jsx';
 
 function useCatalog() {
   const resource = useDiaryResource('dishes.list', {});
@@ -24,6 +25,7 @@ export function MenuShopping({ products, dishes, storageScope, onClose }) {
     try { const v = JSON.parse(localStorage.getItem(storageKey) || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; } catch { return []; }
   });
   const [storageError, setStorageError] = useState('');
+  const [shopOpen, setShopOpen] = useState(false);
   const selected = dishes || products.map(p => ({ recipe: resource.catalog.find(r => r.id === p.id), servings: 1 }));
   const list = menuShopping(selected, have);
   const toggle = food => {
@@ -44,6 +46,8 @@ export function MenuShopping({ products, dishes, storageScope, onClose }) {
         <input type="checkbox" checked={have.includes(row.food)} onChange={() => toggle(row.food)} aria-label={'Дома есть: ' + row.food} />
         <span>{row.food}<small>{have.includes(row.food) ? 'Дома есть' : 'Купить'}</small></span><b>{n(row.grams)} г</b>
       </label>)}</div>
+      {list.buy.length > 0 && <button type="button" className="button button--primary button--block" onClick={() => setShopOpen(true)}>Собрать корзину во ВкусВилле</button>}
+      {shopOpen && <ShopCart rows={list.buy} onClose={() => setShopOpen(false)} />}
     </>}
   </Sheet>;
 }

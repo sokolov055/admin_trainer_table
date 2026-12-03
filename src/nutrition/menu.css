@@ -10,6 +10,8 @@
 .nt-menu-shopping__row, .nt-menu-week__dish { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-3); border-bottom: 1px solid var(--border); min-height: 44px; }
 .nt-menu-shopping__row span, .nt-menu-week__dish > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .nt-menu-shopping__row input { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--accent); }
+.nt-shop { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-3); }
+.nt-shop .nt-menu-shopping__row { align-items: center; }
 .nt-menu-shopping__row b { white-space: nowrap; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .nt-menu-shopping__row.is-home > span { color: var(--text-secondary); }
 .nt-menu-week__day { margin-top: var(--space-5); }

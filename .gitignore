@@ -10,6 +10,7 @@ out/
 
 # Local FT-551 browser verification
 dist-diary/
+dist-shop/
 dist-ft551/
 ft551-tests.log
 reports-ft551-access.log

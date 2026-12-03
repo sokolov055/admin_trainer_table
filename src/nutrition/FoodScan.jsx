@@ -6,6 +6,7 @@ import { parseLabel, gtinFromCode } from './label-model.js';
 import { liveLabel, LABEL_HINT } from './live-label.js';
 import { nativeScanner, photoFile } from '../native-scan.js';
 import ScanGuide from './ScanGuide.jsx';
+import { ShopProducts } from './ShopProducts.jsx';
 import { PlateScanner } from './PlateScanner.jsx';
 import './food-scan.css';
 
@@ -21,6 +22,7 @@ export default function FoodScan({ onDraft, onFound, disabled = false, start = '
   const [code, setCode] = useState(''), [found, setFound] = useState(null), [searched, setSearched] = useState(false), [reads, setReads] = useState([]), [percent, setPercent] = useState(0);
   // undefined — ещё узнаём, null — камеры приложения нет (сайт, старая сборка)
   const [native, setNative] = useState(undefined);
+  const [shopProduct, setShopProduct] = useState(null), [shopOpen, setShopOpen] = useState(false);
   // Сайт и Android без модуля (FT-748): та же живая камера, что у AI-сканера, — кадр снимается сам
   const [live, setLive] = useState('');
   const webCam = native === null && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
@@ -35,7 +37,7 @@ export default function FoodScan({ onDraft, onFound, disabled = false, start = '
     if (native && autoOpened.current !== start) { autoOpened.current = start; void openCamera(start); }
     else if (webCam && autoOpened.current !== start) { autoOpened.current = start; setLive(start); }
   }, [start, native]);
-  const reset = next => { cancel(); setMode(next); setImage(null); setError(''); setReads([]); setCode(''); setFound(null); setSearched(false); photo.current = null; canvas.current = null; rotation.current = 0; };
+  const reset = next => { cancel(); setMode(next); setImage(null); setError(''); setReads([]); setCode(''); setFound(null); setShopProduct(null); setShopOpen(false); setSearched(false); photo.current = null; canvas.current = null; rotation.current = 0; };
   const begin = next => { reset(next); if (native) void openCamera(next); else if (webCam) setLive(next); };
   const liveShot = async file => { const m = live; setLive(''); if (await loadPhoto(file)) await recognize(m); };
   const loadPhoto = async file => {
@@ -99,8 +101,11 @@ export default function FoodScan({ onDraft, onFound, disabled = false, start = '
     try {
       const data = await apiPublic('food.search', { q: gtin, separateBrand: true });
       if (ticket !== sequence.current) return;
-      setFound((data.foods || []).find(f => f.barcode === gtin) || null); setSearched(true);
-    } catch (e) { if (ticket === sequence.current) { console.error('Поиск по штрихкоду', e); setError('Не удалось проверить нашу базу. Подключитесь к интернету и повторите поиск.'); } }
+      const local = (data.foods || []).find(f => f.barcode === gtin) || null;
+      setFound(local); setShopProduct(null);
+      if (!local && gtin.length === 13) { setBusy('Ищем во ВкусВилле…'); const external = await apiPublic('shop.barcode', { barcode: gtin }); if (ticket !== sequence.current) return; setShopProduct(external.product || null); }
+      setSearched(true);
+    } catch (e) { if (ticket === sequence.current) { console.error('Поиск по штрихкоду', e); setError('Не удалось завершить поиск продукта. Подключитесь к интернету и повторите поиск.'); } }
     finally { if (ticket === sequence.current) setBusy(''); }
   };
   // Ответ камеры или окна выбора фото (native-scan.js). live — разобранный живой текст этикетки
@@ -168,7 +173,8 @@ export default function FoodScan({ onDraft, onFound, disabled = false, start = '
       {busy && <div role="status" className="small"><p>{busy}{percent > 0 ? ' ' + percent + '%' : ''}</p><button type="button" className="button button--ghost" onClick={cancel}>Отменить распознавание</button></div>}
       {error && <div role="alert"><Note tone="critical">{error}</Note></div>}
       {mode === 'barcode' && <><label className="field"><span className="field__label">Цифры штрихкода</span><input className="field__input" inputMode="numeric" maxLength={14} value={code} disabled={locked} onChange={e => { setCode(e.target.value); setFound(null); setSearched(false); setError(''); }} /></label><button className="button" type="button" disabled={locked || !code} onClick={() => void lookup()}>Найти по штрихкоду</button>
-        {searched && (found ? <div className="food-scan-result"><strong>{foodTitle(found)}</strong><p className="small">{found.kcal} ккал · Б {found.protein} · Ж {found.fat} · У {found.carbs} на {foodPer(found)}</p><p className="small muted">{found.source}. Сверьте с упаковкой.</p><button type="button" className="button button--primary" onClick={() => { onFound?.({ ...found, kind: 'food', unit: found.unit || 'g' }); reset(''); onClose?.(); }}>Использовать продукт</button></div> : <div className="food-scan-result"><p className="small">В нашей базе такого штрихкода пока нет. Добавьте продукт по его этикетке.</p><button type="button" className="button" onClick={() => { onDraft({ barcode: code.trim() }); reset(''); onClose?.(); }}>Добавить с этикетки</button></div>)}</>}
+        {shopOpen && shopProduct && <ShopProducts initialProduct={shopProduct} query={shopProduct.name} onClose={() => setShopOpen(false)} onPick={p => { onFound?.(p); reset(''); onClose?.(); }} />}
+        {searched && (found ? <div className="food-scan-result"><strong>{foodTitle(found)}</strong><p className="small">{found.kcal} ккал · Б {found.protein} · Ж {found.fat} · У {found.carbs} на {foodPer(found)}</p><p className="small muted">{found.source}. Сверьте с упаковкой.</p><button type="button" className="button button--primary" onClick={() => { onFound?.({ ...found, kind: 'food', unit: found.unit || 'g' }); reset(''); onClose?.(); }}>Использовать продукт</button></div> : shopProduct ? <div className="food-scan-result"><strong>{shopProduct.name} · ВкусВилл</strong><button type="button" className="button button--primary" onClick={() => setShopOpen(true)}>Проверить продукт</button></div> : <div className="food-scan-result"><p className="small">В нашей базе такого штрихкода пока нет. Добавьте продукт по его этикетке.</p><button type="button" className="button" onClick={() => { onDraft({ barcode: code.trim() }); reset(''); onClose?.(); }}>Добавить с этикетки</button></div>)}</>}
       {mode === 'label' && reads.length > 0 && <><details className="food-scan-text"><summary>Прочитанный текст</summary><pre>{reads.join('\n\n')}</pre></details>{parsed.warnings.map(w => <p className="small" key={w}>{w}</p>)}{(Object.keys(parsed.fields).length > 0 || parsed.unit === 'ml') && <><dl className="food-scan-values"><div><dt>На</dt><dd>{parsed.unit === 'ml' ? '100 мл' : '100 г'}</dd></div>{[['kcal', 'Ккал'], ['protein', 'Белки'], ['fat', 'Жиры'], ['carbs', 'Углеводы']].map(([key, title]) => <div key={key}><dt>{title}</dt><dd>{parsed.fields[key] ?? '—'}</dd></div>)}</dl><button className="button button--primary" type="button" onClick={() => { onDraft({ ...parsed.fields, unit: parsed.unit || 'g' }); reset(''); onClose?.(); }}>Заполнить черновик</button></>}</>}
     </>}
   </section>;
