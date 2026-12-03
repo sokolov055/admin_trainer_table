@@ -23,7 +23,7 @@ async function open(width, scheme = 'light') {
   page.errors = [];
   page.on('pageerror', e => page.errors.push(e.message));
   await page.addInitScript(scheme => { localStorage.setItem('auth_token_v1', 'demo-session'); localStorage.setItem('app_theme_v1', scheme); }, scheme);
-  await page.route('**/shop/img?*', route => route.fulfill({ path: '/tmp/ft842-photo.webp', contentType: 'image/webp' }));
+  await page.route('**/shop/img?*', route => route.fulfill({ path: join(root, 'scripts/fixtures/shop-product.webp'), contentType: 'image/webp' }));
   await page.goto(origin);
   await page.getByRole('button', { name: 'Питание', exact: true }).click();
   return page;
@@ -83,6 +83,29 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
     assert.ok(await noOverflow(page));
     await page.screenshot({ path: join(shots, `ft842-cart-${width}.png`) });
     assert.deepEqual(page.errors, []);
+    await page.close();
+  });
+}
+
+for (const width of [320, 390]) {
+  test(`FT-842 ревью #2: штрихкод в своём рецепте сохраняет 110 г · ${width}px`, { timeout: 120000 }, async () => {
+    const page = await open(width);
+    await page.getByText('Меню', { exact: true }).first().click();
+    await page.getByRole('tab', { name: 'Мои блюда', exact: true }).click();
+    await page.getByRole('button', { name: /Создать своё блюдо/ }).click();
+    const recipe = page.getByRole('dialog', { name: 'Свой рецепт', exact: true });
+    await recipe.getByRole('button', { name: 'Добавить ингредиент', exact: true }).click();
+    await page.getByRole('button', { name: 'Штрихкод', exact: true }).click();
+    await page.getByLabel('Цифры штрихкода').fill('4601234567893');
+    await page.getByRole('button', { name: 'Найти по штрихкоду', exact: true }).click();
+    await page.getByRole('button', { name: 'Проверить продукт', exact: true }).click();
+    const card = page.getByRole('dialog', { name: 'Товар', exact: true });
+    await card.getByRole('button', { name: 'Увеличить количество', exact: true }).click();
+    await card.getByRole('button', { name: 'Использовать продукт · 110 г', exact: true }).click();
+    assert.equal(await recipe.getByLabel('Граммы: Творог 5%, 400 г', { exact: true }).inputValue(), '110');
+    assert.ok(await noOverflow(page));
+    assert.deepEqual(page.errors, []);
+    await page.screenshot({ path: join(shots, `ft842-review-recipe-${width}.png`) });
     await page.close();
   });
 }
