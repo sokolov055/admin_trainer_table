@@ -6,6 +6,7 @@ import { haptic } from '../telegram.js';
 import { FoodFields, foodTitle, foodPer } from './FoodFields.jsx';
 import FoodScan from './FoodScan.jsx';
 import { ShopProducts } from './ShopProducts.jsx';
+import { apiPublic } from '../api.js';
 import { productKey, label } from './diary-model.js';
 import { useDiaryResource, useOperation, Field, ErrorNote, n, macroLine } from './diary-ui.jsx';
 import { PlusBadge } from '../plus.jsx';
@@ -27,9 +28,21 @@ import { PlusBadge } from '../plus.jsx';
 export function ProductPicker({ meal, onPick, onClose, onQuick, onDescribe, onRepeat, repeatCount = 0, onPhoto, photoPlus = false, mealLine, ingredientsOnly = false, startScan = '' }) {
   const [scope, setScope] = useState('recent'), [query, setQuery] = useState(''), [q, setQ] = useState(''), [version, setVersion] = useState(0);
   const [error, setError] = useState(null), [busy, setBusy] = useState(''), [custom, setCustom] = useState(false), [scan, setScan] = useState(startScan);
-  const [shop, setShop] = useState(false);
+  const [shop, setShop] = useState(null), [shopFound, setShopFound] = useState({ q: '', products: [], failed: false });
   const op = useOperation();
   useEffect(() => { const timer = setTimeout(() => setQ(query), 200); return () => clearTimeout(timer); }, [query]);
+  // ВкусВилл ищется сразу вместе с нашей базой; общий лимит магазина бережёт пауза и кеш сервера
+  useEffect(() => {
+    const text = query.trim();
+    if (ingredientsOnly || text.length < 3) return undefined;
+    let alive = true;
+    const timer = setTimeout(() => {
+      apiPublic('shop.search', { q: text }).then(r => { if (alive) setShopFound({ q: text, products: (r.products || []).slice(0, 5), failed: false }); })
+        .catch(e => { console.error('Поиск во ВкусВилле', e); if (alive) setShopFound({ q: text, products: [], failed: true }); });
+    }, 500);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [query, ingredientsOnly]);
+  const shopReady = shopFound.q === query.trim() && query.trim().length >= 3;
   const resource = useDiaryResource('diary.catalog', { q, scope: q ? 'all' : scope, refresh: version });
   const products = resource.data?.products || [];
   const toggle = async p => { setBusy(productKey(p)); setError(null); try { await op('diary.like', { kind: p.kind, id: p.id, liked: !p.liked }); haptic(); setVersion(v => v + 1); } catch (e) { setError(e); } finally { setBusy(''); } };
@@ -51,8 +64,10 @@ export function ProductPicker({ meal, onPick, onClose, onQuick, onDescribe, onRe
     {resource.loading ? <Loading lead={false} rows={2} /> : groups.length ? groups.map(([heading, list]) => <section key={heading} aria-label={heading}>{groups.length > 1 && <h3 className="diary-catalog-heading">{heading}</h3>}{list.map(row)}</section>) : <p className="small muted">{q ? 'Ничего не найдено. Уточните запрос или добавьте продукт.' : scope === 'recent' ? 'Здесь появится записанная еда. Начните с поиска или сканера.' : scope === 'recipes' ? 'Свои рецепты можно создать в «Меню → Мои блюда».' : 'Любимых пока нет. Найдите еду поиском и отметьте сердечком.'}</p>}
     {resource.stale && <p className="small muted">Сохранённый список</p>}
     {!ingredientsOnly && onRepeat && repeatCount > 0 && <button type="button" className="diary-repeat" disabled={!!busy} onClick={repeat}>{busy === 'repeat' ? 'Повторяю…' : 'Повторить ' + label(meal).toLowerCase() + ' вчера'} <small>{repeatCount} {repeatCount === 1 ? 'запись' : repeatCount < 5 ? 'записи' : 'записей'}</small></button>}
-    {q && <button className="button button--ghost" type="button" onClick={() => setShop(true)}>Искать во ВкусВилле</button>}
-    {shop && <ShopProducts query={q} onClose={() => setShop(false)} onPick={onPick} />}
+    {!ingredientsOnly && query.trim().length >= 3 && <section aria-label="ВкусВилл"><h3 className="diary-catalog-heading">ВкусВилл</h3>
+      {!shopReady ? <p className="small muted" role="status">Ищем во ВкусВилле…</p> : shopFound.failed ? <p className="small muted">ВкусВилл сейчас недоступен.</p> : shopFound.products.length ? shopFound.products.map(p => <div className="diary-catalog-row" key={p.id}><button className="diary-food-main" type="button" onClick={() => setShop(p)} aria-label={'Проверить: ' + p.name + ' · ВкусВилл'}><strong>{p.name} · ВкусВилл</strong><small>{p.price != null ? p.price + ' ₽ · ' : ''}{p.nutrition ? 'цифры подтвердите по упаковке' : 'нужно ввести КБЖУ'}</small></button></div>) : <p className="small muted">Во ВкусВилле ничего не найдено.</p>}
+    </section>}
+    {shop && <ShopProducts query={shop.name} initialProduct={shop} confirm onClose={() => setShop(null)} onPick={onPick} />}
     <div className="diary-picker-more" aria-label="Другие способы добавить еду">
       {!ingredientsOnly && onDescribe && <button type="button" className="button button--ghost" onClick={onDescribe}>Описать словами</button>}
       {!ingredientsOnly && onQuick && <button type="button" className="button button--ghost" onClick={onQuick}>Только калории</button>}

@@ -4,9 +4,10 @@ import { Sheet, Note } from '../ui.jsx';
 import { Field, ErrorNote } from './diary-ui.jsx';
 import { parseLabel } from './label-model.js';
 
-export function ShopProducts({ query, initialProduct, onClose, onPick }) {
-  const [products, setProducts] = useState(initialProduct ? [initialProduct] : []), [selected, setSelected] = useState(null);
-  const [q, setQ] = useState(query || ''), [fields, setFields] = useState({}), [error, setError] = useState(null), [busy, setBusy] = useState(false), [searched, setSearched] = useState(!!initialProduct), [existing, setExisting] = useState(null);
+// confirm: товар уже выбран в поиске — сразу форма подтверждения цифр
+export function ShopProducts({ query, initialProduct, confirm = false, onClose, onPick }) {
+  const [products, setProducts] = useState(initialProduct ? [initialProduct] : []), [selected, setSelected] = useState(confirm ? initialProduct : null);
+  const [q, setQ] = useState(query || ''), [fields, setFields] = useState(() => { if (!confirm || !initialProduct) return {}; const parsed = parseLabel(`${initialProduct.nutritionLabel}\n${initialProduct.nutrition}`); return { ...parsed.fields, unit: parsed.unit || 'g', piece: '' }; }), [error, setError] = useState(null), [busy, setBusy] = useState(false), [searched, setSearched] = useState(!!initialProduct), [existing, setExisting] = useState(null);
   const find = async e => { e.preventDefault(); setBusy(true); setError(null); setSelected(null); setSearched(false); try { const r = await apiPublic('shop.search', { q: q.trim() }); setProducts(r.products || []); setSearched(true); } catch (e) { setError(e); } finally { setBusy(false); } };
   const select = p => { const parsed = parseLabel(`${p.nutritionLabel}\n${p.nutrition}`); setSelected(p); setFields({ ...parsed.fields, unit: parsed.unit || 'g', piece: '' }); setExisting(null); setError(null); };
   const save = async e => { e.preventDefault(); setBusy(true); setError(null); try { const r = await apiMutate('shop.import', { id: selected.id, ...fields }); const p = { ...r.food, kind: 'food' }; if (r.existed) setExisting(p); else onPick(p); } catch (e) { setError(e); } finally { setBusy(false); } };

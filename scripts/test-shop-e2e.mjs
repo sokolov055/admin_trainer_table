@@ -34,10 +34,8 @@ for (const width of [320, 390]) {
     const page = await open(width);
     await page.getByRole('button', { name: 'Добавить в обед', exact: true }).click();
     await page.getByLabel('Поиск продуктов и блюд').fill('творог');
-    await page.getByRole('button', { name: 'Искать во ВкусВилле', exact: true }).click();
+    await page.getByRole('button', { name: 'Проверить: Творог 5%, 400 г · ВкусВилл', exact: true }).click();
     const sheet = page.getByRole('dialog', { name: 'Продукты ВкусВилла' });
-    await sheet.getByRole('button', { name: 'Найти', exact: true }).click();
-    await sheet.getByText('Творог 5%, 400 г · ВкусВилл').click();
     // Цифры магазина подставлены, но запись требует подтверждения клиента
     assert.equal(await sheet.getByLabel('Ккал').inputValue(), '121');
     assert.match(await sheet.innerText(), /Сверьте все цифры с упаковкой/);
@@ -55,10 +53,12 @@ for (const width of [320, 390]) {
     await page.getByRole('button', { name: /Список покупок/ }).click();
     await page.getByRole('button', { name: 'Собрать корзину во ВкусВилле', exact: true }).click();
     const cart = page.getByRole('dialog', { name: 'Корзина ВкусВилла' });
-    assert.match(await cart.innerText(), /передаются названия для поиска/);
-    assert.equal(await cart.getByRole('button', { name: 'Создать ссылку на корзину' }).isDisabled(), true);
-    await cart.getByRole('button', { name: 'Найти во ВкусВилле', exact: true }).click();
-    await cart.getByRole('button', { name: 'Выбрать: Творог 5%, 400 г', exact: true }).click();
+    assert.match(await cart.innerText(), /передаются названия продуктов/);
+    // Товары подобраны сами: есть цена и итог
+    await cart.getByText(/Итого ≈/).waitFor();
+    assert.match(await cart.innerText(), /₽/);
+    await cart.getByRole('button', { name: /^Заменить: / }).first().click();
+    await cart.getByRole('button', { name: /^Выбрать: / }).first().click();
     await cart.getByRole('button', { name: 'Создать ссылку на корзину', exact: true }).click();
     const link = cart.getByRole('link', { name: 'Открыть корзину во ВкусВилле' });
     assert.equal(await link.getAttribute('href'), 'https://vkusvill.ru/mobile?basket&share=1');
