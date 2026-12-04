@@ -87,6 +87,9 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
     await cart.locator('.nt-cart-row').first().waitFor();
     await page.waitForFunction(() => ![...document.querySelectorAll('.nt-cart-missing')].some(x => x.textContent.includes('Ищем…')));
     assert.match(await cart.innerText(), /Передаём только список товаров/);
+    const initialRow = cart.locator('.nt-cart-row').first();
+    await initialRow.getByRole('button', { name: /^Увеличить:/ }).click();
+    const expectedQuantity = Number(await initialRow.locator('.nt-cart-step>b').innerText()) * 2;
     await cart.getByRole('button', { name: /^Заменить: / }).first().click();
     const alternatives = page.getByRole('dialog', { name: /^Заменить: / });
     await alternatives.getByRole('button', { name: 'Выбрать: Творог зернёный, 200 г', exact: true }).waitFor();
@@ -94,6 +97,7 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
     await alternatives.getByRole('button', { name: 'Выбрать: Творог зернёный, 200 г', exact: true }).click();
     await alternatives.waitFor({ state: 'hidden' });
     const row = cart.locator('.nt-cart-row').first();
+    assert.equal(Number(await row.locator('.nt-cart-step>b').innerText()), expectedQuantity);
     const box = await row.locator('.nt-cart-main').boundingBox();
     await page.mouse.move(box.x + box.width - 8, box.y + box.height / 2);
     await page.mouse.down();

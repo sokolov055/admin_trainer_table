@@ -6,7 +6,7 @@ import { IconCheck, IconHelp, IconMinus, IconPlus, IconTrash } from '../icons.js
 import { ErrorNote } from './diary-ui.jsx';
 import { foodEmoji } from './today-model.js';
 import { parseLabelVariants } from './label-model.js';
-import { packsFor, cartTotal, changeCartItem } from './shop-cart-model.js';
+import { packsFor, replacementQuantity, cartTotal, changeCartItem } from './shop-cart-model.js';
 import './shop-cart.css';
 import { prepareCartWindow } from './shop-cart-link.js';
 import { ProductPicker } from './ProductPicker.jsx';
@@ -97,7 +97,7 @@ export function ShopCart({ rows, homeCount = 0, onClose }) {
     {replacement != null && <Sheet title={'Заменить: ' + list[replacement].food} onClose={closeReplace}>
       <ErrorNote error={optionsError} />{optionsError && <button className="button" onClick={() => loadOptions(replacement)}>Повторить</button>}
       {optionsBusy && <p role="status">Ищем аналоги…</p>}
-      {!optionsBusy && [items[replacement].product, ...options.filter(p => p.id !== items[replacement].product?.id)].filter(Boolean).map(p => <button key={p.id} type="button" className={'nt-cart-option' + (p.id === items[replacement].product?.id ? ' is-selected' : '')} aria-label={'Выбрать: ' + p.name} onClick={() => { patch(replacement, { status: 'ok', product: p, quantity: packsFor(list[replacement].grams, p) }); closeReplace(); }}><Photo product={p} /><span><strong>{p.name}</strong><small>{parseLabelVariants(p.nutrition)[0]?.kcal ?? '—'} ккал на 100 г</small></span><b>{money(p.price)}</b>{p.id === items[replacement].product?.id && <IconCheck size={16} />}</button>)}
+      {!optionsBusy && [items[replacement].product, ...options.filter(p => p.id !== items[replacement].product?.id)].filter(Boolean).map(p => <button key={p.id} type="button" className={'nt-cart-option' + (p.id === items[replacement].product?.id ? ' is-selected' : '')} aria-label={'Выбрать: ' + p.name} onClick={() => { patch(replacement, { status: 'ok', product: p, quantity: replacementQuantity(items[replacement], p, list[replacement].grams) }); closeReplace(); }}><Photo product={p} /><span><strong>{p.name}</strong><small>{parseLabelVariants(p.nutrition)[0]?.kcal ?? '—'} ккал на 100 г</small></span><b>{money(p.price)}</b>{p.id === items[replacement].product?.id && <IconCheck size={16} />}</button>)}
       {!optionsBusy && !optionsError && !options.length && <p className="small muted">Других товаров не нашли.</p>}
     </Sheet>}
     {searchIndex != null && <ProductPicker initialQuery={list[searchIndex].food} onClose={() => setSearchIndex(null)} onPick={() => setError(new Error('Выберите товар ВкусВилла для корзины.'))} onCartPick={p => { patch(searchIndex, { status: 'ok', product: p, quantity: packsFor(list[searchIndex].grams, p) }); setSearchIndex(null); }} />}

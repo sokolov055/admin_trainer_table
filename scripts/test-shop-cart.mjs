@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packsFor, cartTotal, changeCartItem } from '../src/nutrition/shop-cart-model.js';
+import { packsFor, replacementQuantity, cartPack, cartTotal, changeCartItem } from '../src/nutrition/shop-cart-model.js';
 test('упаковки: вес, объём, неизвестная единица и границы', () => {
   assert.equal(packsFor(750, { weight: { value: .4, unit: 'кг' } }), 2);
   assert.equal(packsFor(1250, { weight: { value: 1, unit: 'л' } }), 2);
@@ -40,4 +40,27 @@ test('iOS/Android: готовая ссылка открывается прежн
   assert.equal(link.target, '_blank');
   assert.equal(link.rel, 'noopener noreferrer');
   assert.equal(link.clicked, true);
+});
+
+
+test('FT-842: замена сохраняет выбранный объём, включая ручное количество', () => {
+  const previous = { product: { name: 'Молоко 1 л', weight: { value: 1.027, unit: 'кг' } }, quantity: 2 };
+  const small = { name: 'Молоко 100 мл', weight: { value: 1, unit: 'кг' } };
+  assert.equal(replacementQuantity(previous, small, 1200), 20);
+  assert.equal(replacementQuantity({ ...previous, quantity: 3 }, small, 1200), 30);
+  assert.equal(replacementQuantity({ product: small, quantity: 20 }, previous.product, 1200), 2);
+  assert.equal(replacementQuantity(previous, { name: 'Молоко 900 мл', weight: { value: 1, unit: 'кг' } }, 1200), 3);
+});
+test('FT-842: размеры упаковок, округление и неизвестные данные', () => {
+  assert.deepEqual(cartPack({ name: 'Молоко, 0,1&nbsp;л' }), { value: 100, unit: 'ml' });
+  assert.deepEqual(cartPack({ name: 'Молоко 100 ml' }), { value: 100, unit: 'ml' });
+  assert.equal(cartPack({ name: 'Яйца 6 шт', weight: { value: 6, unit: 'шт' } }), null);
+  assert.equal(cartPack({ name: 'Молоко 100 мл × 6' }), null);
+  assert.equal(cartPack({ name: 'Продукт', weight: { value: 1, unit: 'constructor' } }), null);
+  const previous = { product: { name: 'Сыр 200 г' }, quantity: 3 };
+  assert.equal(replacementQuantity(previous, { name: 'Сыр 100 г' }, 250), 6);
+  assert.equal(replacementQuantity(previous, { name: 'Сыр 400 г' }, 250), 2);
+  assert.equal(replacementQuantity({}, { name: 'Сыр 100 г' }, 250), 3);
+  assert.equal(replacementQuantity(previous, {}, 250), 1);
+  assert.equal(replacementQuantity({ ...previous, quantity: 40 }, { name: 'Сыр 1 г' }, 250), 40);
 });
