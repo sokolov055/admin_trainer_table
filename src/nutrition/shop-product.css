@@ -50,3 +50,8 @@
 .nt-product-picker .sheet__body > :not(.diary-picker-results) { flex-shrink:0; }
 .diary-picker-results { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
 .nt-product-picker .diary-pickbar { position:relative; bottom:auto; }
+
+/* Только клавиатура меняет большую плашку сканера на кнопку в шапке. */
+.nt-product-picker .sheet__panel:not([data-keyboard-open]) .sheet__action { display:none; }
+.nt-product-picker .sheet__panel[data-keyboard-open] .photo-hero { display:none; }
+.nt-picker-camera { width:44px; height:44px; display:grid; place-items:center; color:var(--accent); }

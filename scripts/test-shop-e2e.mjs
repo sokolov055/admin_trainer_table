@@ -232,8 +232,12 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
 for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
   test(`FT-842: поиск над клавиатурой 300px · ${width} ${scheme}`, {timeout:120000}, async () => {
     const page = await open(width, scheme);
+    await page.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone'}));
     try {
       await page.getByRole('button', {name:'Добавить в обед',exact:true}).click();
+      const hero=page.locator('.nt-product-picker .photo-hero');
+      const camera=page.getByRole('button',{name:'Сканер еды · AI',exact:true});
+      assert.ok(await hero.isVisible());assert.equal(await camera.isVisible(),false);
       const input = page.getByLabel('Поиск продуктов и блюд');
       await input.fill('творог');
       await page.getByRole('button', {name:'Проверить: Творог 5%, 400 г · ВкусВилл',exact:true}).waitFor();
@@ -245,13 +249,15 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
         actual.dispatchEvent(new Event('resize'));
       });
       await page.waitForTimeout(250);
-      const bounds = await input.boundingBox();assert.ok(bounds.y>=0 && bounds.y+bounds.height<=544);
+      assert.equal(await hero.isVisible(),false);assert.ok(await camera.isVisible());
+      const bounds = await input.boundingBox();assert.ok(bounds.y>=0 && bounds.y+bounds.height<=500);
       const panel = page.getByRole('dialog').last();
-      const box = await panel.boundingBox();assert.ok(box.y>=0 && box.y+box.height<=545);
+      const box = await panel.boundingBox();assert.ok(box.y>=0 && box.y+box.height<=501);
       const first=panel.locator('.diary-catalog-row').first();
-      const firstBox=await first.boundingBox();assert.ok(firstBox.y>=0 && firstBox.y+firstBox.height<=544);
+      const firstBox=await first.boundingBox();assert.ok(firstBox.y>=0 && firstBox.y+firstBox.height<=500);
       await page.screenshot({path:join(shots,`ft842-keyboard-${width}-${scheme}.png`)});
       const body=panel.locator('.diary-picker-results');
+      assert.ok((await body.boundingBox()).height>=136,'места минимум для двух строк');
       await body.evaluate(el=>{el.scrollTop=el.scrollHeight;});
       const afterScroll=await input.boundingBox();assert.equal(afterScroll.y,bounds.y);
       const last=await body.locator('.nt-search-row').last().boundingBox();
@@ -260,6 +266,7 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
       await page.screenshot({path:join(shots,`ft842-keyboard-bottom-${width}-${scheme}.png`)});
       await page.evaluate(()=>{delete visualViewport.height;delete visualViewport.offsetTop;visualViewport.dispatchEvent(new Event('resize'));});
       await page.waitForTimeout(250);
+      assert.ok(await hero.isVisible());assert.equal(await camera.isVisible(),false);
       const restored=await panel.boundingBox();assert.ok(restored.y+restored.height>800);
       assert.deepEqual(page.errors,[]);
     } finally {await page.close();}
@@ -268,6 +275,7 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
 
 test('FT-842: количество и сохранение над клавиатурой', {timeout:120000}, async () => {
   const page=await open(390);
+  await page.evaluate(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,value:'iPhone'}));
   try {
     await page.getByRole('button',{name:'Добавить в обед',exact:true}).click();
     await page.getByLabel('Поиск продуктов и блюд').fill('творог');
@@ -280,10 +288,10 @@ test('FT-842: количество и сохранение над клавиат
       vv.dispatchEvent(new Event('resize'));
     });
     await page.waitForTimeout(250);
-    const box=await field.boundingBox();assert.ok(box.y>=0 && box.y+box.height<=544);
+    const box=await field.boundingBox();assert.ok(box.y>=0 && box.y+box.height<=500);
     await page.screenshot({path:join(shots,'ft842-keyboard-amount-390.png')});
     const save=page.getByRole('button',{name:'Записать в дневник',exact:true});
-    const action=await save.boundingBox();assert.ok(action.y>=0 && action.y+action.height<=544);
+    const action=await save.boundingBox();assert.ok(action.y>=0 && action.y+action.height<=500);
     await save.click();
     await field.waitFor({state:'hidden'});
     await page.waitForFunction(()=>document.querySelector('.nt-meal--lunch')?.innerText.toLowerCase().includes('творог 2%'));

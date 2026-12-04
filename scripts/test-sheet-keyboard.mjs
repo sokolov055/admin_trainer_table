@@ -8,15 +8,26 @@ test('перекрытие, панорамирование, adjustResize, пан
 });
 test('хук обновляет лист, раскрывает поле и снимает слушателей', () => {
   const vv = new EventTarget(); Object.assign(vv,{height:544,offsetTop:0,scale:1});
-  const sheet = new EventTarget(), styles = new Map(); sheet.style={setProperty:(k,v)=>styles.set(k,v),removeProperty:k=>styles.delete(k)};
+  const sheet = new EventTarget(), styles = new Map(), attrs = new Set(); sheet.toggleAttribute=(k,v)=>v?attrs.add(k):attrs.delete(k);sheet.removeAttribute=k=>attrs.delete(k); sheet.style={setProperty:(k,v)=>styles.set(k,v),removeProperty:k=>styles.delete(k)};
   let revealed=0, frame; const field={matches:()=>true,scrollIntoView:()=>revealed++}; sheet.contains=x=>x===field;
   globalThis.window={visualViewport:vv}; globalThis.document={documentElement:{clientHeight:844},activeElement:field};
   globalThis.requestAnimationFrame=fn=>{frame=fn;return 1;}; globalThis.cancelAnimationFrame=()=>{};
   const ref={current:sheet}; function Probe(){useSheetKeyboard(ref);return null;}
   let view; act(()=>{view=renderer.create(React.createElement(Probe));}); frame();
-  assert.equal(styles.get('--kb'),'300px');assert.equal(revealed,1);
+  assert.equal(styles.get('--kb'),'300px');assert.equal(revealed,1);assert.ok(attrs.has('data-keyboard-open'));
+
   vv.offsetTop=30;vv.dispatchEvent(new Event('scroll'));assert.equal(styles.get('--kb'),'270px');
   frame=null;vv.height=844;vv.offsetTop=0;vv.dispatchEvent(new Event('resize'));assert.equal(styles.get('--kb'),'0px');
   sheet.dispatchEvent(new Event('focusin'));assert.equal(frame,null,'без клавиатуры не прокручиваем страницу под листом');
-  act(()=>view.unmount());assert.equal(styles.size,0);vv.dispatchEvent(new Event('resize'));assert.equal(styles.size,0);
+  act(()=>view.unmount());assert.equal(styles.size,0);assert.equal(attrs.size,0);vv.dispatchEvent(new Event('resize'));assert.equal(styles.size,0);
+});
+
+test('iOS: запас под полосу клавиатуры снимается после закрытия и при масштабе',()=>{
+  const vv=new EventTarget();Object.assign(vv,{height:544,offsetTop:0,scale:1});
+  const styles=new Map(),attrs=new Set();const sheet=new EventTarget();sheet.style={setProperty:(k,v)=>styles.set(k,v),removeProperty:k=>styles.delete(k)};sheet.toggleAttribute=(k,v)=>v?attrs.add(k):attrs.delete(k);sheet.removeAttribute=k=>attrs.delete(k);sheet.contains=()=>false;
+  globalThis.window={visualViewport:vv,navigator:{userAgent:'iPhone',maxTouchPoints:1}};globalThis.document={documentElement:{clientHeight:844},activeElement:null};globalThis.requestAnimationFrame=()=>1;globalThis.cancelAnimationFrame=()=>{};
+  const ref={current:sheet};function Probe(){useSheetKeyboard(ref);return null;}let view;act(()=>{view=renderer.create(React.createElement(Probe));});
+  assert.equal(styles.get('--kb'),'344px');assert.equal(styles.get('--sheet-visible-height'),'500px');
+  vv.scale=2;vv.dispatchEvent(new Event('resize'));assert.equal(styles.get('--kb'),'0px');assert.equal(attrs.has('data-keyboard-open'),false);
+  vv.scale=1;vv.height=844;vv.dispatchEvent(new Event('resize'));assert.equal(styles.get('--kb'),'0px');assert.equal(styles.get('--sheet-visible-height'),'844px');act(()=>view.unmount());
 });

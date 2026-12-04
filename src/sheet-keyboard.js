@@ -17,6 +17,8 @@ export function useSheetKeyboard(ref) {
     let frame = 0;
     let expandedHeight = vv.height;
     let keyboardOpen = false;
+    const nav = window.navigator;
+    const ios = /iPhone|iPad|iPod/i.test(nav?.userAgent || '') || (/Macintosh/i.test(nav?.userAgent || '') && nav?.maxTouchPoints > 1);
     const reveal = () => {
       if (!keyboardOpen) return;
       cancelAnimationFrame(frame);
@@ -30,9 +32,13 @@ export function useSheetKeyboard(ref) {
     const place = () => {
       const { inset, height } = sheetViewport(document.documentElement.clientHeight || window.innerHeight, vv);
       expandedHeight = Math.max(expandedHeight, vv.height);
-      keyboardOpen = inset > 0 || expandedHeight - vv.height > 120;
-      sheet.style.setProperty('--kb', inset + 'px');
-      sheet.style.setProperty('--sheet-visible-height', height + 'px');
+      keyboardOpen = vv.scale === 1 && (inset > 0 || expandedHeight - vv.height > 120);
+      // iOS может показывать полосу перехода между полями поверх visualViewport.
+      // Пока она не удалена нативно, оставляем для неё защитную зону касания.
+      const clearance = ios && keyboardOpen ? 44 : 0;
+      sheet.toggleAttribute('data-keyboard-open', keyboardOpen);
+      sheet.style.setProperty('--kb', (inset + clearance) + 'px');
+      sheet.style.setProperty('--sheet-visible-height', Math.max(0, height - clearance) + 'px');
       reveal();
     };
     place();
@@ -44,6 +50,7 @@ export function useSheetKeyboard(ref) {
       vv.removeEventListener('scroll', place);
       sheet.removeEventListener('focusin', reveal);
       cancelAnimationFrame(frame);
+      sheet.removeAttribute('data-keyboard-open');
       sheet.style.removeProperty('--kb');
       sheet.style.removeProperty('--sheet-visible-height');
     };
