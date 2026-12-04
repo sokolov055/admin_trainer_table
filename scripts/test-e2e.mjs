@@ -1867,7 +1867,7 @@ test('мои тренировки: программа, прогресс, пит�
     await addSheet.waitFor({ state: 'detached', timeout: 5000 });
     await phone.waitForFunction((n) => document.querySelectorAll('#root main:not([hidden]) .plan-card')[0].querySelectorAll('.exr').length === n, rowsBefore + 2, { timeout: 5000 });
     await phone.waitForTimeout(1800);
-    assert.ok(Math.abs((await addBtn.boundingBox()).y - addTop) < 4, 'кнопка «Упражнения» на месте');
+    assert.ok(Math.abs((await addBtn.boundingBox()).y - addTop) < 4, 'кнопка «Упражнения» на месте: до=' + addTop + ', после=' + (await addBtn.boundingBox()).y);
     assert.ok(await firstBlock.locator('.exr__meta', { hasText: '3 × 12' }).last().isVisible(), 'новые — 3 × 12');
 
     // Звено ⛓ между упражнениями (шаг 2): нажал — суперсет в синей рамке;

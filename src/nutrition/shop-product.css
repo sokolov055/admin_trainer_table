@@ -44,3 +44,9 @@
 .nt-product-photo-index{position:absolute;bottom:0;right:0;padding:0 4px;background:var(--surface);color:var(--text);font-size:var(--text-xs);z-index:1}
 .nt-product-meals{display:flex;gap:4px;margin-top:8px}
 .nt-product-meals button{flex:1;min-width:0;font-size:var(--text-sm);padding:4px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface-active);color:var(--text)}
+
+/* Поиск остаётся над отдельно прокручиваемыми результатами. */
+.nt-product-picker .sheet__body { display:flex; flex-direction:column; overflow:hidden; }
+.nt-product-picker .sheet__body > :not(.diary-picker-results) { flex-shrink:0; }
+.diary-picker-results { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+.nt-product-picker .diary-pickbar { position:relative; bottom:auto; }

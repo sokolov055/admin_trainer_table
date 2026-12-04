@@ -7847,3 +7847,7 @@ span.alt-chip__name { color: var(--text-secondary); cursor: default; }
 .metrics-period__form input, .metrics-period__form select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-2); }
 .finance-comparison > .chips { margin-top: var(--space-3); }
 .finance-comparison > .chips .chip { padding-inline: 4px; font-size: var(--text-xs); }
+
+/* Отдельный translate складывается с transform жеста и входной анимации. */
+.sheet__panel { translate:0 calc(-1 * var(--kb, 0px)); max-height:calc(var(--sheet-visible-height, 100dvh) - 40px); transition:translate 200ms cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion:reduce) { .sheet__panel { transition:none; } }

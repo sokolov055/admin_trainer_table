@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import React from 'react';
+import renderer, { act } from 'react-test-renderer';
+import { sheetViewport, useSheetKeyboard } from '../src/sheet-keyboard.js';
+test('перекрытие, панорамирование, adjustResize, панель браузера и масштаб', () => {
+  for (const [layout,height,offsetTop,scale,inset,visible] of [[844,544,0,1,300,544],[844,500,44,1,300,500],[544,544,0,1,0,544],[844,790,0,1,0,844],[844,422,0,2,0,844]]) assert.deepEqual(sheetViewport(layout,{height,offsetTop,scale}),{inset,height:visible});
+});
+test('хук обновляет лист, раскрывает поле и снимает слушателей', () => {
+  const vv = new EventTarget(); Object.assign(vv,{height:544,offsetTop:0,scale:1});
+  const sheet = new EventTarget(), styles = new Map(); sheet.style={setProperty:(k,v)=>styles.set(k,v),removeProperty:k=>styles.delete(k)};
+  let revealed=0, frame; const field={matches:()=>true,scrollIntoView:()=>revealed++}; sheet.contains=x=>x===field;
+  globalThis.window={visualViewport:vv}; globalThis.document={documentElement:{clientHeight:844},activeElement:field};
+  globalThis.requestAnimationFrame=fn=>{frame=fn;return 1;}; globalThis.cancelAnimationFrame=()=>{};
+  const ref={current:sheet}; function Probe(){useSheetKeyboard(ref);return null;}
+  let view; act(()=>{view=renderer.create(React.createElement(Probe));}); frame();
+  assert.equal(styles.get('--kb'),'300px');assert.equal(revealed,1);
+  vv.offsetTop=30;vv.dispatchEvent(new Event('scroll'));assert.equal(styles.get('--kb'),'270px');
+  frame=null;vv.height=844;vv.offsetTop=0;vv.dispatchEvent(new Event('resize'));assert.equal(styles.get('--kb'),'0px');
+  sheet.dispatchEvent(new Event('focusin'));assert.equal(frame,null,'без клавиатуры не прокручиваем страницу под листом');
+  act(()=>view.unmount());assert.equal(styles.size,0);vv.dispatchEvent(new Event('resize'));assert.equal(styles.size,0);
+});

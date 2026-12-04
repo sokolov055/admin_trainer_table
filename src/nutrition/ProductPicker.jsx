@@ -76,6 +76,7 @@ export function ProductPicker({ meal, day, onPick, onShopPick, onClose, onQuick,
     {!ingredientsOnly && !onCartPick && <Segmented glide label="Тип еды" value={category} onChange={setCategory} items={[{ value: 'products', label: 'Продукты' }, { value: 'dishes', label: 'Блюда' + (q ? ' · ' + dishes.length : '') }]} />}
     {!onCartPick && <FoodScan day={day} withAmount meal={meal} onShopPick={onShopPick} compact start={scan} onClose={() => setScan('')} onDraft={setCustom} onFound={onPick} />}
     {!q && !onCartPick && <div className="diary-tabs" aria-label="Источник продуктов">{tabs.map(([id, name]) => <button className={'chip' + (scope === id && !q ? ' chip--active' : '')} type="button" key={id} aria-pressed={scope === id && !q} onClick={() => { setScope(id); if (!ingredientsOnly) setCategory(id === 'recipes' ? 'dishes' : 'products'); setQuery(''); setQ(''); }}>{name}</button>)}</div>}
+    <div className="diary-picker-results">
     <ErrorNote error={error || resource.error} />
     {resource.loading ? <Loading lead={false} rows={2} /> : groups.length ? groups.map(([heading, list]) => <section key={heading} aria-label={heading}>{groups.length > 1 && <h3 className="diary-catalog-heading">{heading}</h3>}{list.map(row)}</section>) : <p className="small muted">{q ? 'Ничего не найдено. Уточните запрос или добавьте продукт.' : scope === 'recent' ? 'Здесь появится записанная еда. Начните с поиска или сканера.' : scope === 'recipes' ? 'Свои рецепты можно создать в «Меню → Мои блюда».' : 'Любимых пока нет. Найдите еду поиском и отметьте сердечком.'}</p>}
     {!ingredientsOnly && category === 'products' && query.trim().length >= 3 && <section aria-label="ВкусВилл">
@@ -89,6 +90,7 @@ export function ProductPicker({ meal, day, onPick, onShopPick, onClose, onQuick,
       {!ingredientsOnly && onQuick && <button type="button" className="button button--ghost" onClick={onQuick}>Только калории</button>}
       <button type="button" className="button button--ghost" onClick={() => setCustom(true)}>Новый продукт</button>
     </div>}
+    </div>
     {mealLine && <div className="diary-pickbar"><span>{mealLine}</span><button type="button" className="button button--primary" onClick={onClose}>Готово</button></div>}
     {custom && <CustomProduct initialFields={typeof custom === 'object' ? custom : {}} onClose={() => setCustom(false)} onCreated={onPick} />}
   </Sheet>;

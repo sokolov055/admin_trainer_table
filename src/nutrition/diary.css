@@ -315,3 +315,6 @@ button.diary-food-main:active { background: var(--surface-active); }
 
 .diary-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); overflow:visible; }
 .diary-tabs .chip { min-width:0; padding-inline:4px; justify-content:center; }
+
+/* Подтверждение количества остаётся у видимого края листа. */
+.sheet__body .diary-form-footer { position:sticky; bottom:-4px; z-index:1; background:var(--surface); padding-block:var(--space-2); }

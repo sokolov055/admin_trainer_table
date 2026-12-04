@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './elements.css';
+import { useSheetKeyboard } from './sheet-keyboard.js';
 import { IconAlert, IconCheck, IconKey, IconEmpty, IconDelta, IconExit, IconRefresh, IconSearch, IconBack, IconClose } from './icons.jsx';
 import { useBackGesture, spring, rubberband, reducedMotion, LOCK } from './gestures.jsx';
 import { environmentInfo, haptic } from './telegram.js';
@@ -1103,6 +1104,7 @@ export function Sheet({ title, onClose, onDone, done = 'Готово', doneDisab
   const [leaving, setLeaving] = useState(false);
   const [covered, setCovered] = useState(0);
   const panel = useRef(null);
+  useSheetKeyboard(panel);
   const opener = useRef(typeof document !== 'undefined' ? document.activeElement : null);
   const titleId = useRef('sheet-title-' + Math.random().toString(36).slice(2, 8));
   const scrim = useRef(null);
