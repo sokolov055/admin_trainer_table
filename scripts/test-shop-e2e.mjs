@@ -74,7 +74,7 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
     if (width === 390 && scheme === 'dark') await page.emulateMedia({ reducedMotion: 'no-preference' });
     try {
     await page.getByText('Меню', { exact: true }).first().click();
-    await page.getByText('На неделю', { exact: true }).first().click();
+    await page.getByText('Неделя', { exact: true }).first().click();
     await page.getByRole('button', { name: /Список покупок/ }).click();
     await page.setViewportSize({ width, height: 568 });
     const shoppingAction = page.getByRole('button', { name: 'Собрать корзину во ВкусВилле', exact: true });

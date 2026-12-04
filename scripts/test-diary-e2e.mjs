@@ -625,7 +625,7 @@ test('план трёх разборов, пп. 10–11: норма по при�
   await diary.getByRole('tab', { name: 'Идеи', exact: true }).click();
   // FT-745: калорийность — в листе «Фильтры», на экране — строка «Под остаток …»
   await diary.getByText(/^Под остаток/).waitFor();
-  await diary.getByRole('button', { name: /^Фильтры/ }).click();
+  await diary.getByRole('button', { name: 'Настройки меню' }).click();
   assert.equal(await dialog().getByRole('button', { name: /под остаток$/ }).getAttribute('aria-pressed'), 'true');
   await dialog().getByRole('button', { name: /^Показать|^Блюд нет/ }).click();
   await dialog().waitFor({ state: 'detached' });

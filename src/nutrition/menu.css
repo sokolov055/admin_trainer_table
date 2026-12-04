@@ -42,3 +42,36 @@
 @keyframes nt-search-enter { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
 @keyframes nt-search-shimmer { 50% { opacity:.45; } }
 @media(prefers-reduced-motion:reduce) { .nt-search-row, .nt-search-skeleton span, .nt-search-photo.is-loading { animation:none; } .nt-search-add:active { transform:none; } }
+
+/* FT-842: согласованная шапка B и один выбранный день меню. */
+.nt-nutrition-tabs { position:relative; display:grid; grid-template-columns:repeat(var(--tab-count),1fr); border-bottom:1px solid var(--border); margin-bottom:var(--space-3); }
+.nt-nutrition-tabs button { border:0; background:none; color:var(--text-secondary); font:inherit; font-weight:600; min-height:44px; padding:var(--space-2); }
+.nt-nutrition-tabs button[aria-selected=true] { color:var(--accent); }
+.nt-nutrition-tabs__line { position:absolute; bottom:0; left:0; height:3px; width:calc(100% / var(--tab-count)); background:var(--accent); transform:translateX(calc(var(--tab-index) * 100%)); transition:transform 220ms cubic-bezier(.2,.8,.2,1); border-radius:var(--radius-sm); pointer-events:none; }
+.nt-menu-toolbar { display:flex; align-items:center; gap:var(--space-1); margin-bottom:var(--space-3); min-width:0; }
+.nt-menu .nt-menu-toolbar .chips--nav { background:none; border:0; border-radius:0; margin:0; mask-image:none; flex:1; display:flex; min-width:0; overflow:visible; gap:var(--space-1); padding:0; }
+.nt-menu .nt-menu-toolbar .chips--nav .chip { flex:1 1 auto; min-width:0; padding-inline:var(--space-2); white-space:nowrap; font-size:var(--text-sm); min-height:44px; border:0; border-radius:var(--radius-lg); background:var(--surface-sunken); justify-content:center; }
+.nt-menu .nt-menu-toolbar .chips--nav .chip--active { background:var(--accent-wash); color:var(--accent-ink); }
+.nt-menu-cart { flex:none; position:relative; background:var(--accent-wash); color:var(--accent-ink); border-radius:var(--radius-sm); }
+.nt-menu-cart span { position:absolute; top:0; right:0; font-size:11px; font-variant-numeric:tabular-nums; }
+.nt-menu-dates { display:flex; gap:var(--space-1); overflow-x:auto; scroll-snap-type:x mandatory; padding-bottom:var(--space-1); }
+.nt-menu-dates button { position:relative; flex:1 0 40px; min-height:56px; border:0; border-radius:var(--radius-sm); background:var(--surface-sunken); color:var(--text-secondary); font:inherit; font-size:var(--text-sm); scroll-snap-align:center; }
+.nt-menu-dates b, .nt-menu-dates span { display:block; font-variant-numeric:tabular-nums; }
+.nt-menu-dates b { font-size:var(--text-md); color:var(--text); }
+.nt-menu-dates button.is-selected { background:var(--accent-fill); color:var(--accent-text); }
+.nt-menu-dates .is-selected b { color:inherit; }
+.nt-menu-dates .is-today::after { content:''; position:absolute; bottom:3px; left:calc(50% - 2px); width:4px; height:4px; border-radius:50%; background:currentColor; }
+.nt-menu-day-title { display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); }
+.nt-menu-week__day { margin-top:var(--space-2); }
+.nt-menu-week__dish { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:var(--space-3); margin-bottom:var(--space-2); }
+.nt-menu-week__dish > .nt-menu-week__emoji { flex:none; width:54px; height:54px; display:grid; place-items:center; font-size:28px; border-radius:var(--radius-sm); background:var(--surface-sunken); }
+.nt-menu-week__dish strong { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.nt-menu-week__dish .icon-button, .nt-menu-dish > .icon-button { display:grid; place-items:center; flex:none; border-radius:50%; background:var(--accent-wash); }
+.nt-menu-week, .nt-menu-list { animation:nt-menu-enter 200ms cubic-bezier(.2,.8,.2,1); }
+@keyframes nt-menu-enter { from { opacity:0; transform:translateX(8px); } to { opacity:1; transform:translateX(0); } }
+@media (prefers-reduced-motion:reduce) { .nt-nutrition-tabs__line { transition:none; } .nt-menu-week, .nt-menu-list { animation:none; } }
+.nt-tab-content { animation:nt-menu-enter 200ms cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion:reduce) { .nt-tab-content { animation:none; } }
+.nutrition-diary .nt-header .nt-gear { border:0; background:transparent; display:grid; place-items:center; }
+.nt-menu .nt-menu-toolbar .chips--nav .chip--active { box-shadow:none; }
+.nt-menu-day-title h3 small { display:inline; font-weight:400; }

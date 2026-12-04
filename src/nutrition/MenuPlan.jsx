@@ -6,10 +6,14 @@ import { menuShopping } from './menu-model.js';
 import { CATALOG, setCatalog } from './catalog.js';
 import { shiftDay, dayLabel } from './diary-model.js';
 import { MENU_HOME_PREFIX } from './menu-storage.js';
+import { IconPlus, IconRefresh } from '../icons.jsx';
+import { foodEmoji } from './today-model.js';
+import { cap } from './FoodFields.jsx';
+import { today } from './diary-model.js';
 import './menu.css';
 import { ShopCart } from './ShopCart.jsx';
 
-function useCatalog() {
+export function useCatalog() {
   const resource = useDiaryResource('dishes.list', {});
   const catalog = useMemo(() => {
     if (resource.data) setCatalog(resource.data);
@@ -52,9 +56,9 @@ export function MenuShopping({ products, dishes, storageScope, onClose }) {
   </Sheet>;
 }
 
-export function MenuPlan({ targets, day, readOnly, storageScope, onAdd, allowedIds }) {
+export function MenuPlan({ targets, day, readOnly, storageScope, onAdd, allowedIds, renderControls }) {
   const resource = useCatalog();
-  const [variant, setVariant] = useState(0), [shopping, setShopping] = useState(false);
+  const [variantsByDay, setVariantsByDay] = useState({}), [selectedDay, setSelectedDay] = useState(0), [shopping, setShopping] = useState(false);
   // Родитель собирает rows/targets заново: поиск зависит от содержимого,
   // а переключение варианта и покупки только выбирают уже рассчитанное.
   const allowedKey = JSON.stringify(allowedIds);
@@ -63,14 +67,46 @@ export function MenuPlan({ targets, day, readOnly, storageScope, onAdd, allowedI
     const allowed = new Set(JSON.parse(allowedKey));
     return planVariants(resource.catalog.filter(r => allowed.has(r.id)).map(r => r.id), { kcal, protein, fat, carbs }, { limit: 7 });
   }, [resource.catalog, allowedKey, kcal, protein, fat, carbs]);
-  const days = Array.from({ length: 7 }, (_, i) => ({ day: shiftDay(day, i), plan: variants.length ? variants[(variant + i) % variants.length] : null }));
+  const days = Array.from({ length: 7 }, (_, i) => ({ day: shiftDay(day, i), plan: variants.length ? variants[((variantsByDay[i] || 0) + i) % variants.length] : null }));
   const all = days.flatMap(d => d.plan?.dishes || []);
   return <div className="nt-menu-week">
-    <p className="small muted">Семь дней с {dayLabel(day)} · под норму {n(targets?.kcal)} ккал в день. Это план: еда попадёт в дневник только после записи.</p>
+    {renderControls?.(menuShopping(all, []).buy.length, () => setShopping(true))}
     <ErrorNote error={resource.error} />
     {resource.loading ? <Loading lead={false} rows={3} /> : !all.length ? <p>Для меню нужны заданная норма и блюда на завтрак, обед и ужин.</p> : <>
-      <div className="diary-inline-actions"><button type="button" className="button" onClick={() => setVariant(v => v + 1)}>Другой вариант</button><button type="button" className="button" onClick={() => setShopping(true)}>🛒 Список покупок</button></div>
-      {days.map(d => <section className="nt-menu-week__day" key={d.day}><h3>{dayLabel(d.day)} · {n(d.plan.totals.kcal)} ккал</h3>{d.plan.dishes.map((item, i) => <div className="nt-menu-week__dish" key={i}><span><strong>{item.recipe.name}</strong><small>{item.recipe.meal} · {formatNumber(item.servings)} порц.</small></span>{!readOnly && <button type="button" className="icon-button" aria-label={'Записать: ' + item.recipe.name + ', ' + d.day} onClick={() => onAdd({ ...item.recipe.per, id: item.recipe.id, kind: 'dish', unit: 'portion', name: item.recipe.name, meal: item.recipe.meal }, null, { day: d.day, amount: item.servings })}>+</button>}</div>)}</section>)}
+      <div className="nt-menu-dates" role="tablist" aria-label="Дни меню">
+        {days.map((d, i) => <button type="button" role="tab" key={d.day}
+          aria-selected={i === selectedDay} aria-label={dayLabel(d.day)}
+          className={(i === selectedDay ? 'is-selected ' : '') + (d.day === today() ? 'is-today' : '')}
+          onClick={() => setSelectedDay(i)}>
+          <b>{Number(d.day.slice(-2))}</b>
+          <span>{new Date(d.day + 'T12:00:00').toLocaleDateString('ru-RU', { weekday: 'short' })}</span>
+        </button>)}
+      </div>
+      {days.filter((_, i) => i === selectedDay).map(d => <section className="nt-menu-week__day" key={d.day}>
+        <div className="nt-menu-day-title">
+          <h3>{cap(new Date(d.day + 'T12:00:00').toLocaleDateString('ru-RU', { weekday: 'long' }))}
+            <small> · {n(d.plan.totals.kcal)} ккал</small>
+          </h3>
+          <button type="button" className="icon-button" aria-label="Пересобрать день"
+            onClick={() => setVariantsByDay(v => ({ ...v, [selectedDay]: (v[selectedDay] || 0) + 1 }))}>
+            <IconRefresh size={20} />
+          </button>
+        </div>
+        {d.plan.dishes.map((item, i) => <div className="nt-menu-week__dish" key={i}>
+          <span className="nt-menu-week__emoji" aria-hidden="true">{foodEmoji(item.recipe.name)}</span>
+          <span>
+            <small>{item.recipe.meal}</small>
+            <strong>{item.recipe.name}</strong>
+            <small>{n(item.recipe.per.kcal * item.servings)} ккал · {formatNumber(item.servings)} порц.</small>
+          </span>
+          {!readOnly && <button type="button" className="icon-button"
+            aria-label={'Записать: ' + item.recipe.name + ', ' + d.day}
+            onClick={() => onAdd({ ...item.recipe.per, id: item.recipe.id, kind: 'dish', unit: 'portion',
+              name: item.recipe.name, meal: item.recipe.meal }, null, { day: d.day, amount: item.servings })}>
+            <IconPlus size={20} />
+          </button>}
+        </div>)}
+      </section>)}
       {shopping && <MenuShopping dishes={all} storageScope={storageScope} onClose={() => setShopping(false)} />}
     </>}
   </div>;

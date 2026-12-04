@@ -44,6 +44,7 @@ test('FT-839: питание на 320/390 px в обеих темах', { timeou
       await phone.screenshot({ path: `/tmp/ft839-menu-${colorScheme}-${width}.png`, fullPage: true });
       // Поворот нижней карты выходит за внутреннюю ширину, но не должен расширять страницу.
       assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'страница не прокручивается по горизонтали');
+      await diary.getByRole('tab', { name: 'Дневник', exact: true }).click();
       await diary.getByRole('button', { name: 'Настройки питания', exact: true }).click();
       await diary.getByRole('button', { name: 'Норма и углеводный цикл', exact: true }).click();
       const goal = phone.getByRole('dialog', { name: 'Норма и углеводный цикл', exact: true });
@@ -1680,7 +1681,7 @@ test('FT-567: видимый «назад» и Back браузера на экр
     await phone.getByRole('button', { name: 'Посчитать норму' }).click();
     await phone.getByRole('tab', { name: 'Меню', exact: true }).click();
     // FT-841: вместо отдельного холодильника — покупки в листе меню.
-    const purchases = phone.getByRole('button', { name: /🛒 Список покупок/ });
+    const purchases = phone.getByRole('button', { name: /Список покупок/ });
     await purchases.waitFor({ timeout: 10000 });
     await purchases.click();
     await phone.getByRole('dialog', { name: 'Список покупок' }).waitFor();
@@ -3027,17 +3028,17 @@ test('FT-841: список меню, свои блюда, фильтры и по
       await phone.keyboard.press('Escape');
       await phone.getByRole('heading', { name: 'Свой рецепт', exact: true }).waitFor({ state: 'hidden' });
       await diary.getByRole('tab', { name: 'Сейчас', exact: true }).click();
-      const filters = diary.getByRole('button', { name: /^Фильтры/ });
-      assert.equal(await filters.locator('svg').count(), 0);
+      const filters = diary.getByRole('button', { name: 'Настройки меню' });
+      assert.equal(await filters.locator('svg').count(), 1);
       await filters.click();
-      const filterSheet = phone.getByRole('dialog', { name: 'Фильтры' });
+      const filterSheet = phone.getByRole('dialog', { name: 'Настройки меню' });
       await filterSheet.getByRole('button', { name: 'Любая', exact: true }).click();
       await filterSheet.getByRole('button', { name: /^Показать/ }).click();
 
       assert.equal(await diary.locator('.nt-deck').count(), 0);
       const count = await diary.locator('.nt-menu-dish').count();
       assert.ok(count >= 3 && count <= 5);
-      await diary.getByRole('button', { name: /🛒 Список покупок/ }).click();
+      await diary.getByRole('button', { name: /Список покупок/ }).click();
       const shopping = phone.getByRole('dialog', { name: 'Список покупок' });
       const check = shopping.getByRole('checkbox').first();
       const checkName = await check.getAttribute('aria-label');
@@ -3045,15 +3046,23 @@ test('FT-841: список меню, свои блюда, фильтры и по
       assert.ok(await shopping.getByRole('checkbox', { name: checkName, exact: true }).isChecked());
       await phone.keyboard.press('Escape');
       await phone.locator('.sheet.is-leaving').waitFor({ state: 'detached' });
-      await diary.getByRole('button', { name: /🛒 Список покупок/ }).click();
+      await diary.getByRole('button', { name: /Список покупок/ }).click();
       assert.ok(await shopping.getByRole('checkbox', { name: checkName, exact: true }).isChecked());
       await phone.screenshot({ path: `/tmp/ft841-shopping-${colorScheme}-${width}.png`, fullPage: true });
       await phone.keyboard.press('Escape');
       await phone.locator('.sheet.is-leaving').waitFor({ state: 'detached' });
-      await diary.getByRole('tab', { name: 'На неделю', exact: true }).click();
+      await diary.getByRole('tab', { name: 'Неделя', exact: true }).click();
+      const toolbarBox = await diary.locator('.nt-menu-toolbar').boundingBox();
+      const cartBox = await diary.getByRole('button', { name: /Список покупок/ }).boundingBox();
+      assert.ok(cartBox.x + cartBox.width <= toolbarBox.x + toolbarBox.width + 1);
+      const ownTabBox = await diary.getByRole('tab', { name: 'Мои блюда', exact: true }).boundingBox();
+      assert.ok(ownTabBox.x + ownTabBox.width <= cartBox.x + 1, 'таблетки помещаются рядом с корзиной');
       await diary.locator('.nt-menu-week__day').first().waitFor();
-      assert.equal(await diary.locator('.nt-menu-week__day').count(), 7);
-      await phone.screenshot({ path: `/tmp/ft841-week-${colorScheme}-${width}.png`, fullPage: true });
+      assert.equal(await diary.locator('.nt-menu-week__day').count(), 1);
+      assert.equal(await diary.getByRole('tablist', { name: 'Дни меню' }).getByRole('tab').count(), 7);
+      await diary.getByRole('tablist', { name: 'Дни меню' }).getByRole('tab').nth(1).click();
+      await diary.getByRole('button', { name: 'Пересобрать день' }).click();
+      await phone.screenshot({ path: join(ROOT, '..', '.agent-desk-attachments', `ft842-header-${width}-${colorScheme}.png`), fullPage: true });
       const weekAdd = diary.locator('.nt-menu-week__day').first().getByRole('button', { name: /^Записать:/ }).first();
       const plannedDay = (await weekAdd.getAttribute('aria-label')).match(/(\d{4}-\d{2}-\d{2})$/)[1];
       await weekAdd.click();

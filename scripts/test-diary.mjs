@@ -34,7 +34,7 @@ const stubs = {
   offline: `export const localWrites=async()=>[]; export const onWritesChange=()=>()=>{}; export const queueWrite=async(k,p)=>{globalThis.__diary.queued.push({kind:k,params:p})}; export const isOffline=e=>e?.code===0; export const dropWrite=async()=>{};`,
   account: `export const offlineAccount=()=> 'unit-account';`,
   ui: `import React from 'react'; export const Section=({children})=><section>{children}</section>;export const Panel=({children})=><div>{children}</div>;export const Note=({children})=><aside>{children}</aside>;export const Loading=()=> <div>Загрузка</div>;export const Sheet=({title,children})=><section role="dialog"><h2>{title}</h2>{children}</section>;export const Switch=({children})=><label>{children}</label>;export const formatNumber=n=>String(n);export const useEdgeFade=()=>'';export const plural=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?b:c;export const Qty=({value,unit})=><span>{value}{unit?' '+unit:''}</span>;export const BackButton=({label,onClick})=><button aria-label={'Назад: '+label} onClick={onClick}>{label}</button>;export const Segmented=({items,value,onChange,label})=><div role="radiogroup" aria-label={label}>{items.map(i=><button key={i.value} role="radio" aria-checked={i.value===value} onClick={()=>onChange(i.value)}>{i.label}</button>)}</div>;export const Chips=({items,value,onChange,label})=><div role="tablist" aria-label={label}>{items.map(i=><button key={i.value} role="tab" aria-selected={i.value===value} onClick={()=>onChange(i.value)}>{i.label}</button>)}</div>;`,
-  icons: `import React from 'react';const I=()=> <i/>; export const IconPlus=I,IconMinus=I,IconClose=I,IconHeart=I,IconCopy=I,IconTrash=I,IconChevron=I,IconGear=I,IconNutrition=I,IconCheck=I,IconSearch=I,IconCamera=I,IconBarcode=I,IconSliders=I,IconScan=I,IconAlert=I,IconStar=I,IconHelp=I;`,
+  icons: `import React from 'react';const I=()=> <i/>; export const IconCart=I,IconRefresh=I,IconPlus=I,IconMinus=I,IconClose=I,IconHeart=I,IconCopy=I,IconTrash=I,IconChevron=I,IconGear=I,IconNutrition=I,IconCheck=I,IconSearch=I,IconCamera=I,IconBarcode=I,IconSliders=I,IconScan=I,IconAlert=I,IconStar=I,IconHelp=I;`,
   // Смахивание и «Вернуть» — свои модули с проверками; здесь удаление уходит сразу, чтобы видеть вызов сервера.
   SwipeRow: `import React from 'react'; export default ({children,onDelete,label,disabled})=><div data-swipe={label} data-disabled={disabled?'1':''}><button aria-label={label} onClick={onDelete}>x</button>{children}</div>;`,
   pendingDelete: `export const usePendingDelete=(commit,{onDone,onError}={})=>({remove:(id,payload)=>{globalThis.__diary.removed.push(id);Promise.resolve(commit(payload)).then(()=>onDone&&onDone(payload),e=>onError&&onError(e));},hidden:()=>false,bar:null,flush(){}});`,
@@ -116,7 +116,9 @@ test('питание: три вкладки и ⚙︎, удаление запи
   const next = tree.root.findAllByType('button').find(b => b.props.className === 'diary-next');
   assert.ok(next, 'ссылка «Что съесть на остаток» в итоге дня');
   await act(async () => next.props.onClick());
+  await act(async () => tree.root.findByProps({ 'aria-label': 'Настройки меню' }).props.onClick());
   assert.match(screen(tree), /Перекус, который влезет/);
+  await act(async () => tree.root.findAll(n => typeof n.type === 'function' && n.type.name === 'Sheet')[0].props.onClose());
   assert.equal(tree.root.findAllByProps({ 'aria-label': 'Из того, что есть дома: открыть холодильник' }).length, 0);
   await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'Дневник').props.onClick());
   // Макет 20.11: еда — плашками; нажать → лист записи → «Удалить запись»
@@ -298,14 +300,14 @@ test('углеводы по дням: клиент видит цель дня с
   assert.match(screen(tree), /углеводы 0 \/ 300 г/, 'цель дня — уже со сдвигом');
   await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'Меню').props.onClick());
   await settle();
-  const text = screen(tree);
-  assert.match(text, /Сегодня тренировка в 18:00 — больше углеводов, особенно в перекус до неё и в ужин после\./);
-  // Этап 4 макета: блюда — колодой по одному; что в колоде — по её списку
+  // Подбор сохраняет предпочтение углеводов, условия доступны в настройках меню.
   const deck = () => screen(tree);
   assert.match(deck(), /Каша с бананом/);
   assert.doesNotMatch(deck(), /Омлет с сыром/, 'в день тренировки по умолчанию — блюда с углеводами');
-  assert.match(text, /Углеводов много/, 'включённый фильтр — строкой под рядом (FT-745)');
-  await act(async () => tree.root.findAll(n => n.type === 'button' && /^Фильтры/.test(n.props['aria-label'] || ''))[0].props.onClick());
+
+  await act(async () => tree.root.findAll(n => n.type === 'button' && n.props['aria-label'] === 'Настройки меню')[0].props.onClick());
+  assert.match(screen(tree), /Сегодня тренировка в 18:00 — больше углеводов, особенно в перекус до неё и в ужин после\./);
+  assert.match(screen(tree), /Углеводов много/);
   await act(async () => tree.root.findAll(n => n.type === 'button' && n.props.children === 'Любые')[0].props.onClick());
   assert.match(deck(), /Омлет с сыром/);
   tree.unmount();
@@ -419,13 +421,22 @@ test('FT-841 ревью #1: поиск меню зависит от данных
   const props = (extra = {}) => ({ rows, targets, remaining: 1000, day: '2026-12-03', storageScope: 'test:self', onAdd() {}, ...extra });
   try {
     await act(async () => { tree = renderer.create(React.createElement(Recipes, props())); });
-    await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'На неделю').props.onClick());
+    await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'Неделя').props.onClick());
     await settle();
     const ready = __diary.planCalls;
     assert.ok(ready > 0, 'проверяется реальный planVariants, не заглушка');
-    await act(async () => tree.root.findAllByType('button').find(b => textOf(b.props.children) === 'Другой вариант').props.onClick());
+    const dates = () => tree.root.findAllByProps({ role: 'tablist', 'aria-label': 'Дни меню' })[0].findAllByProps({ role: 'tab' });
+    assert.equal(dates().length, 7);
+    assert.equal(tree.root.findAllByProps({ className: 'nt-menu-week__day' }).length, 1);
+    await act(async () => dates()[1].props.onClick());
+    const secondDay = textOf(tree.root.findByProps({ className: 'nt-menu-week__day' }).props.children);
+    await act(async () => dates()[0].props.onClick());
+    await act(async () => tree.root.findAllByType('button').find(b => b.props['aria-label'] === 'Пересобрать день').props.onClick());
+    await act(async () => dates()[1].props.onClick());
+    assert.equal(textOf(tree.root.findByProps({ className: 'nt-menu-week__day' }).props.children), secondDay, 'пересборка первого дня сохраняет второй');
+
     assert.equal(__diary.planCalls, ready, 'смена показанного варианта не запускает поиск');
-    await act(async () => tree.root.findAllByType('button').find(b => textOf(b.props.children) === '🛒 Список покупок').props.onClick());
+    await act(async () => tree.root.findAllByType('button').find(b => b.props['aria-label']?.startsWith('Список покупок')).props.onClick());
     await settle();
     assert.equal(__diary.planCalls, ready, 'открытие покупок не запускает поиск');
     const shopping = tree.root.findAll(n => typeof n.type === 'function' && n.type.name === 'MenuShopping')[0];

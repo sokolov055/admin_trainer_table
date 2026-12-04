@@ -710,3 +710,12 @@ export function IconGear({ size = 18 } = {}) {
 }
 
 export const IconStar = p => <Icon {...p}><path d="m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z" /></Icon>;
+
+export const IconCart = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth={iconStroke(size)} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3 3h2l3 12h10l3-9H6" />
+    <circle cx="9" cy="20" r="1" />
+    <circle cx="18" cy="20" r="1" />
+  </svg>
+);
