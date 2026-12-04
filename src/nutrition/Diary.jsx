@@ -291,10 +291,11 @@ export default function NutritionDiary({ goalLabel, clientRow, readOnly = false,
     {!readOnly && photoOn && <MenuRow icon="📷" label="Сканер еды · AI" sub={'Фото: ' + (photoAgreed ? 'включено' : 'выключено') + ' · описание: ' + (resource.data?.descriptionConsent ? 'включено' : 'выключено')} onClick={() => setModal({ type: 'aiSettings' })} />}
   </Panel></Section>;
   const settingsOpen = tab === 'more' || tab === 'settings';
+  const menuSettingsAvailable = tab === 'recipes' && recipesGate === 'open';
   return <div className="nutrition-diary" data-testid="nutrition-diary">
     <header className="nt-header">
       <h2>Питание</h2>
-      <button type="button" className={'button nt-gear' + (settingsOpen || menuSettingsOpen ? ' is-on' : '')} aria-label={tab === 'recipes' ? 'Настройки меню' : 'Настройки питания'} aria-pressed={settingsOpen || menuSettingsOpen} onClick={() => tab === 'recipes' && recipesGate === 'open' ? setMenuSettingsOpen(true) : chooseTab('more')}>
+      <button type="button" className={'button nt-gear' + (settingsOpen || menuSettingsOpen ? ' is-on' : '')} aria-label={menuSettingsAvailable ? 'Настройки меню' : 'Настройки питания'} aria-pressed={settingsOpen || menuSettingsOpen} onClick={() => menuSettingsAvailable ? setMenuSettingsOpen(true) : chooseTab('more')}>
         <IconGear size={20} />
       </button>
     </header>

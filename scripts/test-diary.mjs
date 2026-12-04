@@ -40,7 +40,7 @@ const stubs = {
   pendingDelete: `export const usePendingDelete=(commit,{onDone,onError}={})=>({remove:(id,payload)=>{globalThis.__diary.removed.push(id);Promise.resolve(commit(payload)).then(()=>onDone&&onDone(payload),e=>onError&&onError(e));},hidden:()=>false,bar:null,flush(){}});`,
 };
 // «+» нижнего меню: requestQuick — из той же сборки, что и дневник (одна очередь запросов)
-const bundle = await build({ stdin: { contents: "export * from './src/nutrition/Diary.jsx'; export { default } from './src/nutrition/Diary.jsx'; export { ProductPicker } from './src/nutrition/ProductPicker.jsx'; export { requestQuick } from './src/quick-actions.js'; export { DishDeck } from './src/nutrition/IdeasParts.jsx'; export { Recipes } from './src/nutrition/Recipes.jsx';", resolveDir: process.cwd(), loader: 'js' }, bundle: true, write: false, format: 'cjs', platform: 'node', external: ['react'], logLevel: 'silent', plugins: [{ name: 'diary-stubs', setup(b) {
+const bundle = await build({ stdin: { contents: "export { setRights } from './src/rights.js'; export * from './src/nutrition/Diary.jsx'; export { default } from './src/nutrition/Diary.jsx'; export { ProductPicker } from './src/nutrition/ProductPicker.jsx'; export { requestQuick } from './src/quick-actions.js'; export { DishDeck } from './src/nutrition/IdeasParts.jsx'; export { Recipes } from './src/nutrition/Recipes.jsx';", resolveDir: process.cwd(), loader: 'js' }, bundle: true, write: false, format: 'cjs', platform: 'node', external: ['react'], logLevel: 'silent', plugins: [{ name: 'diary-stubs', setup(b) {
   b.onResolve({ filter: /\/(api|gestures|ui|icons|offline-writes|offline-account|SwipeRow|pendingDelete)\.(js|jsx)$/ }, a => ({ path: ({ 'offline-writes': 'offline', 'offline-account': 'account' })[a.path.split('/').at(-1).split('.')[0]] || a.path.split('/').at(-1).split('.')[0], namespace: 'stub' }));
   b.onLoad({ filter: /.*/, namespace: 'stub' }, a => ({ contents: stubs[a.path], loader: 'jsx' }));
   b.onLoad({ filter: /[\\/]nutrition[\\/]match\.js$/ }, a => ({ contents: readFileSync(a.path, 'utf8').replace('export function planVariants(likedIds, target, { limit = 6, prefer = null } = {}) {', 'export function planVariants(likedIds, target, { limit = 6, prefer = null } = {}) { globalThis.__diary.planCalls = (globalThis.__diary.planCalls || 0) + 1;'), loader: 'js' }));
@@ -48,7 +48,7 @@ const bundle = await build({ stdin: { contents: "export * from './src/nutrition/
 } }] });
 const module = { exports: {} };
 vm.runInThisContext('(function(require,module,exports){' + bundle.outputFiles[0].text + '\n})')(createRequire(import.meta.url), module, module.exports);
-const { ProductPicker, useDiaryResource, DiaryEntryForm, default: NutritionDiary, requestQuick, DishDeck, Recipes } = module.exports;
+const { setRights, ProductPicker, useDiaryResource, DiaryEntryForm, default: NutritionDiary, requestQuick, DishDeck, Recipes } = module.exports;
 globalThis.window = { addEventListener() {}, removeEventListener() {} };
 globalThis.document = { activeElement: null, addEventListener() {}, removeEventListener() {} };
 globalThis.__diary = { queued: [], removed: [] };
@@ -505,4 +505,41 @@ test('FT-842: поиск замены корзины подставляет за
   assert.deepEqual(writes, []);
   assert.ok(!screen(tree).includes('Новый продукт'));
   tree.unmount();
+});
+
+
+test('FT-842 ревью #1: настройки недели и своих блюд ведут к подбору в Сейчас', async () => {
+  let tree;
+  try {
+    await act(async () => { tree = renderer.create(React.createElement(Recipes, {
+      rows: [], remaining: 0, targets: {}, day: '2026-12-04', storageScope: 'review',
+      settingsOpen: true, onSettingsClose() {}, onAdd() {},
+    })); });
+    for (const name of ['Неделя', 'Мои блюда']) {
+      await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === name).props.onClick());
+      assert.doesNotMatch(screen(tree), /Приём пищи|Калорийность порции/);
+      const sheet = tree.root.findAll(n => typeof n.type === 'function' && n.type.name === 'Sheet')[0];
+      assert.equal(sheet.props.done, 'Готово');
+      await act(async () => tree.root.findAllByType('button').find(b => b.props.children === 'Подбор блюд в «Сейчас»').props.onClick());
+      assert.match(screen(tree), /Приём пищи/);
+      assert.equal(tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'Сейчас').props['aria-selected'], true);
+    }
+  } finally { await act(async () => tree?.unmount()); }
+});
+
+test('FT-842 ревью #1: тариф без рецептов подписывает шестерёнку Настройки питания', async () => {
+  let tree;
+  try {
+    await act(async () => setRights({ plus: false, sellDigital: true, features: { recipes: false } }));
+    tree = await mountDiary({});
+    await act(async () => tree.root.findAllByProps({ role: 'tab' }).find(t => t.props.children === 'Меню').props.onClick());
+    assert.equal(tree.root.findAllByProps({ 'aria-label': 'Настройки меню' }).length, 0);
+    const gear = tree.root.findByProps({ 'aria-label': 'Настройки питания' });
+    await act(async () => gear.props.onClick());
+    assert.match(screen(tree), /Настройки питания/);
+    assert.equal(tree.root.findAll(n => typeof n.type === 'function' && n.type.name === 'Recipes').length, 0);
+  } finally {
+    await act(async () => tree?.unmount());
+    await act(async () => setRights(null));
+  }
 });
