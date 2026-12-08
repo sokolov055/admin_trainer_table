@@ -13,6 +13,7 @@ export async function openShopLink(url, mode = 'app', { native = isNativeApp(), 
     const result = await bridge.openShop({ url, mode });
     if (!result?.opened) throw new Error('Не удалось открыть ВкусВилл. Выберите другой способ.');
   } else {
+    if (mode === 'app') throw new Error('Открытие приложения доступно в установленном Fit Track. Выберите «Открыть в браузере».');
     const target = mode === 'store' ? (/iPhone|iPad|iPod/.test(browser.navigator?.userAgent || '') ? 'https://apps.apple.com/app/id1399903464' : 'https://play.google.com/store/apps/details?id=ru.vkusvill') : url;
     // noopener обнуляет возвращаемый WindowProxy даже при успешном открытии.
     browser.open(target, '_blank', 'noopener');

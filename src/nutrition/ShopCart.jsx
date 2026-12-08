@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { apiPublic } from '../api.js';
 import { loadApiConfig } from '../apiConfig.js';
 import { Sheet, Note } from '../ui.jsx';
+import { isNativeApp } from '../native-bridge.js';
 import { IconCart, IconCopy, IconExternal, IconArrowDown, IconCheck, IconHelp, IconMinus, IconPlus, IconTrash } from '../icons.jsx';
 import { ErrorNote } from './diary-ui.jsx';
 import { foodEmoji } from './today-model.js';
@@ -45,6 +46,7 @@ function CartRow({ item, row, replace, remove, quantity, menu }) {
   </div></div>;
 }
 export function ShopCart({ rows, homeCount = 0, onClose }) {
+  const native = isNativeApp();
   const list = useRef(rows.slice(0, MAX_ROWS)).current;
   const [items, setItems] = useState(() => list.map(() => ({ status: 'loading', product: null, quantity: 1 })));
   const [error, setError] = useState(null), [busy, setBusy] = useState(false), [replacement, setReplacement] = useState(null), [options, setOptions] = useState([]), [optionsBusy, setOptionsBusy] = useState(false), [optionsError, setOptionsError] = useState(null);
@@ -85,7 +87,17 @@ export function ShopCart({ rows, homeCount = 0, onClose }) {
     setBusy(true); setError(null);
     // Окно создаётся в обработчике жеста, чтобы браузер не заблокировал его после запроса.
     let target;
-    try { target = prepareCartWindow(); const r = await apiPublic('shop.cart', { products: picked.map(x => ({ id: x.product.id, q: x.quantity })) }); const url = cartUrl(r.link); try { await target.open(url); } catch (e) { target.close(); setOpenError(null); setCopied(false); setFallback(url); throw e; } }
+    try {
+      target = prepareCartWindow();
+      const r = await apiPublic('shop.cart', { products: picked.map(x => ({ id: x.product.id, q: x.quantity })) });
+      const url = cartUrl(r.link);
+      try { await target.open(url); }
+      catch (e) {
+        target.close();
+        console.error('Не удалось открыть готовую корзину', e);
+        setOpenError(e); setCopied(false); setFallback(url);
+      }
+    }
     catch (e) { target?.close(); console.error('Не удалось открыть корзину', e); setError(e); } finally { setBusy(false); }
   };
   return <Sheet title="Корзина ВкусВилла" className="nt-cart-sheet" onClose={onClose}><div className="nt-cart-content">
@@ -105,7 +117,7 @@ export function ShopCart({ rows, homeCount = 0, onClose }) {
     {context != null && <Sheet title={items[context].product.name} onClose={() => setContext(null)}><button className="button button--block" onClick={() => remove(context)}><IconTrash size={20} /> Убрать</button></Sheet>}
     {fallback && <Sheet title="Корзина готова" onClose={() => { setFallback(''); setCopied(false); }}>
       <div className="nt-shop-open-options">
-        {[[IconCart, 'Открыть в приложении ВкусВилл', 'app'], [IconArrowDown, 'Скачать ВкусВилл', 'store'], [IconExternal, 'Открыть в браузере', 'browser']].map(([Icon, label, mode]) => <button key={mode} type="button" className="button button--block" onClick={async () => { try { await openShopLink(fallback, mode); setOpenError(null); } catch (e) { console.error('Открытие магазина', e); setOpenError(e); } }}><Icon size={20} />{label}</button>)}
+        {[[IconCart, 'Открыть в приложении ВкусВилл', 'app'], [IconArrowDown, 'Скачать ВкусВилл', 'store'], [IconExternal, 'Открыть в браузере', 'browser']].filter(([, , mode]) => native || mode !== 'app').map(([Icon, label, mode]) => <button key={mode} type="button" className="button button--block" onClick={async () => { try { await openShopLink(fallback, mode); setOpenError(null); } catch (e) { console.error('Открытие магазина', e); setOpenError(e); } }}><Icon size={20} />{label}</button>)}
         <button type="button" className="button button--block" onClick={async () => { try { await navigator.clipboard.writeText(fallback); setCopied(true); } catch (e) { console.error('Копирование корзины', e); setOpenError(new Error('Не удалось скопировать ссылку. Разрешите доступ к буферу обмена и повторите.')); } }}><IconCopy size={20} />Скопировать ссылку</button>
         {copied && <p role="status">Скопировано</p>}
         <ErrorNote error={openError} />

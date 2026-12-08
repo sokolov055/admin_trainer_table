@@ -20,7 +20,7 @@ test('стоимость: замена, изменение количества,
   assert.equal(initial[0].product.id, 1);
 });
 
-import { prepareCartWindow } from '../src/nutrition/shop-cart-link.js';
+import { prepareCartWindow, openShopLink } from '../src/nutrition/shop-cart-link.js';
 const url = 'https://vkusvill.ru/mobile?basket&share=1';
 test('веб резервирует отдельную вкладку без opener, закрывает при ошибке', async () => {
   const calls = [], tab = { opener: {}, location: { replace: u => calls.push(u) }, close: () => calls.push('close') };
@@ -65,4 +65,15 @@ test('FT-842: размеры упаковок, округление и неиз�
   assert.equal(replacementQuantity({}, { name: 'Сыр 100 г' }, 250), 3);
   assert.equal(replacementQuantity(previous, {}, 250), 1);
   assert.equal(replacementQuantity({ ...previous, quantity: 40 }, { name: 'Сыр 1 г' }, 250), 40);
+});
+
+test('ревью #2: веб не обещает приложение; нативные способы остаются разными', async () => {
+  const calls = [], browser = { open: (...args) => calls.push(args) };
+  await assert.rejects(openShopLink(url, 'app', { native: false, browser }), /Открытие приложения доступно/);
+  assert.deepEqual(calls, []);
+  await openShopLink(url, 'browser', { native: false, browser });
+  assert.deepEqual(calls, [[url, '_blank', 'noopener']]);
+  const nativeCalls = [], bridge = { openShop: async args => { nativeCalls.push(args); return { opened: true }; } };
+  for (const mode of ['app', 'store', 'browser']) await openShopLink(url, mode, { native: true, browser, bridge });
+  assert.deepEqual(nativeCalls, ['app', 'store', 'browser'].map(mode => ({ url, mode })));
 });

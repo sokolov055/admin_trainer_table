@@ -125,17 +125,51 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
     await popup.waitForURL('https://vkusvill.ru/mobile?basket&share=1');
     await popup.close();
     // Блокировка всплывающего окна: ссылка остаётся в запасном листе.
-    await page.evaluate(() => { window.open = () => null; });
+    await page.evaluate(() => { window.__shopOpen = window.open; window.open = () => null; });
     await openCart.click();
     const fallback = page.getByRole('dialog', { name: 'Корзина готова', exact: true });
     await fallback.waitFor();
-    assert.equal(await fallback.getByRole('button', { name: 'Открыть в приложении ВкусВилл', exact: true }).count(), 1);
+    assert.equal(await fallback.getByRole('button', { name: 'Открыть в приложении ВкусВилл', exact: true }).count(), 0, 'веб не обещает открыть приложение');
+    assert.equal(await fallback.getByRole('button', { name: 'Открыть в браузере', exact: true }).count(), 1);
+    assert.equal(await fallback.getByText('Разрешите открытие новой вкладки и повторите.', { exact: true }).count(), 1, 'ошибка показана в запасном листе');
+    assert.equal(await cart.locator('.nt-cart-content').getByText('Разрешите открытие новой вкладки и повторите.', { exact: true }).count(), 0, 'ошибка не дублируется в основной корзине');
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await fallback.getByRole('button', { name: 'Скопировать ссылку', exact: true }).click();
     await fallback.getByRole('status').filter({ hasText: 'Скопировано' }).waitFor();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://vkusvill.ru/mobile?basket&share=1');
     assert.ok(await noOverflow(page));
     await page.screenshot({ animations: 'disabled', path: join(shots, `ft842-open-${width}-${scheme}.png`) });
+    await page.evaluate(() => { window.open = window.__shopOpen; });
+    const browserPopupPromise = page.context().waitForEvent('page');
+    await fallback.getByRole('button', { name: 'Открыть в браузере', exact: true }).click();
+    const browserPopup = await browserPopupPromise;
+    await browserPopup.waitForURL('https://vkusvill.ru/mobile?basket&share=1');
+    assert.equal(await browserPopup.evaluate(() => window.opener), null);
+    await browserPopup.close();
+    await fallback.getByRole('button', { name: 'Закрыть', exact: true }).click();
+    await fallback.waitFor({ state: 'hidden' });
+    assert.equal(await cart.getByText('Разрешите открытие новой вкладки и повторите.', { exact: true }).count(), 0, 'ошибка открытия не остаётся в основной корзине после закрытия запасного листа');
+    if (width === 390 && scheme === 'light') {
+      // Имитация ответа оболочки проверяет UI и параметры моста, не системный переход.
+      await page.evaluate(() => {
+        window.__shopCalls = [];
+        window.__previousCapacitor = window.Capacitor;
+        window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: { AppReview: { openShop: async args => { window.__shopCalls.push(args); return { opened: false }; } } } };
+      });
+      await openCart.click();
+      const nativeFallback = page.getByRole('dialog', { name: 'Корзина готова', exact: true });
+      await nativeFallback.waitFor();
+      for (const name of ['Открыть в приложении ВкусВилл', 'Скачать ВкусВилл', 'Открыть в браузере']) await nativeFallback.getByRole('button', { name, exact: true }).click();
+      assert.deepEqual(await page.evaluate(() => window.__shopCalls.map(x => x.mode)), ['app', 'app', 'store', 'browser']);
+      assert.ok(await page.evaluate(() => window.__shopCalls.every(x => x.url === 'https://vkusvill.ru/mobile?basket&share=1')));
+      await nativeFallback.getByText('Не удалось открыть ВкусВилл. Выберите другой способ.', { exact: true }).waitFor();
+      assert.equal(await cart.locator('.nt-cart-content').getByText('Не удалось открыть ВкусВилл. Выберите другой способ.', { exact: true }).count(), 0);
+      await page.evaluate(() => { window.Capacitor = window.__previousCapacitor; });
+      await nativeFallback.getByRole('button', { name: 'Закрыть', exact: true }).click();
+      await nativeFallback.waitFor({ state: 'hidden' });
+      assert.equal(await cart.getByText('Не удалось открыть ВкусВилл. Выберите другой способ.', { exact: true }).count(), 0);
+    }
+
     assert.deepEqual(page.errors, []);
     } catch (e) { console.error(e); throw e; } finally { await page.close(); }
   });
