@@ -2,13 +2,13 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { apiPublic } from '../api.js';
 import { loadApiConfig } from '../apiConfig.js';
 import { Sheet, Note } from '../ui.jsx';
-import { IconCheck, IconHelp, IconMinus, IconPlus, IconTrash } from '../icons.jsx';
+import { IconCart, IconCopy, IconExternal, IconArrowDown, IconCheck, IconHelp, IconMinus, IconPlus, IconTrash } from '../icons.jsx';
 import { ErrorNote } from './diary-ui.jsx';
 import { foodEmoji } from './today-model.js';
 import { parseLabelVariants } from './label-model.js';
 import { packsFor, replacementQuantity, cartTotal, changeCartItem } from './shop-cart-model.js';
 import './shop-cart.css';
-import { prepareCartWindow } from './shop-cart-link.js';
+import { prepareCartWindow, openShopLink, cartUrl } from './shop-cart-link.js';
 import { ProductPicker } from './ProductPicker.jsx';
 const MAX_ROWS = 30;
 const money = v => Math.round(v).toLocaleString('ru-RU') + ' ₽';
@@ -49,6 +49,7 @@ export function ShopCart({ rows, homeCount = 0, onClose }) {
   const [items, setItems] = useState(() => list.map(() => ({ status: 'loading', product: null, quantity: 1 })));
   const [error, setError] = useState(null), [busy, setBusy] = useState(false), [replacement, setReplacement] = useState(null), [options, setOptions] = useState([]), [optionsBusy, setOptionsBusy] = useState(false), [optionsError, setOptionsError] = useState(null);
   const [help, setHelp] = useState(false), [context, setContext] = useState(null), [undo, setUndo] = useState(null), [searchIndex, setSearchIndex] = useState(null);
+  const [fallback, setFallback] = useState(''), [copied, setCopied] = useState(false), [openError, setOpenError] = useState(null);
   const generation = useRef(0), mounted = useRef(false), listNode = useRef(null), positions = useRef(new Map());
   // После удаления соседние строки занимают новое место через transform, без анимации высоты.
   useLayoutEffect(() => {
@@ -84,7 +85,7 @@ export function ShopCart({ rows, homeCount = 0, onClose }) {
     setBusy(true); setError(null);
     // Окно создаётся в обработчике жеста, чтобы браузер не заблокировал его после запроса.
     let target;
-    try { target = prepareCartWindow(); const r = await apiPublic('shop.cart', { products: picked.map(x => ({ id: x.product.id, q: x.quantity })) }); target.open(r.link); }
+    try { target = prepareCartWindow(); const r = await apiPublic('shop.cart', { products: picked.map(x => ({ id: x.product.id, q: x.quantity })) }); const url = cartUrl(r.link); try { await target.open(url); } catch (e) { target.close(); setOpenError(null); setCopied(false); setFallback(url); throw e; } }
     catch (e) { target?.close(); console.error('Не удалось открыть корзину', e); setError(e); } finally { setBusy(false); }
   };
   return <Sheet title="Корзина ВкусВилла" className="nt-cart-sheet" onClose={onClose}><div className="nt-cart-content">
@@ -102,6 +103,14 @@ export function ShopCart({ rows, homeCount = 0, onClose }) {
     </Sheet>}
     {searchIndex != null && <ProductPicker initialQuery={list[searchIndex].food} onClose={() => setSearchIndex(null)} onPick={() => setError(new Error('Выберите товар ВкусВилла для корзины.'))} onCartPick={p => { patch(searchIndex, { status: 'ok', product: p, quantity: packsFor(list[searchIndex].grams, p) }); setSearchIndex(null); }} />}
     {context != null && <Sheet title={items[context].product.name} onClose={() => setContext(null)}><button className="button button--block" onClick={() => remove(context)}><IconTrash size={20} /> Убрать</button></Sheet>}
+    {fallback && <Sheet title="Корзина готова" onClose={() => { setFallback(''); setCopied(false); }}>
+      <div className="nt-shop-open-options">
+        {[[IconCart, 'Открыть в приложении ВкусВилл', 'app'], [IconArrowDown, 'Скачать ВкусВилл', 'store'], [IconExternal, 'Открыть в браузере', 'browser']].map(([Icon, label, mode]) => <button key={mode} type="button" className="button button--block" onClick={async () => { try { await openShopLink(fallback, mode); setOpenError(null); } catch (e) { console.error('Открытие магазина', e); setOpenError(e); } }}><Icon size={20} />{label}</button>)}
+        <button type="button" className="button button--block" onClick={async () => { try { await navigator.clipboard.writeText(fallback); setCopied(true); } catch (e) { console.error('Копирование корзины', e); setOpenError(new Error('Не удалось скопировать ссылку. Разрешите доступ к буферу обмена и повторите.')); } }}><IconCopy size={20} />Скопировать ссылку</button>
+        {copied && <p role="status">Скопировано</p>}
+        <ErrorNote error={openError} />
+      </div>
+    </Sheet>}
     {help && <Sheet title="Передача товаров" onClose={() => setHelp(false)}><p>Для поиска передаются названия продуктов, для корзины — выбранные товары и количество. Имя, телефон и записи дневника не передаются. Оплата и доставка — во ВкусВилле.</p></Sheet>}
   </Sheet>;
 }

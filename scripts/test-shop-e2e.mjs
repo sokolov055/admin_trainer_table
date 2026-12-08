@@ -124,6 +124,18 @@ for (const scheme of ['light', 'dark']) for (const width of [320, 390]) {
     const popup = await popupPromise;
     await popup.waitForURL('https://vkusvill.ru/mobile?basket&share=1');
     await popup.close();
+    // Блокировка всплывающего окна: ссылка остаётся в запасном листе.
+    await page.evaluate(() => { window.open = () => null; });
+    await openCart.click();
+    const fallback = page.getByRole('dialog', { name: 'Корзина готова', exact: true });
+    await fallback.waitFor();
+    assert.equal(await fallback.getByRole('button', { name: 'Открыть в приложении ВкусВилл', exact: true }).count(), 1);
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await fallback.getByRole('button', { name: 'Скопировать ссылку', exact: true }).click();
+    await fallback.getByRole('status').filter({ hasText: 'Скопировано' }).waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://vkusvill.ru/mobile?basket&share=1');
+    assert.ok(await noOverflow(page));
+    await page.screenshot({ animations: 'disabled', path: join(shots, `ft842-open-${width}-${scheme}.png`) });
     assert.deepEqual(page.errors, []);
     } catch (e) { console.error(e); throw e; } finally { await page.close(); }
   });

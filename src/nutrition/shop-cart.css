@@ -44,3 +44,7 @@
 .nt-cart-option.is-selected{outline:2px solid var(--good);outline-offset:-2px;border-radius:8px}
 .nt-cart-photo.is-loading{animation:nt-cart-number 800ms ease-in-out infinite alternate}
 @media(prefers-reduced-motion:reduce){.nt-cart-photo.is-loading{animation:none}}
+
+.nt-shop-open-options { display: grid; gap: 8px; }
+.nt-shop-open-options .button { min-height: 48px; justify-content: flex-start; gap: 12px; text-align: left; }
+.nt-shop-open-options svg { flex-shrink: 0; }

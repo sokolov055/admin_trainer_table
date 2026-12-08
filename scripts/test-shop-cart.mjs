@@ -21,27 +21,29 @@ test('стоимость: замена, изменение количества,
 });
 
 import { prepareCartWindow } from '../src/nutrition/shop-cart-link.js';
-test('ссылка корзины: вкладка браузера резервируется в жесте, ошибка закрывает её', () => {
-  const calls = [], tab = { opener: {}, location: { replace: url => calls.push(url) }, close: () => calls.push('close') };
-  const target = prepareCartWindow({ native: false, browser: { open: url => { calls.push(url); return tab; } } });
-  assert.deepEqual(calls, ['about:blank']);
+const url = 'https://vkusvill.ru/mobile?basket&share=1';
+test('веб резервирует отдельную вкладку без opener, закрывает при ошибке', async () => {
+  const calls = [], tab = { opener: {}, location: { replace: u => calls.push(u) }, close: () => calls.push('close') };
+  const target = prepareCartWindow({ native: false, browser: { open: u => { calls.push(u); return tab; } } });
   assert.equal(tab.opener, null);
-  target.open('https://vkusvill.ru/mobile?basket&share=1');
-  target.close();
-  assert.deepEqual(calls, ['about:blank', 'https://vkusvill.ru/mobile?basket&share=1', 'close']);
-  const blocked = prepareCartWindow({ native: false, browser: { open: () => null } });
-  assert.throws(() => blocked.open('https://vkusvill.ru'), /Разрешите/);
+  await target.open(url); target.close();
+  assert.deepEqual(calls, ['about:blank', url, 'close']);
+  await assert.rejects(prepareCartWindow({ native: false, browser: { open: () => null } }).open(url), /Разрешите/);
 });
-test('iOS/Android: готовая ссылка открывается прежним target=_blank, без пустой вкладки', () => {
-  const link = { click() { this.clicked = true; } };
-  const target = prepareCartWindow({ native: true, browser: { open() { throw new Error('Пустое окно WebView недопустимо'); }, document: { createElement: () => link } } });
-  target.open('https://vkusvill.ru/mobile?basket&share=1');
-  assert.equal(link.href, 'https://vkusvill.ru/mobile?basket&share=1');
-  assert.equal(link.target, '_blank');
-  assert.equal(link.rel, 'noopener noreferrer');
-  assert.equal(link.clicked, true);
+for (const platform of ['iOS', 'Android']) test(platform + ': мост системного открытия без окна WebView', async () => {
+  const calls = [];
+  const target = prepareCartWindow({ native: true, browser: { open() { throw Error('WebView'); } }, bridge: { openShop: async args => { calls.push(args); return { opened: true }; } } });
+  await target.open(url);
+  assert.deepEqual(calls, [{ url, mode: 'app' }]);
 });
-
+test('отказ, отсутствие моста и неверная ссылка не считаются успехом', async () => {
+  for (const bridge of [null, {}, { openShop: async () => ({ opened: false }) }, { openShop: async () => { throw Error('ошибка'); } }]) {
+    await assert.rejects(prepareCartWindow({ native: true, browser: {}, bridge }).open(url));
+  }
+  for (const bad of ['javascript:alert(1)', 'https://vkusvill.ru.evil/mobile?basket&share=1', 'https://vkusvill.ru/mobile', 'https://user@vkusvill.ru/mobile?basket&share=1']) {
+    await assert.rejects(prepareCartWindow({ native: true, browser: {}, bridge: { openShop: () => { throw Error('не должен вызываться'); } } }).open(bad), /ссылк/);
+  }
+});
 
 test('FT-842: замена сохраняет выбранный объём, включая ручное количество', () => {
   const previous = { product: { name: 'Молоко 1 л', weight: { value: 1.027, unit: 'кг' } }, quantity: 2 };
