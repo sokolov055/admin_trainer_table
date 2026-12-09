@@ -7,6 +7,7 @@ import { haptic } from '../telegram.js';
 import { weekItems, removedFromWeek, carriedToWeek, spanTiny, sessionsText } from '../week-edits.js';
 import { slotClass } from '../data-tones.js';
 import './week-card.css';
+import { weekHistory } from './week-history.js';
 
 /**
  * Карточка недели (макет week-zone-mockup-v2.html, согласован владельцем
@@ -61,7 +62,7 @@ function statusLine(w, cfg) {
   return (cfg.endsOn ? `до ${ru(cfg.endsOn)}` : 'до замены тренером') + debt + extra;
 }
 
-export default function WeekCard({ plan, tones = null, sel, onSelect, cfg, month, clientRow = null, trainer = false, canEdit = false, onSettings = null, onEdit = null, onStart = null, onSaved }) {
+export default function WeekCard({ plan, tones = null, sel, onSelect, cfg, month, clientRow = null, trainer = false, canEdit = false, onSettings = null, onEdit = null, onStart = null, sessions = [], onOpenSession = null, onSaved }) {
   const w = plan.weeks[sel];
   const today = dateKey();
   const items = weekItems(w);
@@ -124,7 +125,8 @@ export default function WeekCard({ plan, tones = null, sel, onSelect, cfg, month
   const legacyDone = legacy ? w.rows.flatMap((r) => (r.sessions || []).map((x) => ({ r, key: dateKey(new Date(x.startedAt || x.updatedAt)) })))
     .filter((x) => x.key >= w.start && x.key <= w.end)
     .map((x, i) => ({ idx: 'L' + i, id: x.r.block.id, day: Math.round((Date.parse(x.key + 'T12:00:00Z') - Date.parse(w.start + 'T12:00:00Z')) / 864e5) + 1, rows: [x.r], title: x.r.block.title, done: true })) : [];
-  const dayItems = legacy ? legacyDone : items;
+  const history = weekHistory(w, sessions);
+  const dayItems = [...(legacy ? legacyDone : items), ...history.items];
   const free = legacy ? items.filter((it) => !it.done) : items.filter((it) => !it.day);
   const debts = w.rows.filter((r) => r.carried && !r.extra && !r.movedFrom && r.left > 0);
   // Точки недель — окно вокруг выбранной
@@ -189,6 +191,7 @@ export default function WeekCard({ plan, tones = null, sel, onSelect, cfg, month
     const cls = 'wc-dot' + (it.done ? ' is-done' : tone ? ' is-toned ' + tone : '') + (it.from ? ' is-moved' : '') + (!it.done && solo.has(it.id) ? ' is-solo' : '');
     const icon = it.done ? <IconCheck size={16} /> : isCardio(it) ? <IconHeart size={15} /> : <Dumbbell />;
     const label = `${it.title}${it.done ? ' — сделано' : ''}${it.from ? ', перенесено из ' + spanTiny(it.from) : ''}`;
+    if (it.session && onOpenSession) return <button key={it.idx} type="button" className={cls} aria-label={label + ', открыть занятие'} onClick={() => { haptic(); onOpenSession(it.session); }}>{icon}</button>;
     if (it.done) return <span key={it.idx} className={cls} role="img" aria-label={label}>{icon}</span>;
     return <button key={it.idx} type="button" className={cls} aria-label={label} onClick={(e) => { e.stopPropagation(); haptic(); setFailure(''); setMenu(it); }}>{icon}</button>;
   };
@@ -211,7 +214,7 @@ export default function WeekCard({ plan, tones = null, sel, onSelect, cfg, month
                 style={{ strokeDasharray: C, strokeDashoffset: drawn ? C * (1 - ratio) : C }} />}
             </svg>
             <div className="wc-ring__num">
-              {need > 0 ? <><b>{Math.min(w.done, need)}/{need}</b><small>{legacy ? 'за месяц' : need === 1 ? 'занятие' : 'занятий'}</small></> : <small>{w.status === 'paused' ? 'пауза' : '—'}</small>}
+              {need > 0 ? <><b>{Math.min(w.done, need)}/{need}</b><small>{legacy ? 'за месяц' : 'по программе'}</small></> : <small>{w.status === 'paused' ? 'пауза' : '—'}</small>}
             </div>
             {burst && <span className="wc-burst" aria-hidden="true">{[0, 1, 2, 3, 4, 5].map((i) => <i key={i} />)}</span>}
           </div>
@@ -235,7 +238,7 @@ export default function WeekCard({ plan, tones = null, sel, onSelect, cfg, month
             // без записи у клиента «по записям» — пунктиром, он придёт сам
             const booking = (w.booked || []).find((b) => b.day === d);
             const soloDay = list.some((it) => solo.has(it.id));
-            const self = !!cfg.bySchedule && list.length > 0 && !booking && !soloDay;
+            const self = !!cfg.bySchedule && list.some((it) => !it.done) && !booking && !soloDay;
             return (
               <div key={d} className={'wc-day' + (closedDay(date) ? ' is-closed' : '') + (date === today ? ' is-today' : '') + (open ? ' is-open' : '') + (self ? ' is-self' : '')}
                 onClick={open && onEdit ? () => { haptic(); onEdit(w.start); } : undefined}>
@@ -249,6 +252,7 @@ export default function WeekCard({ plan, tones = null, sel, onSelect, cfg, month
             );
           })}
         </div>
+        <p className="wc__history"><span>Проведено за неделю: {history.count}</span><br />По текущему плану осталось: {Math.max(0, need - w.done)}</p>
         {legacy && free.length > 0 && !listOpen && (
           <button type="button" className="wc__more" onClick={() => { haptic(); setListOpen(true); }}>
             ещё {free.length} в списке месяца ▾

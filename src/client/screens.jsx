@@ -1089,6 +1089,8 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
       {cardShown && planTab !== 'done' && (
         <WeekCard
           plan={wplan}
+          sessions={sessions}
+          onOpenSession={familyRow ? null : (s) => openWorkout({ sessionId: s.id })}
           tones={tones}
           sel={weekIndex}
           onSelect={setWeekSel}

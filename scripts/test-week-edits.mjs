@@ -129,3 +129,23 @@ test('внеплановая тренировка: в круг программ�
   assert.deepEqual(weekAt(t, W2).layout.map((x) => x.id), [A, B, C]);
   assert.equal(weekAt(t, W1).load, '');
 });
+
+// FT-847: журнал не исчезает после замены блоков программы.
+import { weekHistory } from '../src/client/week-history.js';
+test('FT-847: историческое занятие видно по дате, новый одноимённый блок не выполнен', () => {
+  const week = { start: '2026-12-07', end: '2026-12-13', rows: [{ block: { id: 'new', title: 'Грудь' }, sessions: [], left: 1 }], done: 0, need: 1 };
+  const s = { id: 'old-session', status: 'completed', sourceBlockId: 'old', title: 'Грудь', startedAt: '2026-12-09T15:47:00Z', month: 'Ноябрь 2026' };
+  const h = weekHistory(week, [s, s, { ...s, id: 'active', status: 'active' }, { ...s, id: 'past', startedAt: '2026-12-06T12:00:00Z' }, { ...s, id: 'bad', startedAt: 'invalid' }]);
+  assert.equal(h.count, 1);
+  assert.equal(h.items.length, 1);
+  assert.equal(h.items[0].day, 3);
+  assert.equal(h.items[0].session.id, s.id);
+  assert.equal(week.done, 0);
+  assert.equal(week.rows[0].left, 1);
+});
+test('FT-847: уже показанное занятие не дублируется, итог считает фактические даты', () => {
+  const s = { id: 's', status: 'completed', startedAt: '2026-12-09T12:00:00Z' };
+  const week = { start: '2026-12-07', end: '2026-12-13', rows: [{ sessions: [s] }] };
+  assert.deepEqual(weekHistory(week, [s]), { count: 1, items: [] });
+  assert.deepEqual(weekHistory({ ...week, start: '2026-12-14', end: '2026-12-20' }, [s]), { count: 0, items: [] });
+});
