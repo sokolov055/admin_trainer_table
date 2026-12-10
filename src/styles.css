@@ -7851,3 +7851,14 @@ span.alt-chip__name { color: var(--text-secondary); cursor: default; }
 /* Отдельный translate складывается с transform жеста и входной анимации. */
 .sheet__panel { translate:0 calc(-1 * var(--kb, 0px)); max-height:calc(var(--sheet-visible-height, 100dvh) - 40px); transition:translate 200ms cubic-bezier(.2,.8,.2,1); }
 @media (prefers-reduced-motion:reduce) { .sheet__panel { transition:none; } }
+
+/* FT-846: явный выбор прошлых платных занятий, без отметок по умолчанию. */
+.pay-past { min-width: 0; margin: var(--space-4) 0; padding: 0; border: 0; }
+.pay-past legend { padding: 0; font-weight: 700; }
+.pay-past__row { display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-3) 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.pay-past__check { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--accent); }
+.pay-past__text { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.pay-past__summary { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
+.pay-past__summary > div { display: flex; justify-content: space-between; gap: var(--space-3); }
+.pay-past__summary strong { flex: none; font-variant-numeric: tabular-nums; }
+.pay-past:disabled .pay-past__row { cursor: default; }

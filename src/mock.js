@@ -3010,7 +3010,10 @@ const MOCK = {
     ],
   }),
 
-  'payment.list': () => ({
+  'payment.list': (params) => ({
+    billingClientRow: CLIENTS.find((c) => c.row === Number(params.clientRow))?.splitOf || Number(params.clientRow),
+    billingBalance: CLIENTS.find((c) => c.row === Number(params.clientRow))?.balance || 0,
+    pastTrainingCandidates: [],
     payments: [
       ...DEMO_FREE_PACKAGES.map((p) => ({
         id: `free:${p.id}`,

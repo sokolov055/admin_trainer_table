@@ -81,6 +81,8 @@ function BalanceLead({ client }) {
 export function Payments({ client }) {
   const [price, setPrice] = useState(String(client.price || ''));
   const [count, setCount] = useState(String(client.count || ''));
+  const [selectedTrainingIds, setSelectedTrainingIds] = useState([]);
+  useEffect(() => { setSelectedTrainingIds([]); }, [client.row]);
   const [packageKind, setPackageKind] = useState('paid');
   const [freeCount, setFreeCount] = useState('4');
   const [confirmFree, setConfirmFree] = useState(false);
@@ -107,7 +109,14 @@ export function Payments({ client }) {
   const history = useData('payment.list', { clientRow: client.row }, [client.row]);
 
   const amount = Math.round((parseFloat(price) || 0) * (parseInt(count, 10) || 0));
-  const canPay = amount > 0 && !busy;
+  const billingRow = client.splitOf || client.row;
+  const freshBilling = history.data?.billingClientRow === billingRow;
+  const pastTrainings = freshBilling ? (history.data.pastTrainingCandidates || []) : [];
+  const selectedIds = selectedTrainingIds.filter((id) => pastTrainings.some((t) => t.id === id));
+  const chargedAmount = selectedIds.length * Math.round(parseFloat(price) || 0);
+  const balanceAfter = Number(history.data?.billingBalance ?? client.balance ?? 0) + amount - chargedAmount;
+  const priceValue = Math.round(parseFloat(price) || 0);
+  const canPay = amount > 0 && !busy && freshBilling && !history.loading && !history.stale && !history.error;
   const freeAmount = parseInt(freeCount, 10) || 0;
   const canGive = freeAmount > 0 && freeAmount <= 200 && !busy;
 
@@ -121,8 +130,11 @@ export function Payments({ client }) {
         clientRow: client.row,
         price: parseFloat(price),
         count: parseInt(count, 10),
+        trainingEventIds: selectedIds,
+        chargeLastTraining: false,
       });
 
+      setSelectedTrainingIds([]);
       setDone({ kind: 'paid', amount: res.amount, id: res.paymentId });
       history.reload();
     } catch (err) {
@@ -248,6 +260,39 @@ export function Payments({ client }) {
                 disabled={busy}
               />
             </label>
+          )}
+
+          {packageKind === 'paid' && (
+            <fieldset className="pay-past" disabled={busy}>
+              <legend>Какие прошлые занятия оплатить?</legend>
+              <p className="small muted">Отметьте только платные. Неотмеченные сохранят стоимость 0 ₽.</p>
+              {history.loading && <p className="small" role="status">Загружаем занятия…</p>}
+              {(history.error || history.stale || (!history.loading && !freshBilling)) && (
+                <div className="pay-note"><Note tone={history.error ? 'critical' : 'info'}>Данные оплаты обновляются. Если загрузка задержалась, повторите её перед записью.</Note>
+                  <button type="button" className="button button--ghost" onClick={() => history.reload()}>Повторить загрузку</button>
+                </div>
+              )}
+              {pastTrainings.map((training) => (
+                <label className="pay-past__row" key={training.id}>
+                  <input className="pay-past__check" type="checkbox"
+                    checked={selectedIds.includes(training.id)}
+                    onChange={(e) => setSelectedTrainingIds((ids) => e.target.checked
+                      ? [...ids.filter((id) => id !== training.id), training.id]
+                      : ids.filter((id) => id !== training.id))} />
+                  <span className="pay-past__text"><strong>{training.title || 'Тренировка'}</strong>
+                    <span className="small muted">{formatDate(training.date)} · {priceValue > 0 ? formatMoney(priceValue) : 'Укажите цену'}</span>
+                  </span>
+                </label>
+              ))}
+              {freshBilling && !history.loading && !history.stale && !pastTrainings.length && (
+                <p className="small muted">Прошлых занятий с нулевой стоимостью нет.</p>
+              )}
+              {freshBilling && <div className="pay-past__summary" aria-live="polite">
+                <div><span>За выбранные занятия</span><strong>{formatMoney(chargedAmount)}</strong></div>
+                <div><span>Останется на балансе</span><strong>{formatMoney(balanceAfter)}</strong></div>
+                {priceValue > 0 && <div><span>Тренировок по этой цене</span><strong>{Math.floor(balanceAfter / priceValue)}</strong></div>}
+              </div>}
+            </fieldset>
           )}
 
           {/* Сумма крупно и до нажатия: ошибку в цене замечают здесь,
