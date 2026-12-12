@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { apiMutate } from '../api.js';
+import { IconClose } from '../icons.jsx';
 import { haptic } from '../telegram.js';
 
 /**
@@ -19,6 +20,7 @@ export default function ExercisePicker({ value, exerciseId, exercises, disabled,
   const [adding, setAdding] = useState(false);
   const [failure, setFailure] = useState('');
   const inputRef = useRef(null);
+  const blurTimer = useRef(null);
 
   // Встроенный редактор поднимает поле, чтобы варианты были видны над
   // клавиатурой. В нижнем листе положение поля уже контролирует Sheet:
@@ -62,20 +64,27 @@ export default function ExercisePicker({ value, exerciseId, exercises, disabled,
 
   return (
     <div className="picker">
-      <input
-        ref={inputRef}
-        className="field__input picker__input"
-        placeholder="Упражнение"
-        value={value}
-        maxLength={160}
-        disabled={disabled}
-        autoFocus={autoFocus}
-        autoComplete="off"
-        onChange={(e) => { onInput(e.target.value); if (!open) lift(); setOpen(true); }}
-        onFocus={() => { setOpen(true); if (value) lift(); }}
-        // Задержка — чтобы нажатие по подсказке успело сработать до закрытия
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-      />
+      <div className="picker__control">
+        <input
+          ref={inputRef}
+          className="field__input picker__input"
+          placeholder="Упражнение"
+          value={value}
+          maxLength={160}
+          disabled={disabled}
+          autoFocus={autoFocus}
+          autoComplete="off"
+          onChange={(e) => { onInput(e.target.value); if (!open) lift(); setOpen(true); }}
+          onFocus={() => { clearTimeout(blurTimer.current); setOpen(true); if (value) lift(); }}
+          // Задержка — чтобы нажатие по подсказке успело сработать до закрытия
+          onBlur={() => { blurTimer.current = setTimeout(() => setOpen(false), 150); }}
+        />
+        {!disabled && !!value && <button type="button" className="picker__clear" aria-label="Очистить название упражнения"
+          onPointerDown={e => e.preventDefault()}
+          onClick={() => { onInput(''); setOpen(false); inputRef.current?.focus({ preventScroll: true }); }}>
+          <span className="picker__clear-icon"><IconClose size={14} /></span>
+        </button>}
+      </div>
 
       {open && matches.length > 0 && !(matches.length === 1 && known && matches[0].id === known.id) && (
         <ul className="picker__list" role="listbox">

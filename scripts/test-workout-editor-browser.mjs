@@ -61,6 +61,12 @@ test('редактор тренировки: выход с правкой спр
     await page.keyboard.press('Backspace');
     assert.equal(await exerciseName.inputValue(), 'Присед с паузой');
     assert.equal(await exerciseName.evaluate(el => el === document.activeElement), true);
+    const clearName = exercise.getByRole('button', { name: 'Очистить название упражнения' });
+    await clearName.click();
+    assert.equal(await exerciseName.inputValue(), '');
+    assert.equal(await clearName.isHidden(), true);
+    assert.equal(await exerciseName.evaluate(el => el === document.activeElement), true);
+    await exerciseName.fill('Присед с паузой');
     await exercise.getByRole('button', { name: 'Закрыть', exact: true }).click();
     await exercise.waitFor({ state: 'detached' });
 

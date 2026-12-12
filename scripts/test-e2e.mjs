@@ -289,6 +289,44 @@ test('FT-848: название остаётся видимым при удале
   await phone.screenshot({ path: '/tmp/ft848-name-field.png' });
 });
 
+test('FT-848: крестик очищает название и оставляет поле готовым к вводу', async (t) => {
+  const context = await browser.newContext({ viewport: { width: 320, height: 844 }, locale: 'ru-RU', colorScheme: 'dark', hasTouch: true, isMobile: true });
+  t.after(() => context.close());
+  const phone = await context.newPage();
+  await phone.addInitScript(() => { localStorage.setItem('auth_token_v1', 'demo-session'); localStorage.setItem('app_theme_v1', 'dark'); });
+  await phone.goto(origin + '/?mockRole=trainer');
+  await phone.getByRole('tab', { name: /^Все · / }).click();
+  await phone.locator('#root main:not([hidden]) .item').first().click();
+  await phone.locator('.card-bar').getByRole('tab', { name: 'Тренировки' }).click();
+  await phone.getByRole('button', { name: 'Провести', exact: true }).first().click();
+  const title = phone.locator('.workout__name-tap:visible').first();
+  await title.click();
+  const sheet = phone.locator('.wk-name-sheet');
+  await sheet.getByRole('button', { name: 'Другое упражнение' }).click();
+  const input = sheet.getByPlaceholder('Упражнение');
+  await input.fill('Молотковые сгибания рук с гантелями на наклонной скамье');
+  const clear = sheet.getByRole('button', { name: 'Очистить название упражнения' });
+  await clear.waitFor({ timeout: 2000 });
+  const noOverlap = await input.evaluate(el => {
+    const inputRight = el.getBoundingClientRect().right;
+    const textRight = inputRight - parseFloat(getComputedStyle(el).paddingRight);
+    const clearLeft = el.parentElement.querySelector('button').getBoundingClientRect().left;
+    return textRight <= clearLeft - 8;
+  });
+  assert.equal(noOverlap, true, 'длинный текст не заходит под крестик');
+  await phone.screenshot({ path: '/tmp/ft848-clear-320-dark.png' });
+  await clear.tap();
+  assert.equal(await input.inputValue(), '');
+  assert.equal(await clear.isHidden(), true);
+  assert.equal(await input.evaluate(el => el === document.activeElement), true);
+  assert.equal(await sheet.getByRole('button', { name: 'Готово' }).isDisabled(), true);
+  await input.fill('Новая тяга');
+  assert.equal(await clear.isVisible(), true);
+  await sheet.getByRole('button', { name: 'Готово' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  assert.equal(await title.textContent(), 'Новая тяга');
+});
+
 test('FT-776: Настройки владельца с выбранными стартовыми программами, сохранение и повторное открытие', async () => {
   const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU' });
   const phone = await context.newPage();
