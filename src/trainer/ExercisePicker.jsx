@@ -20,12 +20,14 @@ export default function ExercisePicker({ value, exerciseId, exercises, disabled,
   const [failure, setFailure] = useState('');
   const inputRef = useRef(null);
 
-  // Список — частью страницы, а не поверх: на телефоне всплывающий под
-  // полем оказывался под клавиатурой. Поле при вводе поднимается к верху
-  // экрана, и варианты видны между ним и клавиатурой.
+  // Встроенный редактор поднимает поле, чтобы варианты были видны над
+  // клавиатурой. В нижнем листе положение поля уже контролирует Sheet:
+  // повторная прокрутка сдвигала видимый текст при удалении слова.
   const lift = () => {
     const el = inputRef.current;
-    if (el && el.scrollIntoView) setTimeout(() => el.scrollIntoView({ block: 'start', behavior: 'smooth' }), 250);
+    if (el && !el.closest('.sheet__body') && el.scrollIntoView) {
+      setTimeout(() => el.scrollIntoView({ block: 'start', behavior: 'smooth' }), 250);
+    }
   };
 
   const q = key(value);

@@ -250,6 +250,45 @@ test('FT-834: название упражнения в занятии редак
   assert.equal(await input.inputValue(), clipboard);
 });
 
+test('FT-848: название остаётся видимым при удалении слова с открытой клавиатурой', async (t) => {
+  const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU', hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148' });
+  t.after(() => context.close());
+  const phone = await context.newPage();
+  await phone.addInitScript(() => localStorage.setItem('auth_token_v1', 'demo-session'));
+  await phone.goto(origin + '/?mockRole=trainer');
+  await phone.getByRole('tab', { name: /^Все · / }).click();
+  await phone.locator('#root main:not([hidden]) .item').first().click();
+  await phone.locator('.card-bar').getByRole('tab', { name: 'Тренировки' }).click();
+  await phone.getByRole('button', { name: 'Провести', exact: true }).first().click();
+  await phone.locator('.workout__name-tap:visible').first().click();
+  const sheet = phone.locator('.wk-name-sheet');
+  await sheet.getByRole('button', { name: 'Другое упражнение' }).click();
+  const input = sheet.getByPlaceholder('Упражнение');
+  await input.waitFor();
+  await phone.evaluate(() => {
+    // В Chromium экранная клавиатура не появляется: задаём её высоту через visualViewport.
+    Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => 500 });
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await phone.waitForTimeout(300);
+  // Повторное касание поля воспроизводит отложенный подъём, который смещал его после удаления.
+  await input.evaluate(el => { el.blur(); el.focus(); });
+  const before = await input.evaluate(el => el.getBoundingClientRect().top);
+  await input.press('End');
+  await phone.keyboard.press('Control+Backspace');
+  await phone.waitForTimeout(650);
+  const position = await input.evaluate(el => {
+    const field = el.getBoundingClientRect();
+    const body = el.closest('.sheet__body').getBoundingClientRect();
+    return { fieldTop: field.top, fieldBottom: field.bottom, bodyTop: body.top, bodyBottom: body.bottom, value: el.value };
+  });
+  assert.equal(position.value, 'Жим ');
+  assert.equal(await input.evaluate(el => el === document.activeElement), true);
+  assert.ok(position.fieldTop >= position.bodyTop && position.fieldBottom <= position.bodyBottom, 'поле полностью видно внутри листа');
+  assert.ok(Math.abs(position.fieldTop - before) < 12, 'при удалении слова видимое поле не скачет');
+  await phone.screenshot({ path: '/tmp/ft848-name-field.png' });
+});
+
 test('FT-776: Настройки владельца с выбранными стартовыми программами, сохранение и повторное открытие', async () => {
   const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU' });
   const phone = await context.newPage();
