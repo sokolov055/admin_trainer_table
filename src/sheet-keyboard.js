@@ -25,7 +25,16 @@ export function useSheetKeyboard(ref) {
       frame = requestAnimationFrame(() => {
         const field = document.activeElement;
         if (sheet.contains(field) && field.matches('input, textarea, select, [contenteditable="true"]')) {
-          field.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+          // scrollIntoView прокручивает и внешний WKWebView: iOS может поднять
+          // весь лист под статусную строку, хотя body overflow заблокирован.
+          // Внутри листа прокручивается только его собственное тело.
+          const body = field.closest('.sheet__body');
+          if (!body) return;
+          const fieldRect = field.getBoundingClientRect();
+          const bodyRect = body.getBoundingClientRect();
+          const gap = 8;
+          if (fieldRect.top < bodyRect.top + gap) body.scrollTop += fieldRect.top - bodyRect.top - gap;
+          else if (fieldRect.bottom > bodyRect.bottom - gap) body.scrollTop += fieldRect.bottom - bodyRect.bottom + gap;
         }
       });
     };

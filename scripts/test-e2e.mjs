@@ -265,12 +265,20 @@ test('FT-848: название остаётся видимым при удале
   await sheet.getByRole('button', { name: 'Другое упражнение' }).click();
   const input = sheet.getByPlaceholder('Упражнение');
   await input.waitFor();
+  await input.evaluate(el => {
+    window.__sheetPageReveals = 0;
+    el.scrollIntoView = () => { window.__sheetPageReveals += 1; };
+  });
   await phone.evaluate(() => {
     // В Chromium экранная клавиатура не появляется: задаём её высоту через visualViewport.
     Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => 500 });
+    Object.defineProperty(window.visualViewport, 'offsetTop', { configurable: true, get: () => 80 });
     window.visualViewport.dispatchEvent(new Event('resize'));
   });
   await phone.waitForTimeout(300);
+  assert.equal(await phone.evaluate(() => window.__sheetPageReveals), 0, 'фокус не прокручивает внешний WebView');
+  assert.ok(await sheet.locator('.sheet__head').evaluate(el => el.getBoundingClientRect().top >= 80 + 40),
+    'заголовок остаётся ниже видимого верха iPhone');
   // Повторное касание поля воспроизводит отложенный подъём, который смещал его после удаления.
   await input.evaluate(el => { el.blur(); el.focus(); });
   const before = await input.evaluate(el => el.getBoundingClientRect().top);
@@ -351,6 +359,10 @@ test('FT-849: замена ищется как упражнение, очища�
   await sheet.locator('.ab-pill').click();
   const input = sheet.getByRole('textbox', { name: 'Найти замену' });
   await input.focus();
+  await input.evaluate(el => {
+    window.__sheetPageReveals = 0;
+    el.scrollIntoView = () => { window.__sheetPageReveals += 1; };
+  });
   await phone.evaluate(() => {
     // Chromium не открывает экранную клавиатуру: воспроизводим её viewport.
     Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => 500 });
@@ -358,6 +370,12 @@ test('FT-849: замена ищется как упражнение, очища�
   });
   assert.equal(await sheet.locator('.sheet__panel').getAttribute('data-keyboard-open'), '');
   await phone.waitForTimeout(100);
+  assert.equal(await phone.evaluate(() => window.__sheetPageReveals), 0, 'поиск замены не прокручивает внешний WebView');
+  assert.ok(await input.evaluate(el => {
+    const field = el.getBoundingClientRect();
+    const body = el.closest('.sheet__body').getBoundingClientRect();
+    return field.top >= body.top && field.bottom <= body.bottom;
+  }), 'поиск замены виден внутри листа с клавиатурой');
   await sheet.locator('.sheet__body').evaluate(el => { el.scrollTop = 0; });
   const bodyBox = await sheet.locator('.sheet__body').boundingBox();
   const touchY = bodyBox.y + 25;

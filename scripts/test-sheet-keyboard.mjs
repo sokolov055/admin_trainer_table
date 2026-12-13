@@ -9,12 +9,17 @@ test('перекрытие, панорамирование, adjustResize, пан
 test('хук обновляет лист, раскрывает поле и снимает слушателей', () => {
   const vv = new EventTarget(); Object.assign(vv,{height:544,offsetTop:0,scale:1});
   const sheet = new EventTarget(), styles = new Map(), attrs = new Set(); sheet.toggleAttribute=(k,v)=>v?attrs.add(k):attrs.delete(k);sheet.removeAttribute=k=>attrs.delete(k); sheet.style={setProperty:(k,v)=>styles.set(k,v),removeProperty:k=>styles.delete(k)};
-  let revealed=0, frame; const field={matches:()=>true,scrollIntoView:()=>revealed++}; sheet.contains=x=>x===field;
+  let revealed=0, frame;
+  const body={scrollTop:0,getBoundingClientRect:()=>({top:100,bottom:500})};
+  const field={matches:()=>true,closest:()=>body,getBoundingClientRect:()=>({top:560-body.scrollTop,bottom:600-body.scrollTop}),scrollIntoView:()=>revealed++};
+  sheet.contains=x=>x===field;
   globalThis.window={visualViewport:vv}; globalThis.document={documentElement:{clientHeight:844},activeElement:field};
   globalThis.requestAnimationFrame=fn=>{frame=fn;return 1;}; globalThis.cancelAnimationFrame=()=>{};
   const ref={current:sheet}; function Probe(){useSheetKeyboard(ref);return null;}
   let view; act(()=>{view=renderer.create(React.createElement(Probe));}); frame();
-  assert.equal(styles.get('--kb'),'300px');assert.equal(revealed,1);assert.ok(attrs.has('data-keyboard-open'));
+  assert.equal(styles.get('--kb'),'300px');assert.equal(body.scrollTop,108,'прокручиваем только тело листа');assert.equal(revealed,0,'не просим WebView прокрутить внешний экран');assert.ok(attrs.has('data-keyboard-open'));
+  body.scrollTop=500; vv.dispatchEvent(new Event('scroll')); frame();
+  assert.equal(body.scrollTop,452,'поле можно вернуть вниз из-под верхнего края листа');
 
   vv.offsetTop=30;vv.dispatchEvent(new Event('scroll'));assert.equal(styles.get('--kb'),'270px');
   frame=null;vv.height=844;vv.offsetTop=0;vv.dispatchEvent(new Event('resize'));assert.equal(styles.get('--kb'),'0px');
