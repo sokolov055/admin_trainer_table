@@ -350,6 +350,21 @@ test('FT-849: замена ищется как упражнение, очища�
   await title.click();
   await sheet.locator('.ab-pill').click();
   const input = sheet.getByRole('textbox', { name: 'Найти замену' });
+  await input.focus();
+  await phone.evaluate(() => {
+    // Chromium не открывает экранную клавиатуру: воспроизводим её viewport.
+    Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => 500 });
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  assert.equal(await sheet.locator('.sheet__panel').getAttribute('data-keyboard-open'), '');
+  await phone.waitForTimeout(100);
+  await sheet.locator('.sheet__body').evaluate(el => { el.scrollTop = 0; });
+  const bodyBox = await sheet.locator('.sheet__body').boundingBox();
+  const touchY = bodyBox.y + 25;
+  assert.equal(await phone.evaluate(y => !!document.elementFromPoint(160, y)?.closest('.sheet__body'), touchY), true);
+  await swipe(phone, { x: 160, y: touchY }, { x: 160, y: touchY + 260 });
+  await phone.waitForTimeout(500);
+  assert.equal(await sheet.count(), 1, 'прокрутка от поля с открытой клавиатурой не закрывает панель');
   await input.fill('ж');
   const options = sheet.locator('.picker__list [role="option"]');
   assert.ok(await options.count() > 0, 'подсказки с первого символа');

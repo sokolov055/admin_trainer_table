@@ -1167,7 +1167,9 @@ export function Sheet({ title, onClose, onDone, done = 'Готово', doneDisab
 
     const onStart = (e) => {
       g = null;
-      if (e.touches.length !== 1 || live.current.leaving || live.current.locked || live.current.covered) return;
+      // С открытой клавиатурой движение по форме — прокрутка её содержимого,
+      // а не команда закрыть весь лист. Закрыть его можно кнопкой или крестиком.
+      if (e.touches.length !== 1 || live.current.leaving || live.current.locked || live.current.covered || p.hasAttribute('data-keyboard-open')) return;
       if (!canDragFrom(e.target, p)) return;
       const t = e.touches[0];
       // Перехват возврата на лету: с текущего места, без рывка
