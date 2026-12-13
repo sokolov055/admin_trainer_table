@@ -170,7 +170,12 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
   // пока не сохранится, не нажмут «Повторить» или крестик
   const [message, setMessageState] = useState(null);
   const [held, setHeld] = useState(false);
-  const setMessage = (text, retry = true) => { setMessageState(text ? { text, retry } : null); setHeld(!!text); };
+  const [networkRetry, setNetworkRetry] = useState(false);
+  const setMessage = (text, retry = true, network = false) => {
+    setMessageState(text ? { text, retry } : null);
+    setHeld(!!text);
+    setNetworkRetry(!!text && network);
+  };
   // Чего не хватает, чтобы отметить подход: { key: 'упражнение:подход', text } —
   // под строкой подхода, как у круга суперсета (roundLack), а не плашкой
   // над шапкой (аудит 24.10.2026)
@@ -545,7 +550,9 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
       // Явный отказ валидации позволяет исправить снимок. При потере
       // связи сохраняем прежний requestId: запись могла уже состояться.
       if (mounted.current && e.code && state.current?.session.id === r.session.id) store({ ...state.current, pending: null });
-      if (mounted.current) setMessage('Не сохранено в облаке: ' + e.message + ' Черновик остаётся на устройстве.');
+      if (mounted.current) setMessage(!e.code
+        ? 'Не сохранено в облаке: ожидает отправки. Приложение повторит попытку автоматически.'
+        : 'Не сохранено в облаке: ' + e.message + ' Черновик остаётся на устройстве.', true, !e.code);
     } finally {
       saving.current = false; if (mounted.current) setBusy(false);
       if (saveAgain.current || resend) { saveAgain.current = false; save(); }
@@ -645,6 +652,23 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
     const timer = setTimeout(save, 1800);
     return () => clearTimeout(timer);
   }, [record, ready, busy, held, conflict]);
+
+  // После сетевого сбоя повторяем тот же pending, даже если WebView не
+  // прислал online. Отказы сервера и конфликты требуют решения пользователя.
+  useEffect(() => {
+    if (!ready || !networkRetry || !record?.dirty || busy || conflict) return;
+    const retryNetwork = () => {
+      if (!document.hidden && globalThis.navigator?.onLine !== false) save();
+    };
+    const timer = setInterval(retryNetwork, 15000);
+    document.addEventListener('visibilitychange', retryNetwork);
+    window.addEventListener('focus', retryNetwork);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', retryNetwork);
+      window.removeEventListener('focus', retryNetwork);
+    };
+  }, [ready, networkRetry, record, busy, conflict]);
 
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 1000);

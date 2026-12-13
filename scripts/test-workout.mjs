@@ -1761,3 +1761,31 @@ test('аудит 24.10.2026: место под настройки упражне
     if (local) local.unmount();
   }
 });
+
+test('FT-826: возврат из фона досылает потерянный снимок без online и новой правки', async () => {
+  data.clear();
+  const api = globalThis.__workoutApi;
+  const requests = [];
+  globalThis.__workoutApi = (action, params) => {
+    if (action === 'workout.save') requests.push(params.requestId);
+    return api(action, params);
+  };
+  try {
+    await mount();
+    offline = true;
+    await click('Норм');
+    await saveNow();
+    const key = [...data.keys()].find(k => k.startsWith('workout_draft'));
+    const pending = JSON.parse(data.get(key)).pending;
+    assert.ok(pending?.requestId, 'неподтверждённый запрос остаётся на устройстве');
+    offline = false;
+    await act(async () => { await wake(); await delay(); });
+    const draft = JSON.parse(data.get(key));
+    assert.equal(draft.pending, null, 'возврат сам возобновляет отправку');
+    assert.equal(draft.dirty, false);
+    assert.equal(requests.at(-1), pending.requestId, 'повтор использует прежний requestId');
+    const sessions = JSON.parse(data.get('workout_demo_server:3'));
+    assert.equal(sessions.length, 1, 'одно занятие без дублей');
+    assert.equal(sessions[0].exercises[0].sets[0].state, 'done');
+  } finally { globalThis.__workoutApi = api; offline = false; if (tree) { tree.unmount(); tree = null; } }
+});

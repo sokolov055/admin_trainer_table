@@ -201,3 +201,41 @@ test('этап 2: замер без сети — сразу на экране, �
     await context.close();
   }
 });
+
+test('FT-826: активная тренировка восстанавливает отправку без события online', { timeout: 90000 }, async () => {
+  const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU' });
+  const page = await context.newPage();
+  try {
+    await page.goto(origin);
+    await page.evaluate(() => localStorage.setItem('auth_token_v1', 'demo-session'));
+    await page.reload();
+    await page.getByRole('button', { name: 'Тренировки', exact: true }).click({ timeout: 60000 });
+    const section = page.locator('.section', { has: page.getByRole('heading', { name: 'Тренировка 1 — верх' }) });
+    await section.getByRole('button', { name: 'Начать тренировку' }).click();
+    await page.locator('.workout__effort-btn--ok').first().waitFor();
+    await page.evaluate(() => localStorage.setItem('demo_offline', '1'));
+    await page.locator('.workout__effort-btn--ok').first().click();
+    await page.getByText(/Не сохранено в облаке: ожидает отправки/).waitFor();
+    const draft = () => page.evaluate(() => {
+      const key = Object.keys(localStorage).find(k => k.startsWith('workout_draft_v1:'));
+      return JSON.parse(localStorage.getItem(key));
+    });
+    await page.getByRole('button', { name: 'Закончить отдых' }).click();
+    await page.screenshot({ path: '/tmp/ft826-waiting.png' });
+    const lost = await draft();
+    assert.ok(lost.pending?.requestId);
+    assert.equal(lost.session.exercises[0].sets[0].state, 'done');
+    // Только доступность API вернулась: браузер по-прежнему считает сеть включённой.
+    await page.evaluate(() => localStorage.removeItem('demo_offline'));
+    await page.waitForFunction(() => {
+      const key = Object.keys(localStorage).find(k => k.startsWith('workout_draft_v1:'));
+      const record = JSON.parse(localStorage.getItem(key));
+      return record && !record.dirty && !record.pending;
+    }, null, { timeout: 25000 });
+    const sessions = (await serverSessions(page)).filter(s => s.id === lost.session.id);
+    assert.equal(sessions.length, 1);
+    assert.equal(sessions[0].exercises[0].sets[0].state, 'done');
+    assert.equal(await page.getByText(/Не сохранено в облаке/).count(), 0);
+    await page.screenshot({ path: '/tmp/ft826-recovered.png', fullPage: true });
+  } finally { await context.close(); }
+});
