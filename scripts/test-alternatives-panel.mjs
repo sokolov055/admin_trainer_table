@@ -18,7 +18,7 @@ let alternatives = [{ id: 20, name: 'Тяга гантели одной руко
 const exercises = [
   { id: 10, name: 'Тяга Т-грифа', mine: true, common: false, machines: [], get alternatives() { return alternatives; } },
   { id: 20, name: 'Тяга гантели одной рукой', mine: true, machines: [], alternatives: [] },
-  { id: 21, name: 'Тяга верхнего блока', mine: true, machines: [], alternatives: [] },
+  { id: 21, name: 'Тяга верхнего блока', mine: true, muscle: 'Спина', equipment: 'Блок', media: { url: 'https://example.test/video' }, machines: [], alternatives: [] },
   { id: 22, name: 'Тяга нижнего блока', mine: false, common: true, machines: [], alternatives: [] },
 ];
 globalThis.__api = async (action, params) => {
@@ -71,11 +71,19 @@ test('прикрепить замену из базы и убрать её', asy
   const button = (label) => tree.root.findAllByType('button').find((b) => text(b) === label);
 
   await act(async () => { button('+ Замена').props.onClick(); });
+  await act(async () => { tree.root.findByType('input').props.onChange({ target: { value: 'верхнего тяга' } }); });
+  assert.deepEqual(tree.root.findAllByProps({ className: 'picker__name' }).map(text), ['Тяга верхнего блока'], 'поиск по словам совпадает с выбором упражнения');
   await act(async () => { tree.root.findByType('input').props.onChange({ target: { value: 'тяга' } }); });
-  const names = tree.root.findAllByProps({ className: 'button button--ghost library__alt-pick' }).map(text);
+  const names = tree.root.findAllByProps({ role: 'option' }).map((b) => b.findByProps({ className: 'picker__name' }).children.join(''));
   assert.deepEqual(names, ['Тяга верхнего блока', 'Тяга нижнего блока'], 'уже прикреплённое и само упражнение не предлагаем');
+  assert.match(text(tree.root.findAllByProps({ className: 'picker__meta' })[0]), /Спина · Блок · видео/, 'результат показывает свойства упражнения');
+  await act(async () => { tree.root.findByProps({ 'aria-label': 'Очистить поиск замены' }).props.onClick(); });
+  assert.equal(tree.root.findByType('input').props.value, '', 'поиск можно очистить');
+  await act(async () => { tree.root.findByType('input').props.onChange({ target: { value: 'т' } }); });
+  assert.ok(tree.root.findAllByProps({ role: 'option' }).length > 0, 'подсказки появляются с первого символа');
+  await act(async () => { tree.root.findByType('input').props.onChange({ target: { value: 'тяга' } }); });
 
-  await act(async () => { button('Тяга верхнего блока').props.onClick(); await delay(); });
+  await act(async () => { tree.root.findAllByProps({ role: 'option' }).find((b) => text(b).includes('Тяга верхнего блока')).props.onClick(); await delay(); });
   assert.deepEqual(calls[0], ['library.exercise.alternatives', { exerciseId: 10, ids: [20, 21] }]);
   assert.ok(changed, 'программа узнала об изменении');
   assert.ok(reloads > 0, 'база перечитана');

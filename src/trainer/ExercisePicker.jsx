@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { apiMutate } from '../api.js';
 import { IconClose } from '../icons.jsx';
 import { haptic } from '../telegram.js';
+import { exerciseSearchKey, findExerciseMatches } from './exercise-search.js';
 
 /**
  * Название упражнения с подсказками из базы.
@@ -12,7 +13,6 @@ import { haptic } from '../telegram.js';
  * упражнение станет объектом, не выходя из редактора.
  */
 
-const key = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[«»"'.,()]/g, ' ').replace(/\s+/g, ' ').trim();
 const LIMIT = 8;
 
 export default function ExercisePicker({ value, exerciseId, exercises, disabled, onInput, onPick, onAdded, autoFocus = false }) {
@@ -32,18 +32,11 @@ export default function ExercisePicker({ value, exerciseId, exercises, disabled,
     }
   };
 
-  const q = key(value);
+  const q = exerciseSearchKey(value);
   const linked = exerciseId ? exercises.find((e) => e.id === exerciseId) : null;
-  const exact = exercises.find((e) => key(e.name) === q);
+  const exact = exercises.find((e) => exerciseSearchKey(e.name) === q);
 
-  const matches = useMemo(() => {
-    if (!q) return [];
-    const words = q.split(' ');
-    return exercises
-      .filter((e) => { const k = key(e.name); return words.every((w) => k.includes(w)); })
-      .sort((a, b) => Number(!key(a.name).startsWith(q)) - Number(!key(b.name).startsWith(q)))
-      .slice(0, LIMIT);
-  }, [q, exercises]);
+  const matches = useMemo(() => findExerciseMatches(exercises, q, LIMIT), [q, exercises]);
 
   const known = linked || exact;
 

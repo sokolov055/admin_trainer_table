@@ -5463,6 +5463,8 @@ video.library__video { aspect-ratio: auto; max-height: 60vh; }
 .picker { position: relative; display: grid; gap: 4px; }
 .picker__control { position: relative; min-width: 0; }
 .picker__input { min-height: 44px; padding-right: 56px; scroll-margin-top: calc(max(env(safe-area-inset-top, 0px), var(--inset-top, 0px)) + 72px); }
+.picker__control--search .picker__input { padding-left: 44px; }
+.picker__search-icon { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
 .picker__clear { position: absolute; top: 50%; right: 1px; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); cursor: pointer; touch-action: manipulation; }
 .picker__clear-icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--surface-sunken); }
 .picker__clear:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
@@ -5902,6 +5904,7 @@ video.library__video { aspect-ratio: auto; max-height: 60vh; }
 /* Название в панели упражнения — по высоте строки, вес как у названий в списке;
    16 px — меньше iPhone увеличивает страницу при вводе */
 .plan-inline__panel .picker__input { font-size: 16px; font-weight: 560; min-height: 44px; padding: 7px 56px 7px 10px; }
+.plan-inline__panel .picker__control--search .picker__input { padding-left: 44px; }
 /* «на сторону» у веса в программе — по низу полей, размером с чип */
 .plan-inline__side { align-self: flex-end; margin-bottom: 7px; font-size: var(--text-xs); padding: 4px 10px; }
 

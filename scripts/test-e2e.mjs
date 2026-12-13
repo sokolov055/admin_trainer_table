@@ -327,6 +327,53 @@ test('FT-848: крестик очищает название и оставляе
   assert.equal(await title.textContent(), 'Новая тяга');
 });
 
+test('FT-849: замена ищется как упражнение, очищается и прикрепляется к базе', async (t) => {
+  const context = await browser.newContext({ viewport: { width: 320, height: 844 }, locale: 'ru-RU', colorScheme: 'dark', hasTouch: true, isMobile: true });
+  t.after(() => context.close());
+  const phone = await context.newPage();
+  await phone.addInitScript(() => { localStorage.setItem('auth_token_v1', 'demo-session'); localStorage.setItem('app_theme_v1', 'dark'); });
+  await phone.goto(origin + '/?mockRole=trainer');
+  await phone.getByRole('tab', { name: /^Все · / }).click();
+  await phone.locator('#root main:not([hidden]) .item').first().click();
+  await phone.locator('.card-bar').getByRole('tab', { name: 'Тренировки' }).click();
+  await phone.getByRole('button', { name: 'Провести', exact: true }).first().click();
+  const title = phone.locator('.workout__name-tap:visible').first();
+  await title.click();
+  const sheet = phone.locator('.wk-name-sheet');
+  // Демонстрационный план начинается названием без связи с базой: сначала
+  // выбираем упражнение из неё, как тренер делает в настоящем занятии.
+  await sheet.getByRole('button', { name: 'Другое упражнение' }).click();
+  await sheet.getByPlaceholder('Упражнение').fill('жим');
+  await sheet.locator('.picker__list [role="option"]').first().click();
+  await sheet.getByRole('button', { name: 'Готово' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  await title.click();
+  await sheet.locator('.ab-pill').click();
+  const input = sheet.getByRole('textbox', { name: 'Найти замену' });
+  await input.fill('ж');
+  const options = sheet.locator('.picker__list [role="option"]');
+  assert.ok(await options.count() > 0, 'подсказки с первого символа');
+  await input.fill('жим');
+  assert.ok(await options.count() > 0);
+  assert.ok(await options.first().locator('.picker__meta').count() > 0, 'метаданные как при смене упражнения');
+  assert.equal(await options.first().evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.sheet__body').getBoundingClientRect().bottom), true,
+    'первый результат полностью виден над кнопкой «Готово»');
+  const clear = sheet.getByRole('button', { name: 'Очистить поиск замены' });
+  const noOverlap = await input.evaluate(el => {
+    const textRight = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight);
+    return textRight <= el.parentElement.querySelector('.picker__clear').getBoundingClientRect().left - 8;
+  });
+  assert.equal(noOverlap, true, 'текст не заходит под крестик');
+  await phone.screenshot({ path: '/tmp/ft849-search-320-dark.png' });
+  await clear.tap();
+  assert.equal(await input.inputValue(), '');
+  assert.equal(await input.evaluate(el => el === document.activeElement), true);
+  await input.fill('жим');
+  const picked = await options.first().locator('.picker__name').textContent();
+  await options.first().tap();
+  await sheet.locator('.alt-chip', { hasText: picked }).waitFor();
+});
+
 test('FT-776: Настройки владельца с выбранными стартовыми программами, сохранение и повторное открытие', async () => {
   const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU' });
   const phone = await context.newPage();

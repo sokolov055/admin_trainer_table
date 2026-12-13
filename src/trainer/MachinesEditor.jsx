@@ -5,12 +5,13 @@ import { haptic } from '../telegram.js';
 import { useData } from '../useData.js';
 import { shrinkPhoto, uploadMachinePhoto, mediaUrl } from '../library.js';
 import { Confirm, Loading, Segmented, Note, Search, Sheet } from '../ui.jsx';
-import { IconAlert, IconClose, IconPlus, IconBench } from '../icons.jsx';
+import { IconAlert, IconClose, IconPlus, IconBench, IconSearch } from '../icons.jsx';
 import '../exercise-kind-tiles.css';
 import { useReveal } from '../reveal.js';
 import { useBackGesture, useTabLock } from '../gestures.jsx';
 import './machines-lib.css';
 import SetupStepsEditor from './SetupStepsEditor.jsx';
+import { findExerciseMatches } from './exercise-search.js';
 
 /*
  * Тренажёры и оборудование упражнения — редактор. Живёт отдельно от
@@ -517,6 +518,43 @@ function MachinePicker({ exercise, attached, onDone }) {
  * занятии одним касанием меняет упражнение на одно из этих. У общего
  * упражнения в общей базе — замены тоже из общей базы
  */
+function AlternativeSearch({ q, setQ, found, busy, onPick, commonOnly }) {
+  const inputRef = useRef(null);
+  const listRef = useRef(null);
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    const body = input?.closest('.sheet__body');
+    const first = listRef.current?.querySelector('button');
+    if (!body || !first || document.activeElement !== input) return;
+    // В листе над «Готово» должно быть видно хотя бы первое совпадение.
+    // Двигаем только прокрутку тела листа, оставляя поле в видимой части.
+    const needed = first.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 8;
+    const room = input.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+    if (needed > 0 && room > 0) body.scrollTop += Math.min(needed, room);
+  }, [q, found.length]);
+  return <div className="picker">
+    <div className="picker__control picker__control--search">
+      <IconSearch size={18} className="picker__search-icon" aria-hidden="true" />
+      <input ref={inputRef} className="field__input picker__input" value={q} placeholder="Найти упражнение"
+        aria-label="Найти замену" autoComplete="off" onChange={(event) => setQ(event.target.value)} />
+      {!!q && <button type="button" className="picker__clear" aria-label="Очистить поиск замены"
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={() => { setQ(''); inputRef.current?.focus({ preventScroll: true }); }}>
+        <span className="picker__clear-icon"><IconClose size={14} /></span>
+      </button>}
+    </div>
+    {found.length > 0 && <ul ref={listRef} className="picker__list" role="listbox" aria-label="Упражнения для замены">
+      {found.map((x) => <li key={x.id}><button type="button" role="option" aria-selected={false} disabled={busy}
+        onPointerDown={(event) => event.preventDefault()} onClick={() => onPick(x.id)}>
+        <span className="picker__name">{x.name}</span>
+        <span className="picker__meta">{[x.muscle, x.equipment].filter(Boolean).join(' · ')}{x.media ? ' · видео' : ''}</span>
+      </button></li>)}
+    </ul>}
+    {!!q.trim() && !found.length && <p className="small muted">Не нашлось.{commonOnly ? ' В общей базе — только общие упражнения.' : ''}</p>}
+    <p className="small muted">Замена сохранится в базе упражнения и появится у клиентов с ним.</p>
+  </div>;
+}
+
 export function AlternativesEditor({ exercise, owner, all, onChanged, onOpen = null, compact = false }) {
   const e = exercise;
   const alts = e.alternatives || [];
@@ -543,12 +581,9 @@ export function AlternativesEditor({ exercise, owner, all, onChanged, onOpen = n
     }
   };
 
-  const key = (t) => String(t || '').toLowerCase().replace(/ё/g, 'е');
   const commonOnly = e.common && owner;
-  const found = q.trim().length < 2 ? [] : (all || [])
-    .filter((x) => x.id !== e.id && !alts.some((a) => a.id === x.id) && (!commonOnly || x.common))
-    .filter((x) => key(x.name).includes(key(q.trim())))
-    .slice(0, 8);
+  const found = findExerciseMatches((all || [])
+    .filter((x) => x.id !== e.id && !alts.some((a) => a.id === x.id) && (!commonOnly || x.common)), q);
 
   if (compact) {
     return (
@@ -568,12 +603,8 @@ export function AlternativesEditor({ exercise, owner, all, onChanged, onOpen = n
         </div>
         {adding && (
           <div className="library__form" ref={formRef}>
-            <Search value={q} onChange={setQ} placeholder="Найти упражнение" />
-            {found.map((x) => (
-              <button key={x.id} type="button" className="button button--ghost library__alt-pick" disabled={busy}
-                onClick={() => save([...alts.map((a) => a.id), x.id])}>{x.name}</button>
-            ))}
-            {q.trim().length >= 2 && !found.length && <p className="small muted">Не нашлось.{commonOnly ? ' В общей базе — только общие упражнения.' : ''}</p>}
+            <AlternativeSearch q={q} setQ={setQ} found={found} busy={busy} commonOnly={commonOnly}
+              onPick={(id) => save([...alts.map((a) => a.id), id])} />
             <button type="button" className="button button--ghost" onClick={() => { setAdding(false); setQ(''); }}>Готово</button>
           </div>
         )}
@@ -604,12 +635,8 @@ export function AlternativesEditor({ exercise, owner, all, onChanged, onOpen = n
       )}
       {adding ? (
         <div className="library__form" ref={formRef}>
-          <Search value={q} onChange={setQ} placeholder="Найти упражнение" />
-          {found.map((x) => (
-            <button key={x.id} type="button" className="button button--ghost library__alt-pick" disabled={busy}
-              onClick={() => save([...alts.map((a) => a.id), x.id])}>{x.name}</button>
-          ))}
-          {q.trim().length >= 2 && !found.length && <p className="small muted">Не нашлось.{commonOnly ? ' В общей базе — только общие упражнения.' : ''}</p>}
+          <AlternativeSearch q={q} setQ={setQ} found={found} busy={busy} commonOnly={commonOnly}
+            onPick={(id) => save([...alts.map((a) => a.id), id])} />
           <button type="button" className="button button--ghost" onClick={() => { setAdding(false); setQ(''); }}>Готово</button>
         </div>
       ) : alts.length < 6 && (
