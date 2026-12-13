@@ -61,7 +61,7 @@ let holdSave = null;
 let holdList = null;
 let exerciseSetupResponse = null;
 globalThis.__workoutApi = async (action, params) => {
-  if (offline) throw new Error('Связи нет');
+  if (offline) throw Object.assign(new Error('Связи нет'), { code: 0 });
   if (action === 'exercise.setup' && exerciseSetupResponse) return exerciseSetupResponse;
   if (action === 'workout.list' && holdList) { const gate = holdList; holdList = null; await gate; }
   if (action === 'workout.save' && holdSave) { const gate = holdSave; holdSave = null; await gate; }
@@ -1699,7 +1699,7 @@ test('аудит 24.10.2026: «Введите вес» — под подходо
     await act(async () => { await hideOnce(); await delay(); });
     const alert = () => local.root.findAll(n => n.type === 'div' && n.props.role === 'alert' && String(n.props.className || '').includes('workout__alert'));
     assert.equal(alert().length, 1);
-    assert.match(text(alert()[0]), /Не сохранено в облаке/);
+    assert.match(text(alert()[0]), /Подходы сохранены на устройстве/);
     assert.ok(alert()[0].findAll(n => n.type === 'button' && text(n) === 'Повторить').length === 1);
     await act(async () => { weight().props.onChange({ target: { value: '52' } }); await delay(); });
     assert.equal(alert().length, 1, 'плашка стоит, пока не сохранится');
@@ -1788,4 +1788,66 @@ test('FT-826: возврат из фона досылает потерянный
     assert.equal(sessions.length, 1, 'одно занятие без дублей');
     assert.equal(sessions[0].exercises[0].sets[0].state, 'done');
   } finally { globalThis.__workoutApi = api; offline = false; if (tree) { tree.unmount(); tree = null; } }
+});
+
+test('FT-826 ревью #1: сетевой сбой показывает согласованный статус локальных подходов', async () => {
+  data.clear();
+  try {
+    await mount();
+    offline = true;
+    await click('Норм');
+    const alert = tree.root.find(n => n.type === 'div' && n.props.role === 'alert' && n.props.className === 'workout__alert');
+    assert.ok(text(alert).includes('Подходы сохранены на устройстве. Ожидают отправки на сервер.'));
+  } finally { offline = false; if (tree) { tree.unmount(); tree = null; } }
+});
+
+test('FT-826 ревью #2: исключения без code не запускают сетевой автоповтор', async () => {
+  const api = globalThis.__workoutApi;
+  const warn = console.error;
+  const logged = [];
+  console.error = (...args) => logged.push(args);
+  try {
+    for (const failure of [new Error('Ошибка выполнения'), new TypeError('Ошибка типа')]) {
+      data.clear();
+      await mount();
+      let calls = 0;
+      globalThis.__workoutApi = (action, params) => {
+        if (action === 'workout.save') { calls++; return Promise.reject(failure); }
+        return api(action, params);
+      };
+      await click('Норм');
+      const before = calls;
+      assert.ok(before > 0);
+      await act(async () => { await wake(); await new Promise(resolve => setTimeout(resolve, 16000)); });
+      assert.equal(calls, before, 'возврат из фона и таймер не повторяют внутреннюю ошибку');
+      const alert = tree.root.find(n => n.type === 'div' && n.props.role === 'alert' && n.props.className === 'workout__alert');
+      assert.doesNotMatch(text(alert), /Ожидают отправки|повторит попытку автоматически/);
+      assert.ok(logged.some(args => args.includes(failure)), 'подробности остаются в консоли');
+      await act(async () => tree.unmount()); tree = null;
+      globalThis.__workoutApi = api;
+    }
+  } finally {
+    globalThis.__workoutApi = api; console.error = warn;
+    if (tree) { tree.unmount(); tree = null; }
+  }
+});
+
+test('FT-826 ревью #1: ошибка локальной записи не обещает сохранённые подходы', async () => {
+  data.clear();
+  const write = localStorage.setItem;
+  try {
+    await mount();
+    localStorage.setItem = (key, value) => {
+      if (key.startsWith('workout_draft')) throw new Error('Хранилище заполнено');
+      return write(key, value);
+    };
+    offline = true;
+    await click('Норм');
+    const alerts = tree.root.findAll(n => n.type === 'div' && n.props.role === 'alert' && n.props.className === 'workout__alert');
+    assert.ok(alerts.some(n => text(n).includes('Устройство не сохранило черновик')));
+    assert.ok(alerts.every(n => !text(n).includes('Подходы сохранены на устройстве')));
+  } finally {
+    localStorage.setItem = write; offline = false;
+    if (tree) { tree.unmount(); tree = null; }
+  }
 });

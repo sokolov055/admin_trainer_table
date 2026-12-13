@@ -215,7 +215,7 @@ test('FT-826: активная тренировка восстанавливае
     await page.locator('.workout__effort-btn--ok').first().waitFor();
     await page.evaluate(() => localStorage.setItem('demo_offline', '1'));
     await page.locator('.workout__effort-btn--ok').first().click();
-    await page.getByText(/Не сохранено в облаке: ожидает отправки/).waitFor();
+    await page.getByText(/Подходы сохранены на устройстве\. Ожидают отправки на сервер\./).waitFor();
     const draft = () => page.evaluate(() => {
       const key = Object.keys(localStorage).find(k => k.startsWith('workout_draft_v1:'));
       return JSON.parse(localStorage.getItem(key));
@@ -235,7 +235,7 @@ test('FT-826: активная тренировка восстанавливае
     const sessions = (await serverSessions(page)).filter(s => s.id === lost.session.id);
     assert.equal(sessions.length, 1);
     assert.equal(sessions[0].exercises[0].sets[0].state, 'done');
-    assert.equal(await page.getByText(/Не сохранено в облаке/).count(), 0);
+    assert.equal(await page.getByText(/Ожидают отправки на сервер/).count(), 0);
     await page.screenshot({ path: '/tmp/ft826-recovered.png', fullPage: true });
   } finally { await context.close(); }
 });

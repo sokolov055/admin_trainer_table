@@ -181,6 +181,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
   // над шапкой (аудит 24.10.2026)
   const [lack, setLack] = useState(null);
   const [storageError, setStorageError] = useState(false);
+  const storageFailed = useRef(false);
   const [conflict, setConflict] = useState(null);
   const [confirm, setConfirm] = useState('');
   // Меню ⋯ в шапке: «Выбрать упражнения», «Отменить занятие» (QA 20.10.2026)
@@ -310,8 +311,12 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
     try {
       if (value) localStorage.setItem(key.current, JSON.stringify(value));
       else localStorage.removeItem(key.current);
+      storageFailed.current = false;
       if (mounted.current) setStorageError(false);
-    } catch (_) { if (mounted.current) setStorageError(true); }
+    } catch (_) {
+      storageFailed.current = true;
+      if (mounted.current) setStorageError(true);
+    }
   };
   // Список — с сервера, без связи — последний полученный и очередь
   // телефона (FT-566, workout-outbox.js)
@@ -550,9 +555,19 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
       // Явный отказ валидации позволяет исправить снимок. При потере
       // связи сохраняем прежний requestId: запись могла уже состояться.
       if (mounted.current && e.code && state.current?.session.id === r.session.id) store({ ...state.current, pending: null });
-      if (mounted.current) setMessage(!e.code
-        ? 'Не сохранено в облаке: ожидает отправки. Приложение повторит попытку автоматически.'
-        : 'Не сохранено в облаке: ' + e.message + ' Черновик остаётся на устройстве.', true, !e.code);
+      const network = e.code === 0;
+      if (e.code === undefined) console.error('Ошибка сохранения занятия', e);
+      if (mounted.current) {
+        let text = 'Не удалось сохранить занятие. Нажмите «Повторить».';
+        if (network) {
+          text = storageFailed.current
+            ? 'Ожидается отправка на сервер. Приложение повторит попытку автоматически.'
+            : 'Подходы сохранены на устройстве. Ожидают отправки на сервер.';
+        } else if (e.code) {
+          text = 'Не сохранено в облаке: ' + e.message;
+        }
+        setMessage(text, true, network);
+      }
     } finally {
       saving.current = false; if (mounted.current) setBusy(false);
       if (saveAgain.current || resend) { saveAgain.current = false; save(); }
