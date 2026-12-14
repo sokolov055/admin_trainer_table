@@ -302,3 +302,10 @@ test('FT-835: ритм продолжает выбранную очередь п
   assert.deepEqual(current(at('2026-11-30', settings, list)).rows.map((r) => r.block.id), ['b', 'c']);
   assert.deepEqual(current(at('2026-12-14', settings, list)).rows.map((r) => r.block.id), ['a', 'b']);
 });
+
+test('FT-835: лишняя запись продолжает многонедельную очередь без повторения выбранного начала', () => {
+  const list = ['a', 'b', 'c', 'd'].map((id, i) => ({ id, week: i < 2 ? 1 : 2 }));
+  const settings = { schedule: 1, startsOn: '2026-12-14', length: 2, days: [1, 4], firstSessionId: 'b', bySchedule: 1,
+    bookings: [14, 15, 16].map((day) => ({ id: day, at: '2026-12-' + day + 'T12:00:00Z' })) };
+  assert.deepEqual(current(at('2026-12-14', settings, list)).layout.map((s) => s.id), ['b', 'a', 'c']);
+});

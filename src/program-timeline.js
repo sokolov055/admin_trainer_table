@@ -51,6 +51,13 @@ export function rotateSessions(groups, firstSessionId) {
   return at > 0 ? [...groups.slice(at), ...groups.slice(0, at)] : groups;
 }
 
+/** Постоянный порядок внутри каждой недели, включая дополнительные записи. */
+export function weeklySessionQueue(blocks, firstSessionId) {
+  const groups = sessionQueue(blocks);
+  const weeks = [...new Set(groups.map((g) => Number(g[0].week) || 1))];
+  return weeks.flatMap((week) => rotateSessions(groups.filter((g) => (Number(g[0].week) || 1) === week), firstSessionId));
+}
+
 /**
  * Первая неделя версии, начатой среди недели (решение владельца 13.11.2026):
  * 'days' — по дням программы, занятия прошедших дней пропускаются без
@@ -237,7 +244,7 @@ export function scheduledPlan({ blocks = [], sessions = [], month, cfg, today = 
     // Записей больше, чем тренерских занятий, — лишняя запись берёт следующее
     // тренерское занятие по очереди
     const trainerCount = laid.slots.filter((x) => !isSolo(x.g)).length;
-    const queue = booked.length > trainerCount ? sessionQueue(v.blocks).filter((g) => !isSolo(g)) : [];
+    const queue = booked.length > trainerCount ? (beat ? sessionQueue(v.blocks) : weeklySessionQueue(v.blocks, settings.firstSessionId)).filter((g) => !isSolo(g)) : [];
     const extraSlots = [];
     if (queue.length) {
       const lastSlot = [...laid.slots].reverse().find((x) => !isSolo(x.g));
