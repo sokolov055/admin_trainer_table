@@ -161,3 +161,15 @@ test('FT-835: выбор начала входит в назначение и к
   const cal = assignCalendar(plan, { startsOn: '2026-12-14' });
   assert.ok(cal.weeks.length > 0);
 });
+
+test('FT-835 review #3: смена стартовой недели и ритма сохраняет доступное выбранное занятие', () => {
+  const input = { template: weekly, clientRow: 3, month: 'Декабрь 2026', startsOn: '2026-12-14',
+    days: [1, 4], firstSessionAt: '3' };
+  const selected = assignPlan({ ...input, startWeek: '2' });
+  const changed = assignPlan({ ...input, startWeek: '1' });
+  assert.equal(selected.payload.weeks.firstSessionAt, 3);
+  assert.equal(changed.payload.weeks.firstSessionAt, 3);
+  assert.equal(changed.cfg.firstSessionId, selected.cfg.firstSessionId);
+  const rhythm = assignPlan({ ...input, startWeek: '1', beat: { rhythm: [2, 1], rhythmDays: [], one: '' } });
+  assert.equal(rhythm.payload.weeks.firstSessionAt, 3);
+});

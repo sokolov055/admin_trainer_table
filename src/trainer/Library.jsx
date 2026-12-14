@@ -377,7 +377,7 @@ export function AssignForm({ template, clientRow, clientName = '', defaultMonth,
   const laidIds = laid.map((b, i) => ({ ...b, id: b.id || 'p' + i }));
   const queue = weekly ? sessionQueue(laidIds) : [];
   const firstGroup = firstSessionAt !== '' ? queue[Number(firstSessionAt)] : null;
-  const firstValid = firstGroup && (beat.rhythm.length || (Number(firstGroup[0].week) || 1) === ((chosenStart - 1) % size) + 1);
+  const firstValid = !!firstGroup;
   const oneId = beat.one !== '' && queue[beat.one] ? queue[beat.one][0].id : '';
   const startWeekBlocks = !weekly ? [] : beat.rhythm.length
     ? Array.from({ length: Math.min(beat.rhythm[0], queue.length) }, (_, i) => queue[i]).flat()
@@ -520,7 +520,7 @@ export function AssignForm({ template, clientRow, clientName = '', defaultMonth,
           <span>{days.length ? `Занятия недели встают на эти дни по порядку${(beat.rhythm[0] || sessionQueue(startWeekBlocks).length) > days.length ? '; лишние — в любой день' : ''}. День — подсказка клиенту: сделал в другой — засчитано.` : 'Можно не указывать: тогда клиент занимается в любые дни недели.'}</span>
         </div>
       )}
-      {weekly && <FirstSessionPicker sessions={queue.map((g, i) => ({ key: i, title: g.map((b) => b.title).join(' + '), week: Number(g[0].week) || 1 })).filter((g) => beat.rhythm.length || g.week === ((chosenStart - 1) % size) + 1)} value={firstSessionAt} onChange={setFirstSessionAt} days={weekDays} />}
+      {weekly && <FirstSessionPicker sessions={queue.map((g, i) => ({ key: i, title: g.map((b) => b.title).join(' + '), week: Number(g[0].week) || 1 }))} week={beat.rhythm.length ? null : ((chosenStart - 1) % size) + 1} value={firstSessionAt} onChange={setFirstSessionAt} days={weekDays} />}
       {midWeek && startWeekBlocks.length > 0 && <FirstWeekPicker startsOn={startsOn} days={weekDays} blocks={startWeekBlocks} value={firstWeek} onChange={setFirstPick} />}
       {weekly && <p className="small">{beat.rhythm.length ? (alternate ? `Ритм ${beat.rhythm.join(' · ')} по кругу.` : `${beat.rhythm[0]} в неделю, по кругу.`) : `${size} ${size === 1 ? 'неделя' : 'недели'} по кругу.`} {endsOn ? `До ${endsOn.split('-').reverse().join('.')}.` : 'До замены тренером, без ежемесячного назначения.'} Неполная неделя начала — без оценки пропусков.</p>}
       {heavy && <label className="library__check"><input type="checkbox" checked={loadAccepted} onChange={(e) => setLoadAccepted(e.target.checked)} /><span>В одной неделе больше 6 тренировок. Я проверил распределение и подтверждаю его.</span></label>}

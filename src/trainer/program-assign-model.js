@@ -121,7 +121,7 @@ export function assignPlan({ template, clientRow, month, mode = 'replace', start
   const queue = weekly ? sessionQueue(laidIds) : [];
   const oneId = beat.one !== '' && beat.one !== undefined && queue[beat.one] ? queue[beat.one][0].id : '';
   const firstGroup = firstSessionAt !== '' ? queue[Number(firstSessionAt)] : null;
-  const firstValid = firstGroup && (beat.rhythm.length || (Number(firstGroup[0].week) || 1) === ((chosenStart - 1) % size) + 1);
+  const firstValid = !!firstGroup;
   const weekCount = weekly ? sessionQueue(laid.filter((b) => (Number(b.week) || 1) === 1)).length : 0;
   const cfg = weekly ? {
     schedule: 1, firstSessionId: firstValid ? firstGroup[0].id : '', startsOn, endsOn, startWeek: chosenStart, length: size, days: alternate ? [] : days, firstWeek,

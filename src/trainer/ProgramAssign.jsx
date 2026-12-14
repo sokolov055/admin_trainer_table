@@ -334,7 +334,7 @@ function How({ template, client, onBack, onDone }) {
             <WeekBlock beat={beat} setBeat={setBeat} days={days} setDays={setDays} count={plan.weekCount} sessions={sessions} />
           )}
 
-          {plan.weekly && <FirstSessionPicker sessions={sessions.filter((g) => beat.rhythm.length || (Number(plan.queue[g.key][0].week) || 1) === ((plan.chosenStart - 1) % plan.size) + 1)} value={firstSessionAt} onChange={setFirstSessionAt} days={plan.alternate ? beat.rhythmDays[0] || [] : days} />}
+          {plan.weekly && <FirstSessionPicker sessions={sessions.map((g) => ({ ...g, week: Number(plan.queue[g.key][0].week) || 1 }))} week={beat.rhythm.length ? null : ((plan.chosenStart - 1) % plan.size) + 1} value={firstSessionAt} onChange={setFirstSessionAt} days={plan.alternate ? beat.rhythmDays[0] || [] : days} />}
           {plan.weekly && <RuleBlock value={shownRule} onChange={setRule} />}
         </div>
       )}

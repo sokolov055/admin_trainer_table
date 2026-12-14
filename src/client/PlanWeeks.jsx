@@ -1048,17 +1048,22 @@ export function RuleBlock({ value, onChange }) {
   );
 }
 
-export function FirstSessionPicker({ sessions, value, onChange, days = [] }) {
+export function FirstSessionPicker({ sessions, value, onChange, days = [], week = null }) {
   const at = sessions.findIndex((g) => String(g.key) === String(value));
-  const order = at > 0 ? [...sessions.slice(at), ...sessions.slice(0, at)] : sessions;
+  const selected = at >= 0 ? sessions[at] : null;
+  const preview = week === null ? sessions : sessions.filter((g) => (Number(g.week) || 1) === week);
+  const previewAt = preview.findIndex((g) => String(g.key) === String(value));
+  const order = previewAt > 0 ? [...preview.slice(previewAt), ...preview.slice(0, previewAt)] : preview;
+  const severalWeeks = new Set(sessions.map((g) => Number(g.week) || 1)).size > 1;
   return <section className="ws-blk">
     <fieldset className="ws-first"><legend className="field__label">С какой тренировки начинается цикл</legend>
       {[{ key: '', title: 'По порядку программы' }, ...sessions].map((g) => <label className="library__check" key={g.key}>
         <input type="radio" name="first-session" value={g.key} checked={String(at >= 0 ? value : '') === String(g.key)} onChange={() => onChange(String(g.key))} />
-        <span>{g.title}</span>
+        <span>{g.key !== '' && severalWeeks ? 'Н' + (Number(g.week) || 1) + ' · ' : ''}{g.title}</span>
       </label>)}
     </fieldset>
     {value && at < 0 && <p className="ws-hint" role="status">Выбранного занятия больше нет. Будет сохранён порядок программы.</p>}
+    {selected && week !== null && (Number(selected.week) || 1) !== week && <p className="ws-hint" role="status">Выбор «{selected.title}» сохранён для недели {Number(selected.week) || 1}. Предпросмотр показывает неделю {week}.</p>}
     <ol className="ws-hint ws-first-preview" aria-label="Предпросмотр порядка">{order.map((g, i) => <li key={g.key}>{WEEKDAY_SHORT[[...days].sort((a, b) => a - b)[i]] || 'В любой день'} — {g.title}</li>)}</ol>
   </section>;
 }
@@ -1081,9 +1086,10 @@ export function WeeksSheet({ blocks, length, cfg, onApply, onClose, busy = false
   const [solo, setSolo] = useState((cfg && cfg.solo) || []);
   const alternate = beat.rhythm.length > 1;
   const queue = sessionQueueOf(draft);
-  const timeline = scheduledPlan({ blocks: draft, sessions: [], cfg: { ...cfg, startsOn: cfg?.startsOn || startsOn }, today: new Date(effectiveOn + 'T12:00:00') });
-  const targetWeek = Number(startWeek) || timeline.weeks[timeline.currentIndex]?.week || cfg?.startWeek || 1;
-  const firstOptions = queue.filter((g) => g[0].id && (beat.rhythm.length || (Number(g[0].week) || 1) === targetWeek));
+  const timeline = scheduledPlan({ blocks, sessions: [], cfg: { ...cfg, startsOn: cfg?.startsOn || startsOn }, today: new Date(effectiveOn + 'T12:00:00') });
+  const continuedWeek = cfg?.rhythm?.length ? cfg.startWeek : timeline.weeks[timeline.currentIndex]?.week;
+  const targetWeek = (((Number(startWeek) || continuedWeek || cfg?.startWeek || 1) - 1) % n) + 1;
+  const firstOptions = queue.filter((g) => g[0].id);
   const [loadAccepted, setLoadAccepted] = useState(false);
   const overloaded = byWeek(draft, n).some((g) => g.blocks.length > 6);
   const weekCount = Math.max(0, ...byWeek(draft, n).map((g) => sessionsOf(g.blocks).length));
@@ -1096,7 +1102,7 @@ export function WeeksSheet({ blocks, length, cfg, onApply, onClose, busy = false
         </>}
         sessions={queue.filter((g) => g[0].id).map((g) => ({ key: g[0].id, title: g.map((b) => b.title).join(' + ') }))} />
       : <section className="ws-blk"><h3 className="ws-blk__h">Дни</h3><DayDots value={days} onToggle={(d) => setDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b))} /><p className="ws-hint">{daysLine(days, 0)}</p></section>}
-    <FirstSessionPicker sessions={firstOptions.map((g) => ({ key: g[0].id, title: g.map((b) => b.title).join(' + ') }))} value={firstSessionId} onChange={setFirstSessionId} days={alternate ? beat.rhythmDays[0] || [] : days} />
+    <FirstSessionPicker sessions={firstOptions.map((g) => ({ key: g[0].id, week: Number(g[0].week) || 1, title: g.map((b) => b.title).join(' + ') }))} week={beat.rhythm.length ? null : targetWeek} value={firstSessionId} onChange={setFirstSessionId} days={alternate ? beat.rhythmDays[0] || [] : days} />
     <CycleBlock draft={draft} n={n} onLength={(v) => { setN(v); setDraft(withLength(draft, v)); }} onLoad={(w, load) => setDraft(withWeekLoad(draft, w, load))} />
     {overloaded && <label className="library__check"><input type="checkbox" checked={loadAccepted} onChange={(e) => setLoadAccepted(e.target.checked)} /><span>В одной неделе больше 6 тренировок. Я проверил и подтверждаю распределение.</span></label>}
     <DatesBlock startsOn={startsOn} endsOn={endsOn} onStart={setStartsOn} onEnd={setEndsOn} startLocked={!!(cfg && cfg.schedule === 1 && (cfg.history || []).length)}
