@@ -4,7 +4,7 @@ import { apiMutate, apiPublic } from '../api.js';
 import { haptic } from '../telegram.js';
 import { BackButton, Loading, ErrorState, Note, Search, plural } from '../ui.jsx';
 import { IconAlert, IconSend, IconCalendar, IconClock, IconDumbbell } from '../icons.jsx';
-import { WeekBlock, RuleBlock } from '../client/PlanWeeks.jsx';
+import { WeekBlock, RuleBlock, FirstSessionPicker } from '../client/PlanWeeks.jsx';
 import { dateKey } from '../program-timeline.js';
 import { monthLabelOf, parseMonth } from '../plan-weeks.js';
 import { monthName } from '../library.js';
@@ -160,6 +160,7 @@ function How({ template, client, onBack, onDone }) {
   const [days, setDays] = useState([]);
   const [beat, setBeat] = useState({ rhythm: [], rhythmDays: [], one: '' });
   const [firstPick, setFirstPick] = useState('');
+  const [firstSessionAt, setFirstSessionAt] = useState('');
   const [rule, setRule] = useState('');
   const [mode, setMode] = useState('replace');
   const [startWeek, setStartWeek] = useState('');
@@ -177,7 +178,7 @@ function How({ template, client, onBack, onDone }) {
   const month = adding && now ? now.month : monthPick || autoMonth;
   const info = useData('plan.assign.info', { clientRow: client.row, month, templateId: template.id, startsOn }, [client.row, month, template.id, startsOn]);
   const prev = info.data && info.data.month === month ? info.data.prev : null;
-  const plan = assignPlan({ template, clientRow: client.row, month, mode, startsOn, endsOn, days, beat, firstPick, startWeek, how, length, rule, prev });
+  const plan = assignPlan({ template, clientRow: client.row, month, mode, startsOn, endsOn, days, beat, firstSessionAt, firstPick, startWeek, how, length, rule, prev });
   const cal = assignCalendar(plan, { startsOn, endsOn });
   const who = client.self ? 'себе' : dativeName(client.name);
   const shownRule = rule || (prev && prev.rule) || 'client';
@@ -333,6 +334,7 @@ function How({ template, client, onBack, onDone }) {
             <WeekBlock beat={beat} setBeat={setBeat} days={days} setDays={setDays} count={plan.weekCount} sessions={sessions} />
           )}
 
+          {plan.weekly && <FirstSessionPicker sessions={sessions.filter((g) => beat.rhythm.length || (Number(plan.queue[g.key][0].week) || 1) === ((plan.chosenStart - 1) % plan.size) + 1)} value={firstSessionAt} onChange={setFirstSessionAt} days={plan.alternate ? beat.rhythmDays[0] || [] : days} />}
           {plan.weekly && <RuleBlock value={shownRule} onChange={setRule} />}
         </div>
       )}

@@ -150,3 +150,14 @@ test('календарь: буквы по названию, дни, «в люб�
   // Списком — календаря нет
   assert.deepEqual(assignCalendar(assignPlan({ template: flat, how: 'list', clientRow: 5, month: 'Ноябрь 2026', startsOn: '2026-11-23' }), { startsOn: '2026-11-23' }).weeks, []);
 });
+
+test('FT-835: выбор начала входит в назначение и календарный предпросмотр', () => {
+  const plan = assignPlan({ template: { id: 99, kind: 'program', weekLength: 1, blocks: [
+    { title: 'Функциональная', week: 1, exercises: ex },
+    { title: 'Силовая', week: 1, exercises: ex },
+  ] }, clientRow: 3, month: 'Декабрь 2026', startsOn: '2026-12-14', days: [1, 4], firstSessionAt: '1' });
+  assert.equal(plan.payload.weeks.firstSessionAt, 1);
+  assert.equal(plan.cfg.firstSessionId, plan.queue[1][0].id);
+  const cal = assignCalendar(plan, { startsOn: '2026-12-14' });
+  assert.ok(cal.weeks.length > 0);
+});

@@ -101,7 +101,7 @@ export const startText = (startsOn, today = dateKey()) => (startsOn === today ? 
  *   трогать), month (месяц истории); prev — plan.assign.info.prev
  */
 export function assignPlan({ template, clientRow, month, mode = 'replace', startsOn, endsOn = '', days = [], beat = { rhythm: [], rhythmDays: [], one: '' },
-  firstPick = '', startWeek = '', how = '', length = 2, rule = '', prev = null }) {
+  firstSessionAt = '', firstPick = '', startWeek = '', how = '', length = 2, rule = '', prev = null }) {
   const blocks = (template && template.blocks) || [];
   const weeks = Math.max(programLength(blocks), Number(template && template.weekLength) || 0);
   const howNow = how || defaultHow(blocks);
@@ -120,14 +120,16 @@ export function assignPlan({ template, clientRow, month, mode = 'replace', start
   const laidIds = laid.map((b, i) => ({ ...b, id: b.id || 'p' + i }));
   const queue = weekly ? sessionQueue(laidIds) : [];
   const oneId = beat.one !== '' && beat.one !== undefined && queue[beat.one] ? queue[beat.one][0].id : '';
+  const firstGroup = firstSessionAt !== '' ? queue[Number(firstSessionAt)] : null;
+  const firstValid = firstGroup && (beat.rhythm.length || (Number(firstGroup[0].week) || 1) === ((chosenStart - 1) % size) + 1);
   const weekCount = weekly ? sessionQueue(laid.filter((b) => (Number(b.week) || 1) === 1)).length : 0;
   const cfg = weekly ? {
-    schedule: 1, startsOn, endsOn, startWeek: chosenStart, length: size, days: alternate ? [] : days, firstWeek,
+    schedule: 1, firstSessionId: firstValid ? firstGroup[0].id : '', startsOn, endsOn, startWeek: chosenStart, length: size, days: alternate ? [] : days, firstWeek,
     ...(beat.rhythm.length ? { rhythm: beat.rhythm, ...(alternate ? { rhythmDays: beat.rhythmDays } : {}), ...(oneId ? { oneSession: oneId } : {}) } : {}),
   } : null;
   const payload = {
     clientRow, month, templateId: template.id, mode,
-    ...(weekly ? { effectiveOn: startsOn, weeks: { schedule: 1, startsOn, endsOn, effectiveOn: startsOn, length: size, days: alternate ? [] : days, firstWeek,
+    ...(weekly ? { effectiveOn: startsOn, weeks: { schedule: 1, ...(firstValid ? { firstSessionAt: Number(firstSessionAt) } : {}), startsOn, endsOn, effectiveOn: startsOn, length: size, days: alternate ? [] : days, firstWeek,
       rhythm: beat.rhythm, rhythmDays: alternate ? beat.rhythmDays.slice(0, beat.rhythm.length).map((d) => d || []) : [],
       ...(beat.one !== '' && beat.one !== undefined && oneId ? { oneSessionAt: beat.one } : {}),
       ...(rule ? { rule } : {}) } } : {}),

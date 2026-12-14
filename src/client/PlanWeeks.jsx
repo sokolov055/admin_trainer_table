@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { dateKey, nextMonday, programSize, addDays, WEEKDAY_SHORT, sessionsOf, sessionQueue as sessionQueueOf, MAX_RHYTHM } from '../program-timeline.js';
+import { dateKey, nextMonday, programSize, scheduledPlan, addDays, WEEKDAY_SHORT, sessionsOf, sessionQueue as sessionQueueOf, MAX_RHYTHM } from '../program-timeline.js';
 import { apiMutate } from '../api.js';
 import { Segmented, Sheet, Note } from '../ui.jsx';
 import { IconAlert, IconCheck, IconLink, IconPlus, IconMinus, IconPlay, IconClose } from '../icons.jsx';
@@ -1048,8 +1048,24 @@ export function RuleBlock({ value, onChange }) {
   );
 }
 
+export function FirstSessionPicker({ sessions, value, onChange, days = [] }) {
+  const at = sessions.findIndex((g) => String(g.key) === String(value));
+  const order = at > 0 ? [...sessions.slice(at), ...sessions.slice(0, at)] : sessions;
+  return <section className="ws-blk">
+    <fieldset className="ws-first"><legend className="field__label">С какой тренировки начинается цикл</legend>
+      {[{ key: '', title: 'По порядку программы' }, ...sessions].map((g) => <label className="library__check" key={g.key}>
+        <input type="radio" name="first-session" value={g.key} checked={String(at >= 0 ? value : '') === String(g.key)} onChange={() => onChange(String(g.key))} />
+        <span>{g.title}</span>
+      </label>)}
+    </fieldset>
+    {value && at < 0 && <p className="ws-hint" role="status">Выбранного занятия больше нет. Будет сохранён порядок программы.</p>}
+    <ol className="ws-hint ws-first-preview" aria-label="Предпросмотр порядка">{order.map((g, i) => <li key={g.key}>{WEEKDAY_SHORT[[...days].sort((a, b) => a - b)[i]] || 'В любой день'} — {g.title}</li>)}</ol>
+  </section>;
+}
+
 export function WeeksSheet({ blocks, length, cfg, onApply, onClose, busy = false, failure = '', visibility = null }) {
   const [draft, setDraft] = useState(blocks);
+  const [firstSessionId, setFirstSessionId] = useState(cfg && cfg.firstSessionId || '');
   const [n, setN] = useState(length);
   const [rule, setRule] = useState(cfg && cfg.rule || 'client');
   const [startsOn, setStartsOn] = useState(cfg && cfg.startsOn || dateKey());
@@ -1065,6 +1081,9 @@ export function WeeksSheet({ blocks, length, cfg, onApply, onClose, busy = false
   const [solo, setSolo] = useState((cfg && cfg.solo) || []);
   const alternate = beat.rhythm.length > 1;
   const queue = sessionQueueOf(draft);
+  const timeline = scheduledPlan({ blocks: draft, sessions: [], cfg: { ...cfg, startsOn: cfg?.startsOn || startsOn }, today: new Date(effectiveOn + 'T12:00:00') });
+  const targetWeek = Number(startWeek) || timeline.weeks[timeline.currentIndex]?.week || cfg?.startWeek || 1;
+  const firstOptions = queue.filter((g) => g[0].id && (beat.rhythm.length || (Number(g[0].week) || 1) === targetWeek));
   const [loadAccepted, setLoadAccepted] = useState(false);
   const overloaded = byWeek(draft, n).some((g) => g.blocks.length > 6);
   const weekCount = Math.max(0, ...byWeek(draft, n).map((g) => sessionsOf(g.blocks).length));
@@ -1077,6 +1096,7 @@ export function WeeksSheet({ blocks, length, cfg, onApply, onClose, busy = false
         </>}
         sessions={queue.filter((g) => g[0].id).map((g) => ({ key: g[0].id, title: g.map((b) => b.title).join(' + ') }))} />
       : <section className="ws-blk"><h3 className="ws-blk__h">Дни</h3><DayDots value={days} onToggle={(d) => setDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b))} /><p className="ws-hint">{daysLine(days, 0)}</p></section>}
+    <FirstSessionPicker sessions={firstOptions.map((g) => ({ key: g[0].id, title: g.map((b) => b.title).join(' + ') }))} value={firstSessionId} onChange={setFirstSessionId} days={alternate ? beat.rhythmDays[0] || [] : days} />
     <CycleBlock draft={draft} n={n} onLength={(v) => { setN(v); setDraft(withLength(draft, v)); }} onLoad={(w, load) => setDraft(withWeekLoad(draft, w, load))} />
     {overloaded && <label className="library__check"><input type="checkbox" checked={loadAccepted} onChange={(e) => setLoadAccepted(e.target.checked)} /><span>В одной неделе больше 6 тренировок. Я проверил и подтверждаю распределение.</span></label>}
     <DatesBlock startsOn={startsOn} endsOn={endsOn} onStart={setStartsOn} onEnd={setEndsOn} startLocked={!!(cfg && cfg.schedule === 1 && (cfg.history || []).length)}
@@ -1093,7 +1113,7 @@ export function WeeksSheet({ blocks, length, cfg, onApply, onClose, busy = false
           <Segmented items={[{ value: '', label: 'По порядку' }, ...Array.from({ length: n }, (_, k) => ({ value: String(k + 1), label: 'Н' + (k + 1) }))]} value={startWeek} label="С какой недели продолжить" onChange={(v) => { haptic(); setStartWeek(v); }} />
         </div>
       )}
-      <button className="button button--primary button--block" disabled={busy || !startsOn || !effectiveOn || (overloaded && !loadAccepted)} onClick={() => onApply({ blocks: draft, effectiveOn, weeks: { schedule: 1, startsOn, endsOn, length: n, rule, pauses, days: alternate ? [] : days, bySchedule: bySchedule ? 1 : 0, solo: solo.filter((id) => queue.some((g) => g[0].id === id)),
+      <button className="button button--primary button--block" disabled={busy || !startsOn || !effectiveOn || (overloaded && !loadAccepted)} onClick={() => onApply({ blocks: draft, effectiveOn, weeks: { schedule: 1, firstSessionId: firstOptions.some((g) => g[0].id === firstSessionId) ? firstSessionId : '', startsOn, endsOn, length: n, rule, pauses, days: alternate ? [] : days, bySchedule: bySchedule ? 1 : 0, solo: solo.filter((id) => queue.some((g) => g[0].id === id)),
         rhythm: beat.rhythm, rhythmDays: alternate ? beat.rhythmDays.slice(0, beat.rhythm.length).map((d) => d || []) : [], oneSession: alternate ? beat.one || '' : '',
         ...(startWeek ? { startWeek: Number(startWeek) } : {}) } })}>{busy ? 'Сохраняю…' : 'Сохранить'}</button>
     </div>

@@ -2322,6 +2322,8 @@ test('шаблон назначается клиенту, общий копир�
     await visible('.plib-cal__cell.is-s').first().waitFor({ timeout: 5000 });
     await tab.getByRole('radio', { name: 'По неделям' }).click();
     assert.ok((await visible('.plib-lgd').textContent()).includes('Тренировка 1'), 'календарь показывает тренировки');
+    await visible('.ws-first input:not([value=""])').last().check();
+    assert.equal(await visible('.ws-first input:not([value=""])').last().isChecked(), true, 'FT-835: выбрана первая тренировка цикла');
     await tab.getByRole('radio', { name: 'Доделать' }).click();
     await tab.getByRole('button', { name: /^Назначить .+ · / }).click();
     await assert.doesNotReject(tab.getByText('Назначено').waitFor({ timeout: 5000 }), 'шаблон назначен');

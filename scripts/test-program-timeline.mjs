@@ -278,3 +278,27 @@ test('«сам» на дне с записью (ручная правка нед
   assert.equal(daysOf(w).b, 4);
   assert.deepEqual(w.solo, []);
 });
+
+test('FT-835: постоянный выбор начала меняет будущие недели, сохраняет историю и перенос', () => {
+  const list = [{ id: 'functional', title: 'Функциональная', week: 1 }, { id: 'strength', title: 'Силовая', week: 1 }];
+  const previous = { schedule: 1, startsOn: '2026-11-30', length: 1, days: [1, 4], rule: 'skip' };
+  const settings = { ...previous, effectiveOn: '2026-12-07', firstSessionId: 'strength',
+    history: [{ from: previous.startsOn, blocks: list, settings: previous }] };
+  const plan = scheduledPlan({ blocks: list, sessions: [], month: 'Декабрь 2026', cfg: settings, today: new Date('2026-12-07T12:00:00') });
+  const ids = (week) => week.rows.map((r) => r.block.id);
+  assert.deepEqual(ids(plan.weeks.find((w) => w.start === '2026-11-30')), ['functional', 'strength']);
+  assert.deepEqual(ids(current(plan)), ['strength', 'functional']);
+  assert.deepEqual(current(plan).rows.map((r) => r.day), [1, 4]);
+  const fallback = at('2026-12-07', { ...previous, firstSessionId: 'removed' }, list);
+  assert.deepEqual(ids(current(fallback)), ['functional', 'strength']);
+  const edited = at('2026-12-07', { ...settings, weekEdits: { '2026-12-07': [{ id: 'functional', day: 4 }] } }, list);
+  assert.deepEqual(ids(current(edited)), ['functional']);
+});
+
+test('FT-835: ритм продолжает выбранную очередь после паузы', () => {
+  const list = ['a', 'b', 'c'].map((id) => ({ id, week: 1 }));
+  const settings = { schedule: 1, startsOn: '2026-11-30', length: 1, rhythm: [2], firstSessionId: 'b', rule: 'skip',
+    pauses: [{ from: '2026-12-07', to: '2026-12-13' }] };
+  assert.deepEqual(current(at('2026-11-30', settings, list)).rows.map((r) => r.block.id), ['b', 'c']);
+  assert.deepEqual(current(at('2026-12-14', settings, list)).rows.map((r) => r.block.id), ['a', 'b']);
+});

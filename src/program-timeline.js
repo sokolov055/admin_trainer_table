@@ -45,6 +45,12 @@ export function sessionQueue(blocks, withOnce = false) {
   return weeks.flatMap((w) => sessionsOf(list.filter((b) => (Number(b.week) || 1) === w)));
 }
 
+/** Постоянное начало очереди по ID первого блока занятия. */
+export function rotateSessions(groups, firstSessionId) {
+  const at = firstSessionId ? groups.findIndex((g) => g[0].id === firstSessionId) : -1;
+  return at > 0 ? [...groups.slice(at), ...groups.slice(0, at)] : groups;
+}
+
 /**
  * Первая неделя версии, начатой среди недели (решение владельца 13.11.2026):
  * 'days' — по дням программы, занятия прошедших дней пропускаются без
@@ -100,7 +106,7 @@ export const weekEditOf = (cfg, start) => {
  */
 export function rhythmWeek(blocks, settings, k) {
   const rhythm = cleanRhythm(settings.rhythm);
-  const all = sessionQueue(blocks);
+  const all = rotateSessions(sessionQueue(blocks), settings.firstSessionId);
   const fixed = settings.oneSession ? all.find((g) => g[0].id === settings.oneSession) : null;
   const queue = fixed ? all.filter((g) => g !== fixed) : all;
   const phase0 = Math.max(0, Math.floor(Number(settings.rhythmAt) || 0));
@@ -219,7 +225,7 @@ export function scheduledPlan({ blocks = [], sessions = [], month, cfg, today = 
     const debts = !paused && !expired && previous && previous.status !== 'paused'
       ? previous.rows.filter((r) => r.missed && decide(r) === 'redo') : [];
     const startDay = v.from || first;
-    const weekBlocks = !activeDays.length ? [] : beat ? beat.groups : v.blocks.filter((b) => !isOnce(b) && (Number(b.week) || 1) === week);
+    const weekBlocks = !activeDays.length ? [] : beat ? beat.groups : rotateSessions(sessionQueue(v.blocks.filter((b) => (Number(b.week) || 1) === week)), settings.firstSessionId);
     const laid = laidWeek(weekBlocks, {
       days: beat ? beat.days : settings.days, from, startDay: startDay > from && startDay <= end ? startDay : '',
       mode: FIRST_WEEK.includes(settings.firstWeek) ? settings.firstWeek : 'all', activeCount: activeDays.length,

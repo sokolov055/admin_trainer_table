@@ -17,7 +17,7 @@
 
 import { chatMock } from './chat/chat-mock.js';
 import { BUILTIN_IDS } from './setup-stickers-search.js';
-import { dateKey, nextMonday, versionAt, addDays, monday } from './program-timeline.js';
+import { dateKey, nextMonday, versionAt, addDays, monday, sessionQueue } from './program-timeline.js';
 import { withLength, monthWeeks } from './plan-weeks.js';
 import { RECIPES as RECIPES_DEMO, FOOD as FOOD_DEMO } from './nutrition/recipes.js';
 import { workoutMock } from './workout-mock.js';
@@ -2901,7 +2901,8 @@ const MOCK = {
     if (params.mode !== 'append') {
       PLAN_BLOCKS.length = 0;
       PLAN_BLOCKS.push(...blocks.map((b, i) => ({ ...b, id: b.id || demoBlockId(i), exercises: b.exercises.map((e) => ({ ...e })) })));
-      demoWeeks[params.month] = { rule: 'client', startWeek: Number(params.startWeek) || 1, choices: {}, ...(params.weeks || {}) };
+      demoWeeks[params.month] = { rule: 'client', startWeek: Number(params.startWeek) || 1, choices: {}, ...(params.weeks || {}),
+        firstSessionId: Number.isInteger(params.weeks?.firstSessionAt) ? sessionQueue(PLAN_BLOCKS)[params.weeks.firstSessionAt]?.[0].id || '' : '' };
       saveDemoProgram(params, PLAN_BLOCKS);
     }
     return { month: params.month, blocks };
