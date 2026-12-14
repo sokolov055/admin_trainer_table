@@ -15,7 +15,9 @@ test('FT-835: выбор, смена недели и повторное откр
         import {AssignForm} from './src/trainer/Library.jsx';
         import './src/styles.css';
         const multi = new URLSearchParams(location.search).has('multi');
-        const blocks = [
+        const continuous = new URLSearchParams(location.search).has('continuous');
+        const fresh = new URLSearchParams(location.search).has('fresh');
+        const blocks = continuous || fresh ? ['Верх','Низ','Верх','Низ'].map((title,i)=>({id:'b'+i,title,week:1,exercises:[]})) : [
           {id:'f',title:'Функциональная',week:1,exercises:[]},
           {id:'s',title:'Силовая',week:1,exercises:[]},
           ...(multi ? [{id:'u',title:'Верх',week:2,exercises:[]}] : [])
@@ -23,7 +25,8 @@ test('FT-835: выбор, смена недели и повторное откр
         function App() {
           const [cfg,setCfg] = React.useState({
             schedule:1,startsOn:'2026-12-14',length:multi?2:1,days:[1,4],
-            ...(multi ? {firstSessionId:'s',startWeek:1} : {})
+            ...(multi ? {firstSessionId:'s',startWeek:1} : {}),
+            ...(continuous ? {firstSessionId:'b1',oneSession:'b1',queueAt:1,rhythmAt:1,rhythm:[1,3],rhythmDays:[[4],[1,5,7]]} : {})
           });
           const [key,setKey] = React.useState(0);
           if (new URLSearchParams(location.search).has('assign')) {
@@ -38,7 +41,7 @@ test('FT-835: выбор, смена недели и повторное откр
           return <WeeksSheet key={key} blocks={blocks} length={cfg.length} cfg={cfg}
             onClose={()=>{}} onApply={value=>{
               window.saved=value;
-              setCfg({...cfg,...value.weeks,effectiveOn:value.effectiveOn});
+              setCfg({...value.weeks,effectiveOn:value.effectiveOn});
               setKey(key+1);
             }}/>;
         }
@@ -77,38 +80,53 @@ test('FT-835: выбор, смена недели и повторное откр
       page.on('pageerror', (error) => errors.push(String(error)));
       await page.goto(`http://127.0.0.1:${server.address().port}`);
       await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme);
-      await page.getByRole('radio', {name: 'Силовая', exact: true}).check();
-      assert.match(await page.getByRole('list', {name: 'Предпросмотр порядка'}).innerText(), /Пн — Силовая\s+Чт — Функциональная/);
+      await page.getByRole('radio', {name: /^Силовая/}).check();
+      assert.match(await page.getByLabel('Распределение по неделям').locator('.ws-rhythm-preview').first().innerText(), /Пн — Силовая\s+Чт — Функциональная/);
       await page.getByRole('button', {name: 'Сохранить', exact: true}).click();
       assert.equal(await page.evaluate(() => window.saved.weeks.firstSessionId), 's');
-      assert.equal(await page.getByRole('radio', {name: 'Силовая', exact: true}).isChecked(), true);
+      assert.equal(await page.getByRole('radio', {name: /^Силовая/}).isChecked(), true);
 
-      await page.goto(`http://127.0.0.1:${server.address().port}/?multi=1`);
+      await page.goto(`http://127.0.0.1:${server.address().port}/?continuous=1`);
       await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme);
-      await page.locator('.ws-when').click();
-      await page.getByRole('radio', {name: 'Н2', exact: true}).click();
-      assert.equal(await page.getByRole('radio', {name: 'Н1 · Силовая', exact: true}).isChecked(), true);
-      assert.match(await page.getByRole('list', {name: 'Предпросмотр порядка'}).innerText(), /Пн — Верх/);
-      assert.equal(await page.getByText(/Выбранного занятия больше нет/).count(), 0);
-      await page.getByRole('button', {name: 'Сохранить', exact: true}).click();
-      assert.equal(await page.evaluate(() => window.saved.weeks.firstSessionId), 's');
-      assert.equal(await page.getByRole('radio', {name: 'Н1 · Силовая', exact: true}).isChecked(), true);
-      assert.match(await page.getByRole('list', {name: 'Предпросмотр порядка'}).innerText(), /Пн — Верх/);
-      await page.getByRole('button', {name: 'Сохранить', exact: true}).click();
-      assert.equal(await page.evaluate(() => window.saved.weeks.firstSessionId), 's');
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      const weeks = page.getByLabel('Распределение по неделям').locator('.ws-rhythm-preview');
+      assert.deepEqual(await weeks.nth(0).locator('li').allTextContents(), ['Чт — Низ']);
+      assert.deepEqual(await weeks.nth(1).locator('li').allTextContents(), ['Пн — Верх','Пт — Низ','Вс — Верх']);
+      assert.deepEqual(await weeks.nth(2).locator('li').allTextContents(), ['Чт — Низ']);
+      assert.equal(await page.getByRole('radio', {name: 'Всегда одно', exact:true}).count(), 0);
+      await page.getByRole('button', {name:'Сохранить',exact:true}).click();
+      assert.equal(await page.evaluate(()=>window.saved.weeks.oneSession), '');
+      assert.equal(await page.evaluate(()=>window.saved.weeks.firstSessionId), 'b1');
+      assert.deepEqual(await weeks.nth(1).locator('li').allTextContents(), ['Пн — Верх','Пт — Низ','Вс — Верх']);
+      await page.getByRole('button', {name:'Больше занятий',exact:true}).click();
+      assert.deepEqual(await weeks.nth(0).locator('li').allTextContents(), ['Чт — Низ','В любой день — Верх']);
+      await page.getByRole('button', {name:'Меньше занятий',exact:true}).click();
+      assert.deepEqual(await weeks.nth(0).locator('li').allTextContents(), ['Чт — Низ']);
       assert.deepEqual(errors, []);
-      await page.locator('.ws-first').locator('..').screenshot({path: `../.agent-desk-attachments/ft835-review-${width}-${theme}.png`});
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await page.locator('.ws-first').locator('..').screenshot({path:`../.agent-desk-attachments/ft835-continuous-${width}-${theme}.png`});
+      await page.goto(`http://127.0.0.1:${server.address().port}/?fresh=1`);
+      await page.getByRole('radio',{name:'Низ · занятие 2',exact:true}).check();
+      for (let i=0;i<3;i++) await page.getByRole('button',{name:'Меньше занятий',exact:true}).click();
+      await page.getByRole('button',{name:/Чередовать$/}).click();
+      await page.getByRole('radio',{name:'2-я · 1',exact:true}).click();
+      for (let i=0;i<2;i++) await page.getByRole('button',{name:'Больше занятий',exact:true}).click();
+      const freshWeeks = page.getByLabel('Распределение по неделям').locator('.ws-rhythm-preview');
+      assert.deepEqual((await freshWeeks.nth(0).locator('li').allTextContents()).map(s=>s.split(' — ')[1]), ['Низ']);
+      assert.deepEqual((await freshWeeks.nth(1).locator('li').allTextContents()).map(s=>s.split(' — ')[1]), ['Верх','Низ','Верх']);
+      await page.getByRole('button',{name:'Сохранить',exact:true}).click();
+      assert.deepEqual(await page.evaluate(()=>window.saved.weeks.rhythm),[1,3]);
+      assert.equal(await page.evaluate(()=>window.saved.weeks.firstSessionId),'b1');
       await page.goto(`http://127.0.0.1:${server.address().port}/?assign=1`);
       await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme);
-      await page.getByRole('radio', {name: 'С 2-й', exact: true}).click();
-      await page.getByRole('radio', {name: 'Н2 · Верх', exact: true}).check();
-      await page.getByRole('radio', {name: 'С 1-й', exact: true}).click();
-      assert.equal(await page.getByRole('radio', {name: 'Н2 · Верх', exact: true}).isChecked(), true);
+      await page.getByRole('radio', {name: 'Верх · занятие 3', exact: true}).check();
+      await page.getByRole('button', {name:'Чередовать недели',exact:true}).click();
+      await page.getByRole('radiogroup', {name:'Занятий в неделю 2',exact:true}).getByRole('radio',{name:'3',exact:true}).click();
+      assert.equal(await page.getByRole('radio', {name: 'Верх · занятие 3', exact: true}).isChecked(), true);
       assert.equal(await page.getByText(/Выбранного занятия больше нет/).count(), 0);
       await page.getByRole('button', {name: 'Назначить программу', exact: true}).click();
       await page.waitForFunction(() => window.assigned === true);
       assert.equal(await page.evaluate(() => window.savedMutation.params.weeks.firstSessionAt), 2);
+      assert.deepEqual(await page.evaluate(() => window.savedMutation.params.weeks.rhythm), [2,3]);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await page.goto(`http://127.0.0.1:${server.address().port}/?deleted=1`);
       assert.equal(await page.getByText(/Выбранного занятия больше нет/).count(), 1);

@@ -158,12 +158,11 @@ function How({ template, client, onBack, onDone }) {
   const [startsOn, setStartsOn] = useState(defaultStart(today));
   const [len, setLen] = useState(0);
   const [days, setDays] = useState([]);
-  const [beat, setBeat] = useState({ rhythm: [], rhythmDays: [], one: '' });
+  const [beat, setBeat] = useState({ rhythm: [], rhythmDays: [] });
   const [firstPick, setFirstPick] = useState('');
   const [firstSessionAt, setFirstSessionAt] = useState('');
   const [rule, setRule] = useState('');
   const [mode, setMode] = useState('replace');
-  const [startWeek, setStartWeek] = useState('');
   const [how, setHow] = useState('');
   const [length, setLength] = useState(2);
   const [monthPick, setMonthPick] = useState('');
@@ -178,11 +177,11 @@ function How({ template, client, onBack, onDone }) {
   const month = adding && now ? now.month : monthPick || autoMonth;
   const info = useData('plan.assign.info', { clientRow: client.row, month, templateId: template.id, startsOn }, [client.row, month, template.id, startsOn]);
   const prev = info.data && info.data.month === month ? info.data.prev : null;
-  const plan = assignPlan({ template, clientRow: client.row, month, mode, startsOn, endsOn, days, beat, firstSessionAt, firstPick, startWeek, how, length, rule, prev });
+  const plan = assignPlan({ template, clientRow: client.row, month, mode, startsOn, endsOn, days, beat, firstSessionAt, firstPick, how, length, rule, prev });
   const cal = assignCalendar(plan, { startsOn, endsOn });
   const who = client.self ? 'себе' : dativeName(client.name);
   const shownRule = rule || (prev && prev.rule) || 'client';
-  const count = beat.rhythm.length ? beat.rhythm.join(' · ') : plan.weekCount;
+  const count = plan.beat.rhythm.join(' · ');
   const tiles = startTiles(today);
   const custom = !tiles.some((t) => t.value === startsOn);
   const startTxt = startText(startsOn, today);
@@ -225,21 +224,7 @@ function How({ template, client, onBack, onDone }) {
 
   let conf = null;
   if (status.kind === 'same' && plan.weeks > 1) {
-    const cont = plan.same;
-    conf = (
-      <div className="plib-conf">
-        <p>Сейчас у клиента <b>эта же программа</b>{now && now.week ? `, идёт ${now.week}-я неделя` : ''}.{cont ? '' : ' Начнётся с недели 1.'}</p>
-        {cont && (
-          <>
-            <div className="plib-cont" aria-hidden="true">
-              <em>дальше</em>
-              {[0, 1, 2, 3].map((k) => <i key={k}>{((plan.chosenStart - 1 + k) % plan.size) + 1}</i>)}
-            </div>
-            {seg([{ value: '', label: `Продолжить · ${plan.continueWeek}-я` }, { value: 1, label: 'Заново · 1-я' }], startWeek, setStartWeek, 'С какой недели')}
-          </>
-        )}
-      </div>
-    );
+    conf = <div className="plib-conf"><p>У клиента уже назначена эта программа. Начало очереди выберите ниже.</p></div>;
   } else if (status.kind === 'end' || status.kind === 'busy' || (status.kind === 'same' && now)) {
     conf = (
       <div className="plib-conf">
@@ -268,7 +253,7 @@ function How({ template, client, onBack, onDone }) {
         ) : plan.weekly ? (
           <>
             <p className="plib-cal__sum">{count}× в неделю · {startTxt} · {endTxt}</p>
-            <Calendar cal={cal} size={plan.size} rhythmShown={beat.rhythm.length > 0} />
+            <Calendar cal={cal} size={plan.size} rhythmShown={true} />
           </>
         ) : (
           <>
@@ -331,10 +316,10 @@ function How({ template, client, onBack, onDone }) {
           )}
 
           {plan.weekly && plan.queue.length > 0 && (
-            <WeekBlock beat={beat} setBeat={setBeat} days={days} setDays={setDays} count={plan.weekCount} sessions={sessions} />
+            <WeekBlock beat={plan.beat} setBeat={setBeat} days={days} setDays={setDays} count={plan.weekCount} />
           )}
 
-          {plan.weekly && <FirstSessionPicker sessions={sessions.map((g) => ({ ...g, week: Number(plan.queue[g.key][0].week) || 1 }))} week={beat.rhythm.length ? null : ((plan.chosenStart - 1) % plan.size) + 1} value={firstSessionAt} onChange={setFirstSessionAt} days={plan.alternate ? beat.rhythmDays[0] || [] : days} />}
+          {plan.weekly && <FirstSessionPicker sessions={sessions.map((g) => ({ ...g, week: Number(plan.queue[g.key][0].week) || 1 }))} week={plan.beat.rhythm.length ? null : ((plan.chosenStart - 1) % plan.size) + 1} value={firstSessionAt} onChange={setFirstSessionAt} rhythm={plan.beat.rhythm} rhythmDays={plan.beat.rhythmDays} days={plan.alternate ? beat.rhythmDays[0] || [] : days} />}
           {plan.weekly && <RuleBlock value={shownRule} onChange={setRule} />}
         </div>
       )}

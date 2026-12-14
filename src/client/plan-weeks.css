@@ -610,3 +610,6 @@ button.plan-weeks__kind { min-height: 36px; cursor: pointer; }
 .ws-first .library__check { min-height: 44px; }
 
 .ws-first-preview { list-style: none; padding: 0; text-align: left; }
+
+.ws-rhythm-preview { padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+.ws-rhythm-preview ol { margin: 8px 0 0; }

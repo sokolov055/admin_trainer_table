@@ -17,7 +17,7 @@
 
 import { chatMock } from './chat/chat-mock.js';
 import { BUILTIN_IDS } from './setup-stickers-search.js';
-import { dateKey, nextMonday, versionAt, addDays, monday, sessionQueue } from './program-timeline.js';
+import { dateKey, nextMonday, versionAt, addDays, monday, sessionQueue, scheduledPlan } from './program-timeline.js';
 import { withLength, monthWeeks } from './plan-weeks.js';
 import { RECIPES as RECIPES_DEMO, FOOD as FOOD_DEMO } from './nutrition/recipes.js';
 import { workoutMock } from './workout-mock.js';
@@ -455,7 +455,23 @@ function saveDemoProgram(params, blocks) {
       const { history, ...settings } = was;
       next.history = [...(history || []), { from: was.effectiveOn || was.startsOn, blocks: structuredClone(PLAN_BLOCKS), settings }];
     }
+    const timeline = scheduledPlan({blocks:PLAN_BLOCKS,sessions:[],month:params.month,cfg:was,today:new Date(from+'T12:00:00')});
+    const cycle = timeline.weeks[timeline.currentIndex];
+    if (cycle?.rhythm) {
+      next.queueAt = cycle.queueAt;
+      next.rhythmAt = cycle.phase;
+    }
     next.effectiveOn = from;
+  }
+  const patch = params.weeks || {};
+  const restart = ('firstSessionId' in patch && patch.firstSessionId !== (was.firstSessionId || ''))
+    || (was.oneSession && 'oneSession' in patch && !patch.oneSession);
+  if (restart) {
+    delete next.queueAt;
+    delete next.rhythmAt;
+  } else if ('rhythm' in patch && JSON.stringify(patch.rhythm) !== JSON.stringify(was.rhythm || [])) {
+    delete next.queueAt;
+    delete next.rhythmAt;
   }
   demoWeeks[params.month] = next;
   blocks.forEach((b, i) => { b.id ||= 'b' + String(i + 1).padStart(16, '0'); });

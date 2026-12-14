@@ -309,3 +309,11 @@ test('FT-835: лишняя запись продолжает многонеде�
     bookings: [14, 15, 16].map((day) => ({ id: day, at: '2026-12-' + day + 'T12:00:00Z' })) };
   assert.deepEqual(current(at('2026-12-14', settings, list)).layout.map((s) => s.id), ['b', 'a', 'c']);
 });
+
+test('FT-835: непрерывная программа Верх/Низ/Верх/Низ идёт со второго занятия по ритму 1/3', () => {
+  const list = ['Верх','Низ','Верх','Низ'].map((title,i) => ({id:'p'+i,title,week:1}));
+  const settings = {schedule:1,startsOn:'2026-12-21',length:1,firstSessionId:'p1',rhythm:[1,3],rhythmDays:[[4],[1,5,7]],rule:'skip'};
+  const plan = at('2026-12-21', settings, list);
+  assert.deepEqual(plan.weeks.slice(0,4).map(w=>w.layout.map(s=>s.id)), [['p1'],['p2','p3','p0'],['p1'],['p2','p3','p0']]);
+  assert.deepEqual(plan.weeks.slice(0,2).map(w=>w.rows.map(r=>r.day)), [[4],[1,5,7]]);
+});

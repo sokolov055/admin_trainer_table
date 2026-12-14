@@ -1,11 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { dateKey, nextMonday, programSize, scheduledPlan, addDays, WEEKDAY_SHORT, sessionsOf, sessionQueue as sessionQueueOf, MAX_RHYTHM } from '../program-timeline.js';
+import { dateKey, nextMonday, programSize, scheduledPlan, rhythmWeek, addDays, WEEKDAY_SHORT, sessionsOf, sessionQueue as sessionQueueOf, MAX_RHYTHM } from '../program-timeline.js';
 import { apiMutate } from '../api.js';
 import { Segmented, Sheet, Note } from '../ui.jsx';
 import { IconAlert, IconCheck, IconLink, IconPlus, IconMinus, IconPlay, IconClose } from '../icons.jsx';
 import { haptic } from '../telegram.js';
 import {
-  weekDates, weekLoad, LOAD_LABEL, PROGRAM_LENGTHS, programLength, weekOf, withLength, withWeekLoad, startWeekOf,
+  weekDates, weekLoad, LOAD_LABEL, PROGRAM_LENGTHS, programLength, weekOf, withLength, startWeekOf,
   byWeek, lengthHint, monthWeeks, parseMonth, monthLabelOf,
 } from '../plan-weeks.js';
 import { weekItems, spanTiny } from '../week-edits.js';
@@ -517,20 +517,15 @@ function DayLine({ week }) {
 }
 
 /**
- * Ритм (FT-788, макет program-week-mockup.html, раздел 2): сколько занятий
- * в неделю — одно число или чередование недель (3 · 1), у недель
- * чередования свои дни; неделя с одним занятием — дальше по очереди или
- * всегда одно и то же. value — { rhythm: [], rhythmDays: [[]], one: ключ
- * занятия или '' }; sessions — [{ key, title }] занятия программы по порядку;
- * count — занятий в неделе программы (для «Все»)
+ * Количество занятий по неделям задаёт ритм непрерывной очереди.
+ * value содержит rhythm и rhythmDays, seedDays задаёт дни первой недели.
  */
-export function RhythmPicker({ value, onChange, sessions = [], count = 0, seedDays = [] }) {
+export function RhythmPicker({ value, onChange, count = 0, seedDays = [] }) {
   const rhythm = value.rhythm || [];
   const days = value.rhythmDays || [];
   const alternate = rhythm.length > 1;
   const set = (patch) => onChange({ ...value, ...patch });
   const setAt = (i, n) => set({ rhythm: rhythm.map((x, k) => (k === i ? n : x)) });
-  const lightWeek = alternate && rhythm.includes(1) && rhythm.some((n) => n > 1);
   const counts = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ value: n, label: String(n) }));
   return (
     <div className="wk-rows__item">
@@ -541,7 +536,7 @@ export function RhythmPicker({ value, onChange, sessions = [], count = 0, seedDa
           value={rhythm[0] || 0}
           label="Занятий в неделю"
           track
-          onChange={(n) => { haptic(); set({ rhythm: n ? [n] : [], rhythmDays: [], one: '' }); }}
+          onChange={(n) => { haptic(); set({ rhythm: n ? [n] : [], rhythmDays: [] }); }}
         />
       )}
       {alternate && rhythm.map((n, i) => (
@@ -555,12 +550,8 @@ export function RhythmPicker({ value, onChange, sessions = [], count = 0, seedDa
         </div>
       ))}
       <div className="wk__row">
-        <button type="button" aria-pressed={!rhythm.length} className={'chip' + (!rhythm.length ? ' chip--active' : '')}
-          onClick={() => { haptic(); set({ rhythm: [], rhythmDays: [], one: '' }); }}>
-          Как в программе
-        </button>
         <button type="button" aria-pressed={alternate} className={'chip' + (alternate ? ' chip--active' : '')}
-          onClick={() => { haptic(); set(alternate ? { rhythm: [rhythm[0]], rhythmDays: [], one: '' } : { rhythm: [rhythm[0] || count || 3, 1], rhythmDays: [seedDays || [], []] }); }}>
+          onClick={() => { haptic(); set(alternate ? { rhythm: [rhythm[0]], rhythmDays: [] } : { rhythm: [rhythm[0] || count || 3, 1], rhythmDays: [seedDays || [], []] }); }}>
           Чередовать недели
         </button>
         {alternate && rhythm.length < MAX_RHYTHM && (
@@ -574,21 +565,7 @@ export function RhythmPicker({ value, onChange, sessions = [], count = 0, seedDa
             ? `Ритм ${rhythm.join(' · ')} — и так по кругу. Считаются занятия (дни прихода), очередь продолжается с того места, где клиент остановился. Дни недели можно не отмечать.`
             : `${rhythm[0]} в неделю. Занятия идут по кругу: на следующей неделе — с того места, где остановились.`}
       </span>
-      {lightWeek && sessions.length > 1 && (
-        <>
-          <strong>Неделя с одним занятием</strong>
-          <Segmented items={[{ value: 'next', label: 'Дальше по очереди' }, { value: 'one', label: 'Всегда одно' }]} value={value.one !== '' && value.one !== undefined ? 'one' : 'next'} label="Неделя с одним занятием"
-            onChange={(v) => { haptic(); set({ one: v === 'one' ? sessions[sessions.length - 1].key : '' }); }} />
-          {value.one !== '' && value.one !== undefined && (
-            <div className="chips chips--wrap" role="radiogroup" aria-label="Какое занятие">
-              {sessions.map((x) => (
-                <button key={x.key} type="button" role="radio" aria-checked={x.key === value.one} className={'chip' + (x.key === value.one ? ' chip--active' : '')} onClick={() => { haptic(); set({ one: x.key }); }}>{x.title}</button>
-              ))}
-            </div>
-          )}
-          {value.one !== '' && value.one !== undefined && <span>Это занятие — только в неделю с одним, в остальные недели его нет.</span>}
-        </>
-      )}
+
     </div>
   );
 }
@@ -709,8 +686,6 @@ export function ProgramDates({ startsOn, endsOn, onStart, onEnd, disabled = fals
  * ========================================================================== */
 
 const ruShort = (key) => (key ? new Date(key + 'T12:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '') : '');
-const LETTERS = ['А', 'Б', 'В', 'Г', 'Д', 'Е'];
-const LOAD_CYCLE = ['', 'light', 'heavy'];
 const RULE_TILES = [{ value: 'client', label: 'Клиент' }, { value: 'redo', label: 'Доделать' }, { value: 'skip', label: 'Дальше' }];
 const RULE_SHORT = { client: 'Клиент выберет: доделать или дальше', redo: 'Пропущенная встанет первой на следующей неделе', skip: 'Остаётся пропуском, идём дальше' };
 
@@ -839,7 +814,7 @@ function SoloPicker({ sessions, value, onChange }) {
  * число растёт; убавил число ниже числа дней — лишние дни снимаются.
  * Число, равное неделе программы, — это «как в программе» (rhythm: [])
  */
-export function WeekBlock({ beat, setBeat, days, setDays, count, sessions, source = null }) {
+export function WeekBlock({ beat, setBeat, days, setDays, count, source = null }) {
   const [ab, setAb] = useState(0);
   const rhythm = beat.rhythm || [];
   const rDays = beat.rhythmDays || [];
@@ -847,79 +822,38 @@ export function WeekBlock({ beat, setBeat, days, setDays, count, sessions, sourc
   const i = Math.min(ab, Math.max(0, rhythm.length - 1));
   const cur = alternate ? rhythm[i] : (rhythm[0] || count || 1);
   const curDays = alternate ? (rDays[i] || []) : days;
-  const plain = (n) => (count && n === count ? [] : [n]);
   const setCount = (n, nextDays = curDays) => {
     const v = Math.min(7, Math.max(1, n));
     const trimmed = nextDays.length > v ? [...nextDays].sort((a, b) => a - b).slice(0, v) : nextDays;
     if (alternate) setBeat({ ...beat, rhythm: rhythm.map((x, k) => (k === i ? v : x)), rhythmDays: rhythm.map((_, k) => (k === i ? trimmed : rDays[k] || [])) });
-    else { setBeat({ rhythm: plain(v), rhythmDays: [], one: '' }); setDays(trimmed); }
+    else { setBeat({ rhythm: [v], rhythmDays: [] }); setDays(trimmed); }
   };
   const toggle = (d) => {
     const next = curDays.includes(d) ? curDays.filter((x) => x !== d) : [...curDays, d].sort((a, b) => a - b);
     setCount(Math.max(cur, next.length), next);
   };
   const flip = () => {
-    if (alternate) { setBeat({ rhythm: plain(rhythm[0]), rhythmDays: [], one: '' }); setDays(rDays[0] || []); }
-    else { setBeat({ rhythm: [cur, 1], rhythmDays: [days, []], one: '' }); }
+    if (alternate) { setBeat({ rhythm: [rhythm[0]], rhythmDays: [] }); setDays(rDays[0] || []); }
+    else { setBeat({ rhythm: [cur, 1], rhythmDays: [days, []] }); }
     setAb(0);
   };
-  const lightWeek = alternate && rhythm.includes(1) && rhythm.some((n) => n > 1);
-  const oneOn = beat.one !== '' && beat.one !== undefined;
   return (
     <section className="ws-blk">
-      <h3 className="ws-blk__h">Неделя</h3>
+      <h3 className="ws-blk__h">Занятий по неделям</h3>
       {alternate && (
         <div className="ws-ab">
-          <Segmented items={rhythm.map((n, k) => ({ value: k, label: `${LETTERS[k]} · ${n}` }))} value={i} label="Неделя чередования" track onChange={(k) => { haptic(); setAb(k); }} />
+          <Segmented items={rhythm.map((n, k) => ({ value: k, label: `${k + 1}-я · ${n}` }))} value={i} label="Неделя чередования" track onChange={(k) => { haptic(); setAb(k); }} />
           {rhythm.length < MAX_RHYTHM && <button type="button" className="ws-mini" aria-label="Добавить неделю чередования" onClick={() => { haptic(); setBeat({ ...beat, rhythm: [...rhythm, rhythm[0]], rhythmDays: [...rhythm.map((_, k) => rDays[k] || []), []] }); setAb(rhythm.length); }}><IconPlus size={16} /></button>}
-          {rhythm.length > 2 && <button type="button" className="ws-mini" aria-label={`Убрать неделю ${LETTERS[i]}`} onClick={() => { haptic(); setBeat({ ...beat, rhythm: rhythm.filter((_, k) => k !== i), rhythmDays: rDays.filter((_, k) => k !== i) }); setAb(0); }}><IconMinus size={16} /></button>}
+          {rhythm.length > 2 && <button type="button" className="ws-mini" aria-label={`Убрать неделю ${i + 1}`} onClick={() => { haptic(); setBeat({ ...beat, rhythm: rhythm.filter((_, k) => k !== i), rhythmDays: rDays.filter((_, k) => k !== i) }); setAb(0); }}><IconMinus size={16} /></button>}
         </div>
       )}
-      <CountDial value={cur} onChange={(n) => setCount(n)} note={!alternate && !rhythm.length && count ? 'как в программе' : 'в неделю'} />
+      <CountDial value={cur} onChange={(n) => setCount(n)} note="в неделю" />
       <DayDots value={curDays} onToggle={toggle} />
       <p className="ws-hint">{daysLine(curDays, cur)}</p>
-      {lightWeek && sessions.length > 1 && rhythm[i] === 1 && (
-        <div className="ws-one">
-          <Segmented items={[{ value: 'next', label: 'По очереди' }, { value: 'one', label: 'Всегда одно' }]} value={oneOn ? 'one' : 'next'} label="Неделя с одним занятием"
-            onChange={(v) => { haptic(); setBeat({ ...beat, one: v === 'one' ? sessions[sessions.length - 1].key : '' }); }} />
-          {oneOn && (
-            <div className="chips chips--wrap" role="radiogroup" aria-label="Какое занятие">
-              {sessions.map((x) => (
-                <button key={x.key} type="button" role="radio" aria-checked={x.key === beat.one} className={'chip' + (x.key === beat.one ? ' chip--active' : '')} onClick={() => { haptic(); setBeat({ ...beat, one: x.key }); }}>{x.title}</button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
       <div className="ws-row ws-row--center">
         <button type="button" className={'ws-chip' + (alternate ? ' is-on' : '')} aria-pressed={alternate} onClick={() => { haptic(); flip(); }}>⇄ Чередовать</button>
       </div>
       {source}
-    </section>
-  );
-}
-
-/** «Цикл»: сколько разных недель и столбики нагрузки — нажатие меняет обычная → лёгкая → тяжёлая */
-function CycleBlock({ draft, n, onLength, onLoad }) {
-  const weeks = byWeek(draft, n);
-  return (
-    <section className="ws-blk">
-      <h3 className="ws-blk__h">Цикл <span>недель</span></h3>
-      <Segmented items={PROGRAM_LENGTHS.map((v) => ({ value: v, label: String(v) }))} value={n} label="Недель в программе" track onChange={(v) => { haptic(); onLength(v); }} />
-      <div className="ws-bars">
-        {weeks.map((g) => {
-          const load = weekLoad(draft, g.week) || '';
-          const label = (LOADS.find((l) => l.value === load) || LOADS[0]).label.toLowerCase();
-          return (
-            <button key={g.week} type="button" className={'ws-bar' + (load ? ' ws-bar--' + load : '')} aria-label={`Неделя ${g.week}: ${workouts(g.blocks.length)}, ${label}. Нажмите, чтобы сменить нагрузку`}
-              onClick={() => { haptic(); onLoad(g.week, LOAD_CYCLE[(LOAD_CYCLE.indexOf(load) + 1) % LOAD_CYCLE.length]); }}>
-              <i><b>{g.blocks.length}</b></i>
-              <small>Н{g.week}</small>
-            </button>
-          );
-        })}
-      </div>
-      <div className="ws-legend" aria-hidden="true"><span className="ws-legend--light">лёгкая</span><span>обычная</span><span className="ws-legend--heavy">тяжёлая</span></div>
     </section>
   );
 }
@@ -1048,7 +982,7 @@ export function RuleBlock({ value, onChange }) {
   );
 }
 
-export function FirstSessionPicker({ sessions, value, onChange, days = [], week = null }) {
+export function FirstSessionPicker({ sessions, value, onChange, days = [], week = null, rhythm = [], rhythmDays = [], queueAt = 0, rhythmAt = 0, showPreview = true }) {
   const at = sessions.findIndex((g) => String(g.key) === String(value));
   const selected = at >= 0 ? sessions[at] : null;
   const preview = week === null ? sessions : sessions.filter((g) => (Number(g.week) || 1) === week);
@@ -1057,71 +991,97 @@ export function FirstSessionPicker({ sessions, value, onChange, days = [], week 
   const severalWeeks = new Set(sessions.map((g) => Number(g.week) || 1)).size > 1;
   return <section className="ws-blk">
     <fieldset className="ws-first"><legend className="field__label">С какой тренировки начинается цикл</legend>
-      {[{ key: '', title: 'По порядку программы' }, ...sessions].map((g) => <label className="library__check" key={g.key}>
+      {[{ key: '', title: 'По порядку программы' }, ...sessions].map((g, i) => <label className="library__check" key={g.key}>
         <input type="radio" name="first-session" value={g.key} checked={String(at >= 0 ? value : '') === String(g.key)} onChange={() => onChange(String(g.key))} />
-        <span>{g.key !== '' && severalWeeks ? 'Н' + (Number(g.week) || 1) + ' · ' : ''}{g.title}</span>
+        <span>{g.key !== '' && week !== null && severalWeeks ? 'Н' + (Number(g.week) || 1) + ' · ' : ''}{g.title}{g.key !== '' && rhythm.length > 0 ? ' · занятие ' + i : ''}</span>
       </label>)}
     </fieldset>
     {value && at < 0 && <p className="ws-hint" role="status">Выбранного занятия больше нет. Будет сохранён порядок программы.</p>}
     {selected && week !== null && (Number(selected.week) || 1) !== week && <p className="ws-hint" role="status">Выбор «{selected.title}» сохранён для недели {Number(selected.week) || 1}. Предпросмотр показывает неделю {week}.</p>}
-    <ol className="ws-hint ws-first-preview" aria-label="Предпросмотр порядка">{order.map((g, i) => <li key={g.key}>{WEEKDAY_SHORT[[...days].sort((a, b) => a - b)[i]] || 'В любой день'} — {g.title}</li>)}</ol>
+    {showPreview && (rhythm.length > 0
+      ? <RhythmPreview sessions={sessions} value={value} rhythm={rhythm} rhythmDays={rhythmDays} days={days} queueAt={queueAt} rhythmAt={rhythmAt} />
+      : <ol className="ws-hint ws-first-preview" aria-label="Предпросмотр порядка">{order.map((g, i) => <li key={g.key}>{WEEKDAY_SHORT[[...days].sort((a, b) => a - b)[i]] || 'В любой день'} — {g.title}</li>)}</ol>)}
   </section>;
 }
 
+function RhythmPreview({ sessions, value, rhythm, rhythmDays, days, queueAt, rhythmAt }) {
+  const blocks = sessions.map((g) => ({ id: String(g.key), title: g.title, week: g.week || 1 }));
+  const settings = { firstSessionId: String(value), rhythm, rhythmDays, days, queueAt, rhythmAt };
+  return <div aria-label="Распределение по неделям">
+    <p className="ws-hint">Порядок программы продолжается по кругу.</p>
+    {Array.from({ length: 4 }, (_, k) => {
+      const next = rhythmWeek(blocks, settings, k);
+      return <div key={k} className="ws-rhythm-preview">
+        <strong>Неделя {k + 1}</strong>
+        <ol className="ws-first-preview">{next.groups.map((g, i) => <li key={i}>{WEEKDAY_SHORT[next.days[i]] || 'В любой день'} — {g[0].title}</li>)}</ol>
+      </div>;
+    })}
+  </div>;
+}
+
 export function WeeksSheet({ blocks, length, cfg, onApply, onClose, busy = false, failure = '', visibility = null }) {
-  const [draft, setDraft] = useState(blocks);
+  const draft = blocks;
   const [firstSessionId, setFirstSessionId] = useState(cfg && cfg.firstSessionId || '');
-  const [n, setN] = useState(length);
+  const n = length;
   const [rule, setRule] = useState(cfg && cfg.rule || 'client');
   const [startsOn, setStartsOn] = useState(cfg && cfg.startsOn || dateKey());
   const [endsOn, setEndsOn] = useState(cfg && cfg.endsOn || '');
-  const [startWeek, setStartWeek] = useState('');
   const [effectiveOn, setEffectiveOn] = useState(cfg && cfg.effectiveOn > dateKey() ? cfg.effectiveOn : nextMonday());
   const [pauses, setPauses] = useState(cfg && cfg.pauses || []);
   const [days, setDays] = useState(cfg && cfg.days || []);
-  // Ритм (FT-788): «всегда одно» занятие — по id его первой тренировки
-  const [beat, setBeat] = useState({ rhythm: cfg && cfg.rhythm || [], rhythmDays: cfg && cfg.rhythmDays || [], one: cfg && cfg.oneSession || '' });
+  // Новая настройка ритма продолжает общую очередь программы.
+  const initialCount = Math.max(1, Math.min(7, sessionQueueOf(blocks.filter((b) => (Number(b.week) || 1) === 1)).length));
+  const [beat, setBeat] = useState({ rhythm: cfg?.rhythm?.length ? cfg.rhythm : [initialCount], rhythmDays: cfg?.rhythmDays || [] });
   const [whenOpen, setWhenOpen] = useState(false);
   const [bySchedule, setBySchedule] = useState(!!(cfg && cfg.bySchedule));
   const [solo, setSolo] = useState((cfg && cfg.solo) || []);
   const alternate = beat.rhythm.length > 1;
   const queue = sessionQueueOf(draft);
   const timeline = scheduledPlan({ blocks, sessions: [], cfg: { ...cfg, startsOn: cfg?.startsOn || startsOn }, today: new Date(effectiveOn + 'T12:00:00') });
-  const continuedWeek = cfg?.rhythm?.length ? cfg.startWeek : timeline.weeks[timeline.currentIndex]?.week;
-  const targetWeek = (((Number(startWeek) || continuedWeek || cfg?.startWeek || 1) - 1) % n) + 1;
+  const cycle = timeline.weeks[timeline.currentIndex];
+  const savedFirstSessionId = queue.some((g) => g[0].id === firstSessionId) ? firstSessionId : '';
+  const restart = !!cfg?.oneSession || savedFirstSessionId !== (cfg?.firstSessionId || '')
+    || JSON.stringify(beat.rhythm) !== JSON.stringify(cfg?.rhythm || []);
+  const previewQueueAt = restart ? 0 : cycle?.queueAt || 0;
+  const previewRhythmAt = restart ? 0 : cycle?.phase || 0;
   const firstOptions = queue.filter((g) => g[0].id);
   const [loadAccepted, setLoadAccepted] = useState(false);
-  const overloaded = byWeek(draft, n).some((g) => g.blocks.length > 6);
+  const overloaded = beat.rhythm.some((count) => count > 6);
   const weekCount = Math.max(0, ...byWeek(draft, n).map((g) => sessionsOf(g.blocks).length));
+  const previewProps = {
+    sessions: firstOptions.map((g) => ({key:g[0].id,week:Number(g[0].week)||1,title:g.map((b)=>b.title).join(' + ')})),
+    value: firstSessionId, rhythm: beat.rhythm, rhythmDays: beat.rhythmDays,
+    days: alternate ? beat.rhythmDays[0] || [] : days,
+    queueAt: previewQueueAt, rhythmAt: previewRhythmAt,
+  };
   return <Sheet title="Программа" onClose={onClose} className="ws-sheet" action={visibility ? <VisibilityEye visibility={visibility} /> : null}><div className="ws">
+    <FirstSessionPicker {...previewProps} onChange={setFirstSessionId} showPreview={false} />
     {queue.length > 0
       ? <WeekBlock beat={beat} setBeat={setBeat} days={days} setDays={setDays} count={weekCount}
         source={<>
           <DaySource value={bySchedule} onChange={setBySchedule} />
           {bySchedule && <SoloPicker value={solo} onChange={setSolo} sessions={queue.filter((g) => g[0].id).map((g) => ({ key: g[0].id, title: g.map((b) => b.title).join(' + ') }))} />}
         </>}
-        sessions={queue.filter((g) => g[0].id).map((g) => ({ key: g[0].id, title: g.map((b) => b.title).join(' + ') }))} />
+        />
       : <section className="ws-blk"><h3 className="ws-blk__h">Дни</h3><DayDots value={days} onToggle={(d) => setDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b))} /><p className="ws-hint">{daysLine(days, 0)}</p></section>}
-    <FirstSessionPicker sessions={firstOptions.map((g) => ({ key: g[0].id, week: Number(g[0].week) || 1, title: g.map((b) => b.title).join(' + ') }))} week={beat.rhythm.length ? null : targetWeek} value={firstSessionId} onChange={setFirstSessionId} days={alternate ? beat.rhythmDays[0] || [] : days} />
-    <CycleBlock draft={draft} n={n} onLength={(v) => { setN(v); setDraft(withLength(draft, v)); }} onLoad={(w, load) => setDraft(withWeekLoad(draft, w, load))} />
+    <RhythmPreview {...previewProps} />
     {overloaded && <label className="library__check"><input type="checkbox" checked={loadAccepted} onChange={(e) => setLoadAccepted(e.target.checked)} /><span>В одной неделе больше 6 тренировок. Я проверил и подтверждаю распределение.</span></label>}
     <DatesBlock startsOn={startsOn} endsOn={endsOn} onStart={setStartsOn} onEnd={setEndsOn} startLocked={!!(cfg && cfg.schedule === 1 && (cfg.history || []).length)}
       pauses={pauses} onPauses={setPauses} onPauseFrom={setEffectiveOn} />
+    {Object.keys(cfg?.weekEdits || {}).some((start) => addDays(start, 6) >= effectiveOn) && <p className="ws-hint">В отдельных будущих неделях есть ручные изменения. Они применяются поверх этой очереди.</p>}
     <RuleBlock value={rule} onChange={setRule} />
     {failure && <Note tone="critical" icon={IconAlert}>{failure}</Note>}
     <div className="ws-foot">
       <button type="button" className="ws-chip ws-when" aria-expanded={whenOpen} onClick={() => { haptic(); setWhenOpen(!whenOpen); }}>
-        с {ruShort(effectiveOn)} · {startWeek ? `с недели ${startWeek}` : 'по порядку'} <span aria-hidden="true">▾</span>
+        с {ruShort(effectiveOn)} <span aria-hidden="true">▾</span>
       </button>
       {whenOpen && (
         <div className="ws-when__panel">
           <label className="field"><span className="field__label">Применить изменения с</span><input className="field__input" type="date" min={dateKey()} value={effectiveOn} onChange={(e) => setEffectiveOn(e.target.value)} /></label>
-          <Segmented items={[{ value: '', label: 'По порядку' }, ...Array.from({ length: n }, (_, k) => ({ value: String(k + 1), label: 'Н' + (k + 1) }))]} value={startWeek} label="С какой недели продолжить" onChange={(v) => { haptic(); setStartWeek(v); }} />
         </div>
       )}
-      <button className="button button--primary button--block" disabled={busy || !startsOn || !effectiveOn || (overloaded && !loadAccepted)} onClick={() => onApply({ blocks: draft, effectiveOn, weeks: { schedule: 1, firstSessionId: firstOptions.some((g) => g[0].id === firstSessionId) ? firstSessionId : '', startsOn, endsOn, length: n, rule, pauses, days: alternate ? [] : days, bySchedule: bySchedule ? 1 : 0, solo: solo.filter((id) => queue.some((g) => g[0].id === id)),
-        rhythm: beat.rhythm, rhythmDays: alternate ? beat.rhythmDays.slice(0, beat.rhythm.length).map((d) => d || []) : [], oneSession: alternate ? beat.one || '' : '',
-        ...(startWeek ? { startWeek: Number(startWeek) } : {}) } })}>{busy ? 'Сохраняю…' : 'Сохранить'}</button>
+      <button className="button button--primary button--block" disabled={busy || !startsOn || !effectiveOn || (overloaded && !loadAccepted)} onClick={() => onApply({ blocks: draft, effectiveOn, weeks: { schedule: 1, firstSessionId: savedFirstSessionId, startsOn, endsOn, length: n, rule, pauses, days: alternate ? [] : days, bySchedule: bySchedule ? 1 : 0, solo: solo.filter((id) => queue.some((g) => g[0].id === id)),
+        rhythm: beat.rhythm, rhythmDays: alternate ? beat.rhythmDays.slice(0, beat.rhythm.length).map((d) => d || []) : [], oneSession: '' } })}>{busy ? 'Сохраняю…' : 'Сохранить'}</button>
     </div>
   </div></Sheet>;
 }

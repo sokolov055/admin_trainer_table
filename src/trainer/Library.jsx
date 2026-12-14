@@ -29,7 +29,7 @@ import { IconAlert, IconCheck, IconTrash } from '../icons.jsx';
 import { usePendingDelete } from '../pendingDelete.jsx';
 import { MachineForm } from './MachinesEditor.jsx';
 import { programLength, monthWeeks, parseMonth, monthLabelOf, defaultHow, assignPreview, workoutsOf } from '../plan-weeks.js';
-import { dateKey, nextMonday, scheduledPlan, WEEKDAY_SHORT, sessionQueue } from '../program-timeline.js';
+import { dateKey, nextMonday, scheduledPlan, WEEKDAY_SHORT, sessionQueue, rhythmWeek } from '../program-timeline.js';
 import { WeekPreview, ProgramDates, DayPicker, FirstWeekPicker, firstWeekDefault, weekdayOf, RhythmPicker, sessionRows } from '../client/PlanWeeks.jsx';
 import { TEMPLATE_GOALS } from '../client/programs-model.js';
 
@@ -340,10 +340,9 @@ export function AssignForm({ template, clientRow, clientName = '', defaultMonth,
   const [days, setDays] = useState([]);
   const [firstSessionAt, setFirstSessionAt] = useState('');
   const [firstPick, setFirstPick] = useState(''); // '' — по умолчанию: по дням, если они есть, иначе по порядку
-  // Ритм (FT-788): занятий в неделю или чередование; one — номер занятия «всегда одно»
-  const [beat, setBeat] = useState({ rhythm: [], rhythmDays: [], one: '' });
+  // Количество занятий по неделям задаёт непрерывный ритм.
+  const [beatInput, setBeat] = useState({ rhythm: [], rhythmDays: [] });
   const [loadAccepted, setLoadAccepted] = useState(false);
-  const [startWeek, setStartWeek] = useState(''); // '' — само (сервер: продолжить или с первой)
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
 
@@ -360,7 +359,7 @@ export function AssignForm({ template, clientRow, clientName = '', defaultMonth,
   const prev = facts && facts.prev;
   const same = !!(prev && prev.same);
   const continueWeek = same ? prev.continueWeek : 1;
-  const chosenStart = startWeek === '' ? continueWeek : Number(startWeek);
+  const chosenStart = continueWeek;
   const replacing = mode === 'replace';
   const legacyPreview = replacing
     ? assignPreview(weeks ? { blocks, month: label, startWeek: chosenStart } : { blocks, month: label, how: howNow, length })
@@ -368,6 +367,8 @@ export function AssignForm({ template, clientRow, clientName = '', defaultMonth,
   const weekly = replacing && (weeks > 0 || howNow !== 'list');
   const laid = weekly ? (weeks ? blocks : blocks.map((b, i) => ({ ...b, week: howNow === 'cycle' ? 1 : Math.min(length, Math.ceil((i + 1) * length / blocks.length)) }))) : [];
   const size = weeks || (howNow === 'cycle' ? 1 : length);
+  const defaultCount = sessionQueue(laid.filter((b) => (Number(b.week) || 1) === 1)).length;
+  const beat = { ...beatInput, rhythm: beatInput.rhythm.length ? beatInput.rhythm : [Math.max(1, Math.min(7, defaultCount))] };
   const alternate = beat.rhythm.length > 1;
   // У недель чередования свои дни; первая неделя считается по дням первой недели ритма
   const weekDays = alternate ? (beat.rhythmDays[0] || []) : days;
@@ -378,11 +379,11 @@ export function AssignForm({ template, clientRow, clientName = '', defaultMonth,
   const queue = weekly ? sessionQueue(laidIds) : [];
   const firstGroup = firstSessionAt !== '' ? queue[Number(firstSessionAt)] : null;
   const firstValid = !!firstGroup;
-  const oneId = beat.one !== '' && queue[beat.one] ? queue[beat.one][0].id : '';
-  const startWeekBlocks = !weekly ? [] : beat.rhythm.length
-    ? Array.from({ length: Math.min(beat.rhythm[0], queue.length) }, (_, i) => queue[i]).flat()
-    : laid.filter((b) => (Number(b.week) || 1) === (((chosenStart - 1) % size) + 1));
-  const rhythmCfg = beat.rhythm.length ? { rhythm: beat.rhythm, ...(alternate ? { rhythmDays: beat.rhythmDays } : {}), ...(oneId ? { oneSession: oneId } : {}) } : {};
+  const startWeekBlocks = weekly ? rhythmWeek(laidIds, {
+    rhythm:beat.rhythm, rhythmDays:beat.rhythmDays, days,
+    firstSessionId:firstValid ? firstGroup[0].id : '',
+  }, 0).groups.flat() : [];
+  const rhythmCfg = beat.rhythm.length ? { rhythm: beat.rhythm, ...(alternate ? { rhythmDays: beat.rhythmDays } : {}) } : {};
   const preview = weekly ? scheduledPlan({ blocks: laidIds, sessions: [], month: label, cfg: { schedule: 1, startsOn, endsOn, startWeek: chosenStart, length: size, firstSessionId: firstValid ? firstGroup[0].id : '', days: alternate ? [] : days, firstWeek, ...rhythmCfg }, today: new Date(startsOn + 'T12:00:00') }).weeks.slice(0, 4)
     .map((w) => ({ ...w, titles: sessionRows(w.rows).map((g) => { const r = g[0]; return (r.day ? WEEKDAY_SHORT[r.day] + ' ' : '') + g.map((x) => x.block.title).join(' + ') + (r.shifted ? (r.required > 1 ? ' ×2 (одна — с прошлой недели)' : ' (с прошлой недели)') : ''); }) })) : legacyPreview;
   const heavy = weekly && preview.some((w) => w.need > 6);
@@ -394,7 +395,7 @@ export function AssignForm({ template, clientRow, clientName = '', defaultMonth,
       await apiMutate('plan.fromTemplate', {
         clientRow, month: label, templateId: template.id, mode,
         ...(weekly ? { effectiveOn: startsOn, weeks: { schedule: 1, ...(firstValid ? { firstSessionAt: Number(firstSessionAt) } : {}), startsOn, endsOn, effectiveOn: startsOn, length: size, days: alternate ? [] : days, firstWeek,
-          rhythm: beat.rhythm, rhythmDays: alternate ? beat.rhythmDays.slice(0, beat.rhythm.length).map((d) => d || []) : [], ...(beat.one !== '' && oneId ? { oneSessionAt: beat.one } : {}) } } : {}),
+          rhythm: beat.rhythm, rhythmDays: alternate ? beat.rhythmDays.slice(0, beat.rhythm.length).map((d) => d || []) : [] } } : {}),
         ...(replacing && !weeks ? { how: howNow, ...(howNow === 'split' ? { length } : {}) } : {}),
         ...(weekly ? { startWeek: chosenStart } : {}),
       });
@@ -406,18 +407,6 @@ export function AssignForm({ template, clientRow, clientName = '', defaultMonth,
       setBusy(false);
     }
   };
-
-  // Линия недель: прошлый месяц и этот — какая неделя программы в каком цикле
-  const timeline = same && weeks > 1 && cycles.length ? (
-    <div className="wk-tl" aria-hidden="true">
-      <em>{prev.month.split(' ')[0].slice(0, 3).toLowerCase()}</em>
-      {Array.from({ length: prev.cycles }, (_, i) => ((prev.startWeek - 1 + i) % prev.length) + 1).map((w, i) => (
-        <i key={'p' + i} className={i === prev.cycles - 1 ? 'is-on' : ''}>{w}</i>
-      ))}
-      <em>{monthWord.slice(0, 3).toLowerCase()}</em>
-      {cycles.map((_, i) => <i key={'n' + i} className="is-next">{((chosenStart - 1 + i) % weeks) + 1}</i>)}
-    </div>
-  ) : null;
 
   return (
     <div className="library__form wk-rows">
@@ -476,27 +465,6 @@ export function AssignForm({ template, clientRow, clientName = '', defaultMonth,
         </div>
       )}
 
-      {replacing && weeks > 1 && (
-        <div className="wk-rows__item">
-          <strong>С какой недели начнёт</strong>
-          <span>
-            {same
-              ? `${prev.month.split(' ')[0]}: у клиента эта же программа, кончается на неделе ${((prev.startWeek - 1 + prev.cycles - 1) % prev.length) + 1} — ${monthWord.toLowerCase()} продолжит с недели ${continueWeek}.`
-              : 'Новая для клиента программа — с первой недели.'}
-          </span>
-          {timeline}
-          <Segmented
-            items={same
-              ? [{ value: '', label: `Продолжить · с ${continueWeek}-й` }, { value: 1, label: 'Заново · с 1-й' }]
-              : Array.from({ length: weeks }, (_, i) => ({ value: i === 0 ? '' : i + 1, label: `С ${i + 1}-й` }))}
-            value={startWeek}
-            onChange={(v) => { haptic(); setStartWeek(v); }}
-            label="С какой недели начнёт"
-            track
-          />
-        </div>
-      )}
-
       {weekly && (
         <div className="wk-rows__item">
           <strong>Начало</strong>
@@ -510,8 +478,7 @@ export function AssignForm({ template, clientRow, clientName = '', defaultMonth,
       )}
       {weekly && <ProgramDates startsOn={startsOn} endsOn={endsOn} onStart={setStartsInput} onEnd={setEndsOn} />}
       {weekly && queue.length > 0 && (
-        <RhythmPicker value={beat} onChange={setBeat} seedDays={days} count={sessionQueue(laid.filter((b) => (Number(b.week) || 1) === 1)).length}
-          sessions={queue.map((g, i) => ({ key: i, title: g.map((b) => b.title).join(' + ') }))} />
+        <RhythmPicker value={beat} onChange={setBeat} seedDays={days} count={sessionQueue(laid.filter((b) => (Number(b.week) || 1) === 1)).length} />
       )}
       {weekly && !alternate && (
         <div className="wk-rows__item">
@@ -520,7 +487,7 @@ export function AssignForm({ template, clientRow, clientName = '', defaultMonth,
           <span>{days.length ? `Занятия недели встают на эти дни по порядку${(beat.rhythm[0] || sessionQueue(startWeekBlocks).length) > days.length ? '; лишние — в любой день' : ''}. День — подсказка клиенту: сделал в другой — засчитано.` : 'Можно не указывать: тогда клиент занимается в любые дни недели.'}</span>
         </div>
       )}
-      {weekly && <FirstSessionPicker sessions={queue.map((g, i) => ({ key: i, title: g.map((b) => b.title).join(' + '), week: Number(g[0].week) || 1 }))} week={beat.rhythm.length ? null : ((chosenStart - 1) % size) + 1} value={firstSessionAt} onChange={setFirstSessionAt} days={weekDays} />}
+      {weekly && <FirstSessionPicker sessions={queue.map((g, i) => ({ key: i, title: g.map((b) => b.title).join(' + '), week: Number(g[0].week) || 1 }))} week={beat.rhythm.length ? null : ((chosenStart - 1) % size) + 1} value={firstSessionAt} onChange={setFirstSessionAt} rhythm={beat.rhythm} rhythmDays={beat.rhythmDays} days={weekDays} />}
       {midWeek && startWeekBlocks.length > 0 && <FirstWeekPicker startsOn={startsOn} days={weekDays} blocks={startWeekBlocks} value={firstWeek} onChange={setFirstPick} />}
       {weekly && <p className="small">{beat.rhythm.length ? (alternate ? `Ритм ${beat.rhythm.join(' · ')} по кругу.` : `${beat.rhythm[0]} в неделю, по кругу.`) : `${size} ${size === 1 ? 'неделя' : 'недели'} по кругу.`} {endsOn ? `До ${endsOn.split('-').reverse().join('.')}.` : 'До замены тренером, без ежемесячного назначения.'} Неполная неделя начала — без оценки пропусков.</p>}
       {heavy && <label className="library__check"><input type="checkbox" checked={loadAccepted} onChange={(e) => setLoadAccepted(e.target.checked)} /><span>В одной неделе больше 6 тренировок. Я проверил распределение и подтверждаю его.</span></label>}

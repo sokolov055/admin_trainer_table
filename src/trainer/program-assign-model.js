@@ -96,11 +96,11 @@ export const startText = (startsOn, today = dateKey()) => (startsOn === today ? 
  * Что уйдёт серверу и всё, что форме нужно показать. На входе — шаблон
  * (blocks, weekLength, kind) и выбор тренера:
  *   mode 'replace' | 'append', startsOn, endsOn, days, beat { rhythm,
- *   rhythmDays, one — номер занятия в очереди }, firstPick, startWeek
+ *   rhythmDays }, firstPick, startWeek
  *   ('' — продолжить само), how/length (шаблон без недель), rule ('' — не
  *   трогать), month (месяц истории); prev — plan.assign.info.prev
  */
-export function assignPlan({ template, clientRow, month, mode = 'replace', startsOn, endsOn = '', days = [], beat = { rhythm: [], rhythmDays: [], one: '' },
+export function assignPlan({ template, clientRow, month, mode = 'replace', startsOn, endsOn = '', days = [], beat = { rhythm: [], rhythmDays: [] },
   firstSessionAt = '', firstPick = '', startWeek = '', how = '', length = 2, rule = '', prev = null }) {
   const blocks = (template && template.blocks) || [];
   const weeks = Math.max(programLength(blocks), Number(template && template.weekLength) || 0);
@@ -112,6 +112,8 @@ export function assignPlan({ template, clientRow, month, mode = 'replace', start
   const weekly = replacing && (weeks > 0 || howNow !== 'list');
   const laid = weekly ? (weeks ? blocks : blocks.map((b, i) => ({ ...b, week: howNow === 'cycle' ? 1 : Math.min(length, Math.ceil((i + 1) * length / blocks.length)) }))) : [];
   const size = weeks || (howNow === 'cycle' ? 1 : length);
+  const weekCount = weekly ? sessionQueue(laid.filter((b) => (Number(b.week) || 1) === 1)).length : 0;
+  beat = { ...beat, rhythm: beat.rhythm.length ? beat.rhythm : [Math.max(1, Math.min(7, weekCount))] };
   const alternate = beat.rhythm.length > 1;
   const weekDays = alternate ? (beat.rhythmDays[0] || []) : days;
   const firstWeek = firstPick === 'days' && !weekDays.length ? firstWeekDefault(weekDays) : firstPick || firstWeekDefault(weekDays);
@@ -119,24 +121,21 @@ export function assignPlan({ template, clientRow, month, mode = 'replace', start
   // Тренировкам шаблона нет id — для раскладки временные
   const laidIds = laid.map((b, i) => ({ ...b, id: b.id || 'p' + i }));
   const queue = weekly ? sessionQueue(laidIds) : [];
-  const oneId = beat.one !== '' && beat.one !== undefined && queue[beat.one] ? queue[beat.one][0].id : '';
   const firstGroup = firstSessionAt !== '' ? queue[Number(firstSessionAt)] : null;
   const firstValid = !!firstGroup;
-  const weekCount = weekly ? sessionQueue(laid.filter((b) => (Number(b.week) || 1) === 1)).length : 0;
   const cfg = weekly ? {
     schedule: 1, firstSessionId: firstValid ? firstGroup[0].id : '', startsOn, endsOn, startWeek: chosenStart, length: size, days: alternate ? [] : days, firstWeek,
-    ...(beat.rhythm.length ? { rhythm: beat.rhythm, ...(alternate ? { rhythmDays: beat.rhythmDays } : {}), ...(oneId ? { oneSession: oneId } : {}) } : {}),
+    ...(beat.rhythm.length ? { rhythm: beat.rhythm, ...(alternate ? { rhythmDays: beat.rhythmDays } : {}) } : {}),
   } : null;
   const payload = {
     clientRow, month, templateId: template.id, mode,
     ...(weekly ? { effectiveOn: startsOn, weeks: { schedule: 1, ...(firstValid ? { firstSessionAt: Number(firstSessionAt) } : {}), startsOn, endsOn, effectiveOn: startsOn, length: size, days: alternate ? [] : days, firstWeek,
       rhythm: beat.rhythm, rhythmDays: alternate ? beat.rhythmDays.slice(0, beat.rhythm.length).map((d) => d || []) : [],
-      ...(beat.one !== '' && beat.one !== undefined && oneId ? { oneSessionAt: beat.one } : {}),
       ...(rule ? { rule } : {}) } } : {}),
     ...(replacing && !weeks ? { how: howNow, ...(howNow === 'split' ? { length } : {}) } : {}),
     ...(weekly ? { startWeek: chosenStart } : {}),
   };
-  return { weeks, howNow, same, continueWeek, chosenStart, replacing, weekly, laid: laidIds, size, alternate, firstWeek, midWeek, queue, weekCount, cfg, payload };
+  return { beat, weeks, howNow, same, continueWeek, chosenStart, replacing, weekly, laid: laidIds, size, alternate, firstWeek, midWeek, queue, weekCount, cfg, payload };
 }
 
 export const CAL_LETTERS = 'АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЭЮЯ'.split('');

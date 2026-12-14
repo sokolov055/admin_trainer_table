@@ -38,7 +38,7 @@ function oldPayload({ template, clientRow, month, mode, startsOn, endsOn, days, 
   return {
     clientRow, month, templateId: template.id, mode,
     ...(weekly ? { effectiveOn: startsOn, weeks: { schedule: 1, startsOn, endsOn, effectiveOn: startsOn, length: size, days: alternate ? [] : days, firstWeek,
-      rhythm: beat.rhythm, rhythmDays: alternate ? beat.rhythmDays.slice(0, beat.rhythm.length).map((d) => d || []) : [], ...(beat.one !== '' && oneId ? { oneSessionAt: beat.one } : {}) } } : {}),
+      rhythm: beat.rhythm.length ? beat.rhythm : [Math.max(1, Math.min(7, queue.filter((g) => (Number(g[0].week) || 1) === 1).length))], rhythmDays: alternate ? beat.rhythmDays.slice(0, beat.rhythm.length).map((d) => d || []) : [], ...(beat.one !== '' && oneId ? { oneSessionAt: beat.one } : {}) } } : {}),
     ...(replacing && !weeks ? { how: howNow, ...(howNow === 'split' ? { length } : {}) } : {}),
     ...(weekly ? { startWeek: chosenStart } : {}),
   };
@@ -89,12 +89,12 @@ test('даты: плитки, конец по неделям, месяц ист�
   assert.equal(dayDate('2026-11-22'), 'вс 22 ноя');
 });
 
-test('серверу уходит то же, что слала прежняя форма', () => {
+test('назначение сохраняет прежние поля и явно задаёт количество занятий', () => {
   const base = { clientRow: 5, month: 'Ноябрь 2026', mode: 'replace', startsOn: '2026-11-23', endsOn: '', days: [], beat: { rhythm: [], rhythmDays: [], one: '' }, firstPick: '', startWeek: '', how: '', length: 2, prev: null };
   const cases = [
     { ...base, template: weekly },
     { ...base, template: weekly, startsOn: '2026-11-18', days: [1, 3, 5], firstPick: 'order', endsOn: '2026-12-20' },
-    { ...base, template: weekly, beat: { rhythm: [3, 1], rhythmDays: [[1, 3, 5], []], one: 2 } },
+    { ...base, template: weekly, beat: { rhythm: [3, 1], rhythmDays: [[1, 3, 5], []], one: '' } },
     { ...base, template: weekly, beat: { rhythm: [2], rhythmDays: [], one: '' }, days: [2, 4] },
     { ...base, template: weekly, prev: { same: true, continueWeek: 2 } },
     { ...base, template: weekly, prev: { same: true, continueWeek: 2 }, startWeek: 1 },
@@ -121,7 +121,7 @@ test('календарь: буквы по названию, дни, «в люб�
   const row = (w) => w.cells.map((c) => c.s.map((s) => s.letter).join('') || '·').join('');
   assert.equal(row(cal.weeks[0]), 'А·Б·В··');
   assert.equal(row(cal.weeks[1]), 'А·Г·В··', 'неделя 2 — Верх без кардио');
-  assert.deepEqual(cal.weeks.map((w) => [w.week, w.load]), [[1, ''], [2, 'heavy'], [1, ''], [2, 'heavy']]);
+  assert.deepEqual(cal.weeks.map((w) => [w.week, w.load]), [[1, ''], [1, ''], [1, ''], [1, '']]);
   assert.ok(cal.weeks.every((w) => w.cells.every((c) => !c.before)));
 
   // Без дней — всё в «любой день»
@@ -172,4 +172,14 @@ test('FT-835 review #3: смена стартовой недели и ритма
   assert.equal(changed.cfg.firstSessionId, selected.cfg.firstSessionId);
   const rhythm = assignPlan({ ...input, startWeek: '1', beat: { rhythm: [2, 1], rhythmDays: [], one: '' } });
   assert.equal(rhythm.payload.weeks.firstSessionAt, 3);
+});
+
+
+test('FT-835: назначение сохраняет непрерывную очередь и игнорирует прежнее исключение занятия', () => {
+  const template = { id: 99, kind: 'program', weekLength: 1, blocks: ['Верх','Низ','Верх','Низ'].map((title) => ({title,week:1,exercises:ex})) };
+  const plan = assignPlan({template,clientRow:3,month:'Декабрь 2026',startsOn:'2026-12-21',
+    firstSessionAt:'1',beat:{rhythm:[1,3],rhythmDays:[[4],[1,5,7]],one:1}});
+  assert.equal(plan.payload.weeks.oneSessionAt, undefined);
+  assert.equal(plan.cfg.oneSession, undefined);
+  assert.equal(plan.payload.weeks.firstSessionAt, 1);
 });
