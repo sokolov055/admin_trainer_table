@@ -5,6 +5,8 @@ import { clearToken, getToken, onTokenChange } from './session.js';
 import { readLoginTicket } from './auth-transfer.js';
 import { readInviteToken, removeInviteToken } from './invites.js';
 import { readAccessToken, removeAccessToken } from './access.js';
+import { liveOwner, liveState } from './native-activity.js';
+import { liveWorkoutLink } from './live-workout-link.js';
 import { Loading, ErrorState } from './ui.jsx';
 import { InstallHint, TransferLoginScreen } from './AuthTransfer.jsx';
 import AppHint from './AppHint.jsx';
@@ -17,6 +19,8 @@ import { refreshThemes } from './remote-themes.js';
 import { setStandardLook } from './palettes.js';
 import { refreshGamePacks } from './remote-games.js';
 import { refreshStickers } from './remote-stickers.js';
+
+const LiveWorkoutPage = lazyPage(() => import('./Workout.jsx'));
 
 // Кабинеты и экраны входа — по требованию (lazy.js): клиенту не нужен
 // кабинет тренера, вошедшему — экраны входа
@@ -77,6 +81,16 @@ import { CareerProvider } from './CareerSession.jsx';
  */
 export default function App() {
   const [state, setState] = useState({ loading: true, me: null, error: null });
+  const [liveLink, setLiveLink] = useState(null);
+  useEffect(() => {
+    if (!state.me || !new URL(window.location.href).searchParams.has('liveWorkout')) return undefined;
+    let alive = true;
+    liveState().then(owner => {
+      if (alive) setLiveLink(liveWorkoutLink(window.location.href, owner || liveOwner(), state.me.role));
+    }).catch(error => console.error('Не удалось открыть тренировку с плашки', error));
+    return () => { alive = false; };
+  }, [state.me]);
+
   const [loginTicket, setLoginTicket] = useState(readLoginTicket);
   const [inviteToken, setInviteToken] = useState(readInviteToken);
   const [accessToken, setAccessToken] = useState(readAccessToken);
@@ -286,7 +300,12 @@ export default function App() {
     <BliniSessionProvider>
     <CareerProvider key={[me.identityType, me.chatId, me.email, me.member].join(':')} id={[me.identityType, me.chatId || me.email || '', me.member || ''].join(':')} sync={games && !me.member}>
       <Deferred fallback={waitingPage}>
-        {me.role === 'trainer' ? <TrainerApp me={me} />
+        {liveLink ? <LiveWorkoutPage clientRow={liveLink.clientRow} launch={liveLink.launch} onClose={() => {
+          setLiveLink(null);
+          const url = new URL(window.location.href);
+          for (const key of ['liveWorkout', 'exercise', 'who']) url.searchParams.delete(key);
+          window.history.replaceState(null, '', url.href);
+        }} /> : me.role === 'trainer' ? <TrainerApp me={me} />
           : me.role === 'candidate' ? <CandidateApp me={me} onApproved={load} />
             : <ClientApp me={me} />}
       </Deferred>

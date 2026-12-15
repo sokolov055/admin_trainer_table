@@ -11,6 +11,9 @@
  * Модуль WorkoutActivity есть только в сборке приложения с плашкой. В
  * старой сборке, на Android и в браузере всё здесь молча ничего не делает.
  */
+import { offlineAccount } from './offline-account.js';
+import { getToken } from './session.js';
+import { currentApiUrl } from './apiConfig.js';
 import { bridge, isNativeApp, plugin } from './native-bridge.js';
 import { trackOf, byTime, volumeOf, setText as trackSetText } from './exercise-track.js';
 import { closeSets, resultIssue, withSet, withWarmup } from './workout-model.js';
@@ -275,12 +278,13 @@ export function showWorkoutActivity(record, clientRow, { coach = false } = {}) {
   const la = activity();
   const payload = activityPayload(record, { coach });
   if (!la || !payload) return Promise.resolve(false);
-  const sig = JSON.stringify(payload);
+  const auth = { liveToken: getToken(), liveAccount: offlineAccount(), liveAPI: currentApiUrl() };
+  const sig = JSON.stringify({ payload, clientRow: clientRow || 0, auth });
   if (sig === last) return Promise.resolve(true);
   last = sig;
   shown = payload.sessionId;
   try { localStorage.setItem(LIVE_KEY, JSON.stringify({ sessionId: shown, clientRow: clientRow || 0 })); } catch (_) {}
-  return la.update(payload).then((r) => !!(r && r.shown)).catch(() => { last = ''; return false; });
+  return la.update({ ...payload, clientRow: clientRow || 0, ...auth }).then((r) => !!(r && r.shown)).catch(() => { last = ''; return false; });
 }
 
 /**

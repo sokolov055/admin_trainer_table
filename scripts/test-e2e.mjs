@@ -3259,3 +3259,35 @@ test('FT-841: список меню, свои блюда, фильтры и по
     }
   }
 });
+
+test('FT-825: плашка открывает своё занятие на текущем упражнении, номер клиента из URL игнорируется', async () => {
+  for (const role of ['trainer', 'client']) {
+    const context = await browser.newContext({ viewport: VIEWPORT, locale: 'ru-RU', hasTouch: true, isMobile: true });
+    try {
+      const phone = await context.newPage();
+      const errors = [];
+      phone.on('pageerror', error => errors.push(String(error)));
+      const workout = fromPlan({ title: 'Переход с плашки', exercises: Array.from({ length: 12 }, (_, i) => ({ name: 'Упражнение номер ' + (i + 1), sets: '3', reps: '8', weight: '60' })) }, 'Декабрь 2026');
+      workout.revision = 1;
+      const focus = workout.exercises[10].id;
+      await phone.addInitScript(({ workout, focus }) => {
+        localStorage.setItem('auth_token_v1', 'demo-session');
+        localStorage.setItem('workout_demo_server:3', JSON.stringify([workout]));
+        localStorage.setItem('fittrack_live_v1', JSON.stringify({ sessionId: workout.id, clientRow: 3 }));
+        window.__liveScroll = [];
+        const scroll = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (...args) {
+          window.__liveScroll.push(this.dataset.anchor || this.dataset.unit || '');
+          return scroll.apply(this, args);
+        };
+      }, { workout, focus });
+      await phone.goto(origin + '/?mockRole=' + role + '&liveWorkout=' + workout.id + '&exercise=' + focus + '&clientRow=999');
+      const section = phone.locator('[data-unit="' + focus + '"]');
+      await section.waitFor();
+      await phone.waitForFunction(id => window.__liveScroll.includes(id), focus);
+      assert.ok(await section.getByRole('button', { name: 'Норм', exact: true }).count(), 'нужное упражнение раскрыто');
+      await phone.screenshot({ path: '/tmp/ft825-link-' + role + '.png', fullPage: true });
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  }
+});

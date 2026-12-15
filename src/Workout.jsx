@@ -830,6 +830,24 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
   const [, setFocusPick] = useState('');
   // Упражнения, раскрытые руками (15.11.2026: свёрнуто всё, кроме текущего)
   const [opened, setOpened] = useState(() => new Set());
+  const liveFocusDone = useRef(false);
+  useEffect(() => {
+    const id = launch && launch.focusExercise;
+    if (!ready || !record || !id || liveFocusDone.current) return undefined;
+    const ex = record.session.exercises.find(item => item.id === id);
+    if (!ex) return undefined;
+    lastMarked.current = id;
+    setOpened(previous => new Set([...previous, id]));
+    const timer = setTimeout(() => {
+      const target = [...document.querySelectorAll('[data-anchor], [data-unit]')].find(node => node.dataset.anchor === id || (ex.supersetGroup && node.dataset.unit === 'g' + ex.supersetGroup));
+      if (target) {
+        liveFocusDone.current = true;
+        target.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      }
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [ready, record, launch]);
+
   const restStartOf = (until) => {
     if (restStart.current.until === until && restStart.current.start) return restStart.current.start;
     return until - ((state.current && state.current.session.restSeconds) || 90) * 1000;
