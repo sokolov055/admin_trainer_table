@@ -56,6 +56,7 @@ export function exerciseList(s) {
     // Суперсет — на часах одним блоком с кругами внутри
     group: ex.supersetGroup || '',
     sets: ex.sets.slice(0, 20).map((x) => x.state || 'pending'),
+    sids: ex.sets.slice(0, 20).map((x) => x.sid || ''),
     who: ex.sets.slice(0, 20).map((x) => x.who || ''),
     // Вес и повторы подходов — правка подхода с часов; у веса помощи — помощь
     weights: ex.sets.slice(0, 20).map((x) => String((isAssisted(ex) ? x.assist : x.weight) || '')),
@@ -202,6 +203,7 @@ export function setQueue(s) {
     const key = assist ? 'assist' : 'weight';
     return {
       exerciseId: ex.id || '',
+      sid: set.sid,
       who: set.who || '',
       exercise: ex.name,
       detail: [set.who || '', (trackOf(ex).kind === 'cardio' ? 'Отрезок ' : 'Подход ') + n + ' из ' + own.length
@@ -350,11 +352,12 @@ export function applyActions(session, actions, platform = '', now = Date.now()) 
       // свой (own): оценки его больше не двигают
       s = { ...s, exercises: s.exercises.map((ex) => {
         if (!mine(ex, a)) return ex;
-        const first = ex.sets.find((set) => set.state === 'pending' && whose(set, a));
+        const first = a.sid ? ex.sets.find(set => set.sid === a.sid && set.state === 'pending' && whose(set, a))
+          : ex.sets.find((set) => set.state === 'pending' && whose(set, a));
         if (!first) return ex;
         const key = loadKey(ex);
         const was = String(first[key] || '');
-        return { ...ex, sets: ex.sets.map((set) => set.state === 'pending' && whose(set, a) && (set === first || String(set[key] || '') === was)
+        return { ...ex, sets: ex.sets.map((set) => set.state === 'pending' && whose(set, a) && ex.sets.indexOf(set) >= ex.sets.indexOf(first) && (set === first || String(set[key] || '') === was)
           // Подсказка прежнего веса («−1 кг · после …») с ним уже не про
           // этот подход (FT-754)
           ? { ...omitSuggest(set), [key]: String(a.value), own: true } : set) };
@@ -375,8 +378,8 @@ export function applyActions(session, actions, platform = '', now = Date.now()) 
         // отмечались 1-й и 3-й. Номер за первым неотмеченным или за концом —
         // значит, первый неотмеченный
         const first = own.find((set) => set.state === 'pending');
-        let target = index >= 0 ? own[index] : first;
-        if (index >= 0 && (!target || (target.state === 'pending' && own.indexOf(first) < index))) target = first;
+        let target = a.sid ? own.find(x => x.sid === a.sid) : index >= 0 ? own[index] : first;
+        if (!a.sid && index >= 0 && (!target || (target.state === 'pending' && own.indexOf(first) < index))) target = first;
         if (!target || target.state !== 'pending') return ex;
         marked = true;
         const next = { ...ex, sets: ex.sets.map((set) => set !== target ? set
@@ -415,7 +418,8 @@ export function applyActions(session, actions, platform = '', now = Date.now()) 
       if (index >= 0 && (reps !== null || weight !== null || effort)) {
         s = { ...s, exercises: s.exercises.map((ex) => {
           if (!mine(ex, a)) return ex;
-          const target = ex.sets.filter((set) => whose(set, a))[index];
+          const own = ex.sets.filter((set) => whose(set, a));
+          const target = a.sid ? own.find(x => x.sid === a.sid) : own[index];
           if (!target) return ex;
           const next = { ...ex, sets: ex.sets.map((set) => set !== target ? set
             : { ...(weight !== null ? omitSuggest(set) : set), ...(weight !== null ? { [loadKey(ex)]: weight, own: true } : {}), ...(reps !== null ? { reps } : {}) }) };
@@ -426,7 +430,15 @@ export function applyActions(session, actions, platform = '', now = Date.now()) 
       // Подход с часов тренера (FT-533): warmup — разминочный перед
       // рабочими, иначе — в конец, как последний. Суперсет и пара — нет
       s = { ...s, exercises: s.exercises.map((ex) => (!mine(ex, a) || ex.supersetGroup ? ex
-        : a.warmup ? withWarmup(ex) : withSet(ex))) };
+        : (() => {
+          if (a.sid && (!/^[A-Za-z0-9_-]{4,40}$/.test(a.sid) || ex.sets.some(x => x.sid === a.sid))) return ex;
+          const next = a.warmup ? withWarmup(ex) : withSet(ex);
+          if (a.sid && next.sets.length > ex.sets.length) {
+            const at = a.warmup ? next.sets.findIndex((x,i) => x !== ex.sets[i]) : next.sets.length - 1;
+            return { ...next, sets: next.sets.map((x,i) => i === at ? { ...x, sid: a.sid } : x) };
+          }
+          return next;
+        })())) };
     } else if (a.kind === 'move') {
       // Перетащили в списке на часах. Упражнение — на место index; суперсет
       // (a.group) — целиком: его упражнения подряд, первое — на место index

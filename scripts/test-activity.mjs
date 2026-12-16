@@ -385,3 +385,23 @@ test('FT-753: подход без повторов — часам needReps; по
   const timed = record({ exercises: [{ id: 'e2', name: 'Планка', track: { kind: 'timed' }, sets: [set('pending', '', '')] }] }).session;
   assert.equal(la.setQueue(timed)[0].needReps, undefined);
 });
+
+test('FT-850: sid сохраняет адрес правки после вставки разминки', () => {
+  const s = record({ exercises: [{ id: 'bench', name: 'Жим', sets: [
+    set('pending', '60', '8', { sid: 'work-first' }), set('pending', '60', '8', { sid: 'work-second' }),
+  ] }] }).session;
+  assert.equal(la.setQueue(s)[0].sid, 'work-first');
+  assert.deepEqual(la.exerciseList(s)[0].sids, ['work-first', 'work-second']);
+  const add = { kind: 'addSet', sessionId: s.id, exerciseId: 'bench', warmup: true, sid: 'warm-first' };
+  let next = la.applyActions(s, [add, add]);
+  next = la.applyActions(next, [{ kind: 'setEdit', sessionId: s.id, exerciseId: 'bench', who: '', setIndex: 0, sid: 'work-first', reps: '13' }]);
+  assert.equal(next.exercises[0].sets.length, 3);
+  assert.equal(next.exercises[0].sets[0].sid, 'warm-first');
+  assert.equal(next.exercises[0].sets.find(x => x.sid === 'work-first').reps, '13');
+  next = la.applyActions(next, [{ kind: 'weight', sessionId: s.id, exerciseId: 'bench', who: '', sid: 'work-first', value: '72.5' }]);
+  assert.notEqual(next.exercises[0].sets[0].weight, '72.5');
+  assert.equal(next.exercises[0].sets[1].weight, '72.5');
+  const done = { kind: 'done', sessionId: s.id, exerciseId: 'bench', who: '', setIndex: 0, sid: 'work-first' };
+  next = la.applyActions(next, [done, done]);
+  assert.deepEqual(next.exercises[0].sets.map(x => x.state), ['pending', 'done', 'pending']);
+});
