@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { mediaRequest } from './chat-media.js';
 import { Wave, Ring, Glyph, stamp } from './ClipGraphics.jsx';
 
-export function ChatClip({ file, base }) {
+export function ChatClip({ file, base, localFile }) {
   const round = file.kind === 'round',
     ref = useRef(null);
   const [opened, open] = useState(false),
@@ -27,7 +27,8 @@ export function ChatClip({ file, base }) {
     const request = new AbortController();
     let object;
     fail('');
-    mediaRequest('GET', file.id, base, { signal: request.signal })
+    const source = localFile ? Promise.resolve(localFile) : mediaRequest('GET', file.id, base, { signal: request.signal });
+    source
       .then((blob) => {
         if (!request.signal.aborted) {
           object = URL.createObjectURL(blob);
@@ -42,7 +43,7 @@ export function ChatClip({ file, base }) {
       if (object) URL.revokeObjectURL(object);
       url('');
     };
-  }, [load, attempt, file.id, base]);
+  }, [load, attempt, file.id, base, localFile]);
   function stop() {
     const v = ref.current;
     v.pause();

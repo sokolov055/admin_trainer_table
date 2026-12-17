@@ -14,6 +14,7 @@ test('FT-586: загрузка, повтор, очередь после reload, 
  export async function apiOnce(action,p={}) {
   if(action==='chat.send') {
    localStorage.setItem('media:sent',JSON.stringify(p));
+   while(localStorage.getItem('media:hold'))await new Promise(resolve=>setTimeout(resolve,30));
    if(localStorage.getItem('media:offline'))throw Object.assign(new Error('Нет связи'),{code:408});
    const message={id:Date.now(),from:'me',text:p.text,localId:p.localId,at:new Date().toISOString(),attachment:p.attachmentId?{id:p.attachmentId,name:'фото.png',kind:p.text.startsWith('Кружок')?'round':p.text.startsWith('Голосовое')?'voice':'photo',size:68,type:'image/png'}:undefined};
    localStorage.setItem('media:history',JSON.stringify([message]));return {message};
@@ -52,10 +53,15 @@ test('FT-586: загрузка, повтор, очередь после reload, 
   await page.getByLabel('Фото и видео',{exact:true}).setInputFiles({name:'фото.png',mimeType:'image/png',buffer:png});
   await page.locator('.chat-media-composer img').waitFor();await page.locator('.chat-media-composer').getByRole('button',{name:'Отправить',exact:true}).click();
   await page.getByText('Сервер занят. Повторите отправку.',{exact:true}).waitFor();
-  await page.evaluate(()=>localStorage.setItem('media:offline','1'));await page.locator('.chat-media-composer').getByRole('button',{name:'Отправить',exact:true}).click();
+  await page.evaluate(()=>{localStorage.setItem('media:offline','1');localStorage.setItem('media:hold','1')});await page.locator('.chat-media-composer').getByRole('button',{name:'Отправить',exact:true}).click();
   await page.waitForFunction(()=>localStorage.getItem('media:sent'));assert.equal(uploads,2);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('media:sent')).attachmentId),fid);
   await page.waitForFunction(()=>Object.keys(localStorage).some(k=>k.startsWith('fit:chat-outbox:')&&JSON.parse(localStorage.getItem(k))[0]?.attachmentId));
+  await page.locator('.chat-bubble:has(.chat-tick--pending) .chat-media img').waitFor();
+  await page.evaluate(()=>localStorage.removeItem('media:hold'));
+  await page.locator('.chat-bubble:has(.chat-tick--failed) .chat-media img').waitFor();
+  await page.getByText('Не отправлено · Повторить',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('fit:chat-outbox:') && localStorage[k].includes('localFile'))),false);
   await page.evaluate(()=>localStorage.removeItem('media:offline'));await page.reload();
   await page.waitForFunction(()=>!Object.keys(localStorage).some(k=>k.startsWith('fit:chat-outbox:')));
   await page.locator('.chat-media button').click();await page.locator('.chat-media img').waitFor();assert.equal(await page.locator('.chat-media a[download]').count(),1);

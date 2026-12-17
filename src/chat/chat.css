@@ -368,8 +368,6 @@
 .chat-empty-tab { text-align: center; padding: var(--space-6) var(--space-4); color: var(--text-muted); display: flex; flex-direction: column; gap: var(--space-1); }
 .chat-empty-tab strong { color: var(--text); font-size: var(--text-md); font-weight: 600; }
 
-/* 💬 у клиента — вплотную к ☰ справа (вариант А, владелец 20.11.2026):
-   шапка раскладывает элементы по ширине, auto-отступ прижимает кнопку к меню */
 .chat-card { margin: var(--space-3) 0 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 
 /* Счётчик на вкладке таб-бара */
@@ -388,6 +386,19 @@
   line-height: 17px;
   font-variant-numeric: tabular-nums;
 }
+
+/* В открытом листе счётчик переходит с плюса на самолётик. */
+.quick-tile__icon { position: relative; }
+.tabbar__action > .tabbar__badge, .quick-tile__icon > .tabbar__badge {
+  top: -2px;
+  left: auto;
+  right: 0;
+  background: var(--critical);
+  color: white;
+  box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+}
+.quick-tile__icon > .tabbar__badge { right: -12px; top: -5px; }
 
 /* «Управление → Жалобы» */
 .chat-report { margin-bottom: var(--space-2); }

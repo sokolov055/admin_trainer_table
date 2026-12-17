@@ -103,7 +103,7 @@ function Bubble({ base, msg, peer, tail, tick, flash, selecting, selected, onSel
       >
         {msg.attachment && !msg.deleted && <>
           {!msg.pending && !msg.failed && <button type="button" className="chat-media__menu" aria-label="Действия с вложением" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onMenu(msg);}}><IconMore /></button>}
-          {!msg.pending && !msg.failed && <ChatAttachment file={msg.attachment} base={base} />}
+          <ChatAttachment file={msg.attachment} base={base} localFile={msg.localFile} />
         </>}
         {msg.forwarded && <span className="chat-bubble__fwd">Переслано от {msg.forwarded}</span>}
         {msg.reply && (
@@ -498,9 +498,9 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
     } catch (e) { setNote(e.message || 'Не получилось отправить.'); }
   };
 
-  const queueAttachment = async (file) => {
+  const queueAttachment = async (file, localFile) => {
         if (!live.current.alive || session.current !== getToken()) throw new Error('Вход изменился. Откройте чат заново.');
-        const item = { localId: newLocalId(), from: 'me', text: file.name || 'Вложение', at: new Date().toISOString(), pending: true, attachmentId: file.id, attachment: file };
+        const item = { localId: newLocalId(), from: 'me', text: file.name || 'Вложение', at: new Date().toISOString(), pending: true, attachmentId: file.id, attachment: file, localFile };
         const next = outboxLatest.current.concat(item);
         if (!saveOutbox(id, next)) throw new Error('Не удалось сохранить очередь на устройстве. Освободите место и повторите.');
         setOutbox(next); deliver(item);

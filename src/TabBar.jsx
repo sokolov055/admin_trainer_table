@@ -78,7 +78,7 @@ export default function TabBar({ tabs, active, onSelect, action = null }) {
           <button
             type="button"
             className={'tabbar__action' + (hint && onTab ? ' tabbar__action--hint' : '')}
-            aria-label={action.label}
+            aria-label={action.badge ? `${action.label}, непрочитанных в чате: ${action.badge}` : action.label}
             aria-haspopup="dialog"
             aria-expanded={!!action.open}
             onClick={(e) => { hop(e.currentTarget); action.onClick(e); }}
@@ -88,6 +88,7 @@ export default function TabBar({ tabs, active, onSelect, action = null }) {
               <span className="tabbar__action-glyph"><IconPlus size={26} strokeWidth={2.4} /></span>
               <ThemeMascot className="tabbar__mascot" size={72} tall={1.15} />
             </span>
+            {action.badge > 0 && <span className="tabbar__badge" aria-hidden="true">{action.badge > 99 ? '99+' : action.badge}</span>}
           </button>
           <div className="tabbar__group">{tabs.slice(half).map(item)}</div>
         </>

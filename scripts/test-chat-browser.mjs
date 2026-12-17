@@ -36,7 +36,12 @@ test('FT-586: черновик, восстановленная очередь и
     await page.reload();
     await page.locator('.chat-card').waitFor();
     assert.equal(await page.locator('.chat-entry').count(), 0);
+    for (const tab of ['Тренировки', 'Прогресс']) {
+      await page.locator('.tabbar').getByText(tab,{exact:true}).click();
+      assert.equal(await page.locator('.tabbar__action .tabbar__badge').innerText(), '1');
+    }
     await page.locator('.tabbar__action').click();
+    assert.equal(await page.locator('.quick-tile .tabbar__badge').innerText(), '1');
     await page.locator('.quick-tile').filter({hasText:'Написать тренеру'}).click();
     const field = page.getByRole('textbox', { name: 'Сообщение', exact: true });
     await field.waitFor();

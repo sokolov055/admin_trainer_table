@@ -9,14 +9,22 @@ function Preview({ file, url }) {
   if (['video','round'].includes(file.kind)) return <video className={'chat-media__video'+(file.kind === 'round' ? ' chat-media__round' : '')} controls playsInline src={url} preload="metadata" />;
   return <div className="chat-file-preview"><IconDocument size={32}/><span>{file.name || 'Файл'}</span></div>;
 }
-export function ChatAttachment({ file, base = {} }) {
-  if (file.kind === 'round' || file.kind === 'voice') return <ChatClip key={file.id} file={file} base={base}/>;
-  return <FileAttachment file={file} base={base}/>;
+export function ChatAttachment({ file, base = {}, localFile }) {
+  if (file.kind === 'round' || file.kind === 'voice') return <ChatClip localFile={localFile} key={file.id} file={file} base={base}/>;
+  return <FileAttachment localFile={localFile} file={file} base={base}/>;
 }
-function FileAttachment({ file, base }) {
+function FileAttachment({ file, base, localFile }) {
   const [url,setUrl] = useState(''), [error,setError] = useState(''), [busy,setBusy] = useState(false);
   const active = useRef(null), object = useRef('');
-  useEffect(()=>()=>{ active.current?.abort(); if (object.current) URL.revokeObjectURL(object.current); },[file.id]);
+  useEffect(() => {
+    // До подтверждения отправки файл доступен даже без сети. В хранилище очереди остаётся только ссылка и метаданные.
+    object.current = localFile ? URL.createObjectURL(localFile) : '';
+    setUrl(object.current);
+    return () => {
+      active.current?.abort();
+      if (object.current) URL.revokeObjectURL(object.current);
+    };
+  }, [file.id, localFile]);
   const load = async () => {
     active.current = new AbortController(); setBusy(true); setError('');
     try { const blob = await mediaRequest('GET',file.id,base,{signal:active.current.signal});
@@ -62,7 +70,7 @@ export function MediaComposer({ base, onReady, onClose, onNotice, onFitTrack, in
       let f=uploaded.current;
       if(!f){f=await mediaRequest('POST','upload',base,{body:file,kind,signal:request.current.signal,onProgress:setProgress});uploaded.current=f;}
       if(!live.current)return;
-      await onReady(f);
+      await onReady(f, file);
       uploaded.current=null;onClose();
     } catch(e){if(live.current&&e.name!=='AbortError')setError(e.message);} finally {accepting.current=false;if(live.current)setProgress(null);}
   };

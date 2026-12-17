@@ -31,7 +31,7 @@ import './quick-add.css';
  * tab — вкладка, с которой открыли лист. onPick(tab, kind, payload) —
  * ClientApp закрывает лист, переключает вкладку и оставляет запрос.
  */
-export default function QuickAdd({ me, clientRow, preview, tab, onClose, onPick, closeRef, onLeaving }) {
+export default function QuickAdd({ unread = 0, me, clientRow, preview, tab, onClose, onPick, closeRef, onLeaving }) {
   const rights = useRights();
   // Свой кабинет — записывать можно всё. «Глазами клиента» нажимается то,
   // что тренер и так ведёт за клиента: занятие, вес, замеры. В карточке
@@ -82,7 +82,11 @@ export default function QuickAdd({ me, clientRow, preview, tab, onClose, onPick,
         {tiles.map((t, i) => (
           <button key={t.kind} type="button" className="quick-tile" style={{ '--i': i + 1 }}
             aria-label={t.name} disabled={t.off} onClick={() => pick(t)}>
-            <span className="quick-tile__icon"><t.Icon size={26} /></span>
+            <span className="quick-tile__icon"><t.Icon size={26} />
+              {t.kind === 'wish' && !t.off && unread > 0 && (
+                <span className="tabbar__badge" aria-label={`Непрочитанных в чате: ${unread}`}>{unread > 99 ? '99+' : unread}</span>
+              )}
+            </span>
             <span className="quick-tile__label">{t.label}</span>
             {t.hint && <span className="quick-tile__hint">{t.hint}</span>}
           </button>

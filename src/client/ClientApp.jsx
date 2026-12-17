@@ -350,7 +350,9 @@ function ClientCabinet({ me, clientRow, preview }) {
   // занятие, дневник открываются там, где живут (quick-actions.js).
   // Пока лист открыт, меню стоит над ним и «+» повёрнут в крестик: лист
   // закрывается тем же местом, откуда появился (как в макете Plus)
+  const unread = chatInbox.enabled && chatInbox.chats.length ? chatInbox.unread : 0;
   const quickAction = {
+    badge: quickX ? 0 : unread,
     label: quickX ? 'Закрыть быструю запись' : 'Быстрая запись',
     open: quickX,
     raised: quickOpen,
@@ -655,7 +657,7 @@ function ClientCabinet({ me, clientRow, preview }) {
       )}
 
       {quickOpen && onTab && (
-        <QuickAdd me={me} clientRow={clientRow} preview={!!preview} tab={view}
+        <QuickAdd unread={unread} me={me} clientRow={clientRow} preview={!!preview} tab={view}
           closeRef={quickClose} onLeaving={() => setQuickX(false)}
           onClose={() => { setQuickOpen(false); setQuickX(false); }} onPick={quickPick} />
       )}
