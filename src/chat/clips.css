@@ -1,0 +1,557 @@
+.chat-bubble:has(.vRound),
+.chat-bubble:has(.vVoice) {
+  max-width: 100%;
+}
+.chat-bubble:has(.vRound) {
+  background: transparent !important;
+  padding: 0;
+  box-shadow: none;
+}
+.chat-bubble:is(:has(.vRound), :has(.vVoice)) :is(.chat-media__menu, .chat-bubble__text) {
+  display: none;
+}
+.chat-bubble:has(.vRound) .chat-bubble__meta,
+.chat-bubble:has(.vVoice) .chat-bubble__meta {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  margin: 0;
+  color: var(--text-secondary);
+  opacity: 1;
+  font-size: 11px;
+}
+.vRound {
+  position: relative;
+  width: min(56vw, 245px);
+}
+
+.vRound button,
+.record-lens {
+  display: block;
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: 50%;
+  padding: 0;
+  overflow: hidden;
+  background: #1c2832;
+  border: 1px solid #80baf6;
+}
+.vRound video,
+.record-lens video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  pointer-events: none;
+}
+.vRound small,
+.vRound em {
+  position: absolute;
+  bottom: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0006;
+  color: white;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+.vRound small svg {
+  width: 18px;
+}
+.vRound em {
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  width: 58px;
+  height: 58px;
+}
+.vRound em svg {
+  width: 35px;
+  height: 35px;
+}
+.vRound > span {
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  background: var(--bg);
+  border-radius: 10px;
+  font-size: 12px;
+  padding: 2px 5px;
+}
+.vRing {
+  position: absolute;
+  inset: 1%;
+  width: 98%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+.vVoice {
+  align-items: center;
+}
+.vVoice > button,
+.chat-studio button,
+.vTop button {
+  border: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+.vVoice > button {
+  border-radius: 50%;
+  background: var(--accent-solid, #2776c8);
+  color: white;
+}
+.vVoice > div {
+  position: relative;
+  flex: 1;
+  color: var(--accent);
+  font-size: 14px;
+}
+.vVoice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  height: 30px;
+}
+.vWave {
+  height: 29px;
+  display: flex;
+  align-items: center;
+  gap: 1.5px;
+  color: var(--accent);
+}
+.vWave i {
+  display: block;
+  flex: 1;
+  background: currentColor;
+  border-radius: 4px;
+}
+.vWave.live i {
+  animation: record-level 0.55s infinite alternate ease-in-out;
+}
+@keyframes record-level {
+  to {
+    transform: scaleY(0.23);
+  }
+}
+.vTop {
+  background: var(--surface);
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  color: var(--accent);
+  font-size: 14px;
+}
+.vTop button {
+  width: 44px;
+  height: 44px;
+}
+.vTop span {
+  flex: 1;
+  text-align: center;
+  color: var(--text);
+  font-weight: 550;
+  font-size: 13px;
+}
+.chat-studio {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 100;
+  display: grid;
+  justify-items: center;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 -1px 12px #0001;
+  --press: 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  --enter: 220ms cubic-bezier(0.23, 1, 0.32, 1);
+  --plate: color-mix(in srgb, currentColor 7%, transparent);
+  isolation: isolate;
+  animation: record-appear var(--enter);
+}
+.chat-studio.camera {
+  inset: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  color: white;
+  background: linear-gradient(#071320a6, #07101aab 47%, #07101ae8);
+  --plate: #ffffff16;
+}
+.chat-studio.camera {
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+.chat-studio.camera.lit {
+  box-shadow: inset 0 0 clamp(36px, 13vw, 74px) 12px #fffef2ed;
+}
+.chat-studio.camera.lit .record-lens video {
+  filter: brightness(1.32);
+}
+.record-stage {
+  position: relative;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding-top: env(safe-area-inset-top);
+}
+.record-stage output {
+  position: absolute;
+  bottom: 4px;
+  font-size: 13px;
+  color: white;
+  background: #000b;
+  border-radius: 30px;
+  padding: 7px 14px;
+}
+.chat-studio .record-lens {
+  position: relative;
+  width: min(84vw, calc(100dvh - 216px - env(safe-area-inset-bottom) - env(safe-area-inset-top)), 460px);
+  aspect-ratio: 1/1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #192334;
+  box-shadow:
+    0 0 0 1px #ffffff42,
+    0 14px 44px #02081140;
+  animation: record-pop var(--enter);
+}
+.chat-studio .record-lens video {
+  transition: filter var(--enter);
+  animation: record-flip var(--enter);
+}
+.chat-studio .record-lens .vRing {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.chat-studio .vRing circle {
+  transition: stroke-dasharray 50ms linear;
+}
+.record-deck {
+  width: min(100%, 440px);
+  padding: 12px 22px calc(20px + env(safe-area-inset-bottom));
+  display: grid;
+  gap: 16px;
+  animation: record-deck var(--enter);
+}
+.vTools,
+.vBase {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.vTools {
+  grid-template-columns: repeat(4, 1fr);
+  padding: 0 4px;
+}
+.voice .vTools {
+  grid-template-columns: 1fr 48px;
+  gap: 20px;
+  padding: 0 8px;
+}
+.vMeter {
+  width: 100%;
+  min-width: 0;
+}
+.vBase {
+  grid-template-columns: 64px 1fr 64px;
+}
+.chat-studio :is(button, .record-lock, span.vAction),
+.vTop button,
+.vVoice button,
+.vRound em,
+.vRound small {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  line-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.chat-studio :is(button, .record-lock, span.vAction) {
+  width: 48px;
+  height: 48px;
+  min-width: 0;
+  border-radius: 50%;
+  background: var(--plate);
+  box-shadow: inset 0 0 0 1px #ffffff26;
+  color: inherit;
+  transition:
+    background var(--press),
+    transform var(--press),
+    color var(--press),
+    box-shadow var(--enter);
+}
+.chat-studio button[aria-pressed='true'] {
+  color: #0f63c5;
+  background: #fff;
+  box-shadow: 0 0 0 3px #509bfb55;
+}
+.chat-studio :is(button, .record-lock, .vAction) svg,
+.vTop svg,
+.vVoice button svg,
+.vRound :is(small, em) svg {
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+.chat-studio button:active,
+.vTop button:active,
+.vVoice button:active {
+  transform: scale(0.91);
+}
+.chat-studio button:disabled {
+  opacity: 0.62;
+}
+.chat-studio .vBase .vAction {
+  width: 60px;
+  height: 60px;
+  background: #1675ee;
+  color: #fff;
+  box-shadow:
+    0 0 0 5px #267ef53b,
+    0 0 0 10px #267ef51c;
+}
+.chat-studio .vBase .vCancel {
+  color: #ff696e;
+  background: #f83a4d1f;
+  box-shadow: inset 0 0 0 1px #ff7e8a40;
+}
+.voice .vBase .vCancel {
+  color: var(--critical, #c63036);
+}
+.vAction svg {
+  width: 31px;
+  height: 31px;
+}
+.chat-studio .record-resume {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  background: #06101988;
+  color: white;
+  width: 62px;
+  height: 62px;
+  animation: record-pop var(--press);
+}
+.record-resume svg {
+  width: 36px;
+  height: 36px;
+}
+.record-clock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.record-clock i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff4957;
+  box-shadow: 0 0 0 4px #ff49571e;
+  animation: record-pulse 1.4s ease-in-out infinite;
+}
+.paused .record-clock i {
+  background: #ffbb4f;
+  box-shadow: none;
+  animation: none;
+}
+.vHold svg,
+.vTop svg,
+.vVoice button svg {
+  animation: record-pop 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.vRound {
+  transition: width 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.vRound button {
+  aspect-ratio: 1/1;
+  box-sizing: border-box;
+}
+.vRound.big {
+  width: min(calc(100vw - 32px), 420px, 56dvh);
+}
+.chat-row:has(.vRound.big) {
+  align-items: center;
+}
+.vRound small {
+  width: 30px;
+  height: 30px;
+  bottom: 5%;
+  line-height: 0;
+}
+.vRound .vRing {
+  width: 100%;
+  height: 100%;
+  inset: 0;
+}
+.vRound > span,
+.chat-bubble:has(.vRound) .chat-bubble__meta {
+  bottom: 3px;
+  line-height: 16px;
+  font-size: 12px;
+  padding: 1px 4px;
+  background: var(--bg);
+  border-radius: 12px;
+}
+.chat-bubble:has(.vRound) .chat-bubble__meta {
+  right: 0;
+}
+.vTop {
+  display: grid;
+  grid-template-columns: 44px 1fr repeat(3, 44px);
+  animation: record-appear 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  align-items: center;
+  justify-items: center;
+}
+.vTop span {
+  font-size: 12px;
+  line-height: 1.2;
+}
+.vVoice {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 10px;
+  width: min(66vw, 270px);
+  min-height: 48px;
+}
+.vVoice > button {
+  width: 44px;
+  height: 44px;
+}
+.vVoice small {
+  line-height: 16px;
+  display: block;
+  font-size: 12px;
+}
+.chat-bubble:has(.vVoice) .chat-bubble__meta {
+  bottom: 8px;
+  right: 10px;
+  line-height: 16px;
+  font-size: 12px;
+}
+.chat__row :is(.chat__attach, .chat-record__button, .chat__send),
+.chat-record__mode {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.chat__row--recording > .chat__attach {
+  display: none;
+}
+.chat__row .chat-record__button--active {
+  opacity: 0;
+}
+.chat__row svg {
+  display: block;
+}
+@keyframes record-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes record-deck {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+}
+@keyframes record-pop {
+  from {
+    transform: scale(0.91);
+    opacity: 0.25;
+  }
+}
+@keyframes record-flip {
+  from {
+    transform: perspective(500px) rotateY(35deg);
+    opacity: 0.3;
+  }
+}
+@keyframes record-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .chat-studio button:not(:disabled):hover {
+    filter: brightness(1.16);
+  }
+}
+@media (max-height: 490px) {
+  .record-deck {
+    padding: 4px 14px 10px;
+    gap: 6px;
+  }
+  .chat-studio .record-lens {
+    width: min(78vw, calc(100dvh - 150px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-studio,
+  .chat-studio *,
+  .vRound,
+  .vVoice *,
+  .vTop,
+  .vTop * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.camera .vTools {
+  grid-template-columns: repeat(4, 48px);
+  justify-content: space-between;
+  padding-inline: 8px;
+}
+.chat-studio .record-lens button.record-resume {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 62px;
+  height: 62px;
+  z-index: 3;
+  background: #101821a8;
+  color: #fff;
+  pointer-events: auto;
+}
+
+.chat-studio .record-clock {
+  font-size: clamp(14px, 4.5vw, 18px);
+}
+.chat-record__button--active {
+  pointer-events: none;
+}
+.vTop a {
+  color: inherit;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+.clip-error {
+  padding: 8px 8px 28px;
+  font-size: 14px;
+}
+.vRound button:disabled,
+.vVoice button:disabled {
+  opacity: 0.7;
+}

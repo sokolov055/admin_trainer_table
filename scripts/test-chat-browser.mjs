@@ -34,7 +34,10 @@ test('FT-586: черновик, восстановленная очередь и
       localStorage.setItem('fit:chat-outbox:mine', JSON.stringify([{ localId: 'old', text: 'Чужая старая очередь' }]));
     });
     await page.reload();
-    await page.locator('.chat-entry').click();
+    await page.locator('.chat-card').waitFor();
+    assert.equal(await page.locator('.chat-entry').count(), 0);
+    await page.locator('.tabbar__action').click();
+    await page.locator('.quick-tile').filter({hasText:'Написать тренеру'}).click();
     const field = page.getByRole('textbox', { name: 'Сообщение', exact: true });
     await field.waitFor();
     assert.equal(await field.inputValue(), '');
@@ -42,14 +45,14 @@ test('FT-586: черновик, восстановленная очередь и
     await page.waitForFunction(() => Object.keys(localStorage).some(k => k.startsWith('fit:chat-draft:[')));
     const id = await page.evaluate(() => Object.keys(localStorage).find(k => k.startsWith('fit:chat-draft:[')).slice('fit:chat-draft:'.length));
     await page.reload();
-    await page.locator('.chat-entry').click();
+    await page.locator('.chat-card .chat-line').click();
     await field.waitFor();
     assert.equal(await field.inputValue(), 'Личный черновик FT-586');
     await page.evaluate(id => localStorage.setItem('fit:chat-outbox:' + id, JSON.stringify([
       { localId: 'recover-586', text: 'Очередь после перезапуска FT-586', at: new Date().toISOString(), from: 'me' },
     ])), id);
     await page.reload();
-    await page.locator('.chat-entry').click();
+    await page.locator('.chat-card .chat-line').click();
     await page.waitForFunction(id => !localStorage.getItem('fit:chat-outbox:' + id), id);
     assert.equal(await page.locator('.chat-bubble__text').filter({ hasText: 'Очередь после перезапуска FT-586' }).count(), 1);
     assert.equal(await page.getByText('Чужая старая очередь', { exact: true }).count(), 0);

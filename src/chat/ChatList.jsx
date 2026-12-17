@@ -17,7 +17,7 @@ const ChatThread = lazyPage(() => import('./ChatThread.jsx'));
  * Список чатов и значок непрочитанных (FT-808, макет messenger-2026-11-20,
  * вкладка 1). У тренера — вкладка «Чаты»: клиенты, последнее сообщение,
  * время, ✓✓, счётчик (серый, если без звука), «печатает…», точка «в сети».
- * У клиента — 💬 в шапке и карточка тренера на «Обзоре».
+ * У клиента — «Написать тренеру» в меню «+» и карточка тренера на «Обзоре».
  *
  * Данные одни на всё приложение (ChatInbox): список + долгий запрос
  * chat.wait { scope: 'list' }, чтобы значок и список жили сами.
@@ -346,20 +346,6 @@ export function TrainerChats() {
       )}
       {inbox.note && <p className="chat-list__hint" role="status">{inbox.note}</p>}
     </div>
-  );
-}
-
-/** Клиент: 💬 в шапке со счётчиком */
-export function ChatButton() {
-  const inbox = useChatInbox();
-  const chat = inbox.chats[0];
-  if (!inbox.enabled || !chat) return null;
-  return (
-    <button type="button" className="icon-button chat-entry" aria-label={inbox.unread ? `Чат с тренером, непрочитанных: ${inbox.unread}` : 'Чат с тренером'}
-      onClick={() => { haptic(); inbox.setOpen({ name: chat.trainerName }); }}>
-      <ChatGlyph />
-      {inbox.unread > 0 && <span className="chat-badge chat-entry__badge">{inbox.unread}</span>}
-    </button>
   );
 }
 

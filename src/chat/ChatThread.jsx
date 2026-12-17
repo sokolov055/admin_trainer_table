@@ -15,6 +15,7 @@ import { useChatInbox } from './ChatList.jsx';
 import { ChatCard, AttachMenu, ExerciseSheet, CARD_SECTION } from './ChatCards.jsx';
 import { PauseSheet, TrainerPauseSheet } from '../pause/Pause.jsx';
 import './chat.css';
+import './clips.css';
 
 /**
  * Переписка тренер ↔ клиент (FT-808, макет messenger-2026-11-20, вкладка 2–3).
@@ -102,7 +103,7 @@ function Bubble({ base, msg, peer, tail, tick, flash, selecting, selected, onSel
       >
         {msg.attachment && !msg.deleted && <>
           {!msg.pending && !msg.failed && <button type="button" className="chat-media__menu" aria-label="Действия с вложением" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onMenu(msg);}}><IconMore /></button>}
-          <ChatAttachment file={msg.attachment} base={base} />
+          {!msg.pending && !msg.failed && <ChatAttachment file={msg.attachment} base={base} />}
         </>}
         {msg.forwarded && <span className="chat-bubble__fwd">Переслано от {msg.forwarded}</span>}
         {msg.reply && (
@@ -172,7 +173,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
   outboxLatest.current = outbox;
   const [older, setOlder] = useState([]);
   const [more, setMore] = useState(false);
-  const [text, setText] = useState(() => loadDraft(id));
+  const [text, setText] = useState(() => loadDraft(id) || inbox.open?.initialText || '');
   const [replyTo, setReplyTo] = useState(null);
   const [editing, setEditing] = useState(null);
   const [menu, setMenu] = useState(null);
@@ -633,6 +634,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
         <button type="button" className="icon-button" onClick={() => setLayer({ kind: 'chat' })} aria-label="Настройки чата"><IconMore size={22} /></button>
       </header>
 
+      <div className="chat-player" />
       {data && data.pins && data.pins.length > 0 && !selected && (() => {
         // Как в Telegram: видна последняя; касание — к ней и дальше к предыдущей
         const n = data.pins.length;

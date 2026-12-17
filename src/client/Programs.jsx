@@ -219,7 +219,7 @@ export function ProgramsShowcase({ clientRow = 0, clientView = false, onClose })
       {list.error && <ErrorState error={list.error} onRetry={list.reload} />}
       {list.data && !programs.length && (
         <Empty title="Программ пока нет" text="Тренер ещё не показал клиентам ни одной программы — напишите ему, какая нужна."
-          action={wishButton('Написать пожелание тренеру')} />
+          action={wishButton('Написать тренеру')} />
       )}
       {programs.length > 0 && !shown.length && (
         <Empty

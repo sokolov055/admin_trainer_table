@@ -1,3 +1,4 @@
+import { useChatInbox } from '../chat/chat-context.js';
 import { useReturnScroll } from '../scroll.js';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useData } from '../useData.js';
@@ -466,9 +467,13 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
     return true;
   }, quickHere);
 
-  // «Тренеру» из «+» — к пожеланию тренеру внизу экрана (Wishes.jsx). Из
-  // открытого занятия сначала к программе, как кнопкой «К программе»
+  const inbox = useChatInbox();
+  const trainerChat = !clientRow && !familyRow && inbox.enabled && inbox.chats[0];
   useQuickRequest('wish', (payload) => {
+    if (trainerChat) {
+      inbox.setOpen({ name: trainerChat.trainerName, initialText: payload?.text });
+      return true;
+    }
     if (workout) { setWorkout(null); reload(); return false; }
     if (loading) return false;
     // Экран отрисован, а поля нет (ошибка загрузки) — запрос снимаем
@@ -1348,7 +1353,7 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
           программы: прочитал, что предстоит, — тут же можно попросить
           поменять. В «глазами клиента» и у семьи — нет: писать за другого
           нельзя */}
-      {!clientRow && !familyRow && !data.self && <Wishes />}
+      {!clientRow && !familyRow && !data.self && !trainerChat && <Wishes />}
       </>
     </>
   );

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChatInbox, ChatButton, TrainerChatCard, useChatInbox } from '../chat/ChatList.jsx';
+import { ChatInbox, TrainerChatCard, useChatInbox } from '../chat/ChatList.jsx';
 import { accountOf } from '../offline-account.js';
 import { Overview, Plan, Progress, Nutrition, WorkoutJournal } from './screens.jsx';
 import { Deferred } from '../lazy.js';
@@ -362,6 +362,12 @@ function ClientCabinet({ me, clientRow, preview }) {
     },
   };
   const quickPick = (tab, kind, payload) => {
+    if (kind === 'wish' && chatInbox.enabled && chatInbox.chats[0]) {
+      setQuickOpen(false);
+      setQuickX(false);
+      chatInbox.setOpen({ name: chatInbox.chats[0].trainerName, initialText: payload?.text });
+      return;
+    }
     go(tab);
     requestQuick(kind, payload);
   };
@@ -455,7 +461,6 @@ function ClientCabinet({ me, clientRow, preview }) {
             <h1 className="app__title">{onTab ? me.name : current.label}</h1>
             <p className="app__subtitle">{onTab ? current.label : me.name}</p>
           </div>
-          <ChatButton />
           <LookActions onAppearance={() => go('appearance')} />
           <button
             className="icon-button"

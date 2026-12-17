@@ -19,9 +19,7 @@ export const CARD_MENU = [
   { kind: 'measures', icon: '📏', label: 'Замеры' },
   { kind: 'exercise', icon: '🎯', label: 'Упражнение', pick: true, search: true },
   { kind: 'food', icon: '🥗', label: 'Питание за день', pick: true },
-  // Карточки с решением (этап 2): пауза — лист паузы, пожелание пишет клиент
   { kind: 'pause', icon: '⏸', label: 'Пауза', sheet: true },
-  { kind: 'wish', icon: '💬', label: 'Пожелание', text: true, client: true },
 ];
 
 /** Пункты скрепки для роли */
@@ -219,7 +217,6 @@ export function AttachMenu({ base, role, onSend, onClose, onPause, initial = nul
   const [step, setStep] = useState(() => (initial ? CARD_MENU.find((i) => i.kind === initial.kind) : null));
   const [picked, setPicked] = useState(initial && initial.ref ? { ref: initial.ref, at: initial.at } : null);
   const [when, setWhen] = useState(() => (initial && initial.at ? localInput(new Date(Date.parse(initial.at) + 86400000).toISOString()) : ''));
-  const [text, setText] = useState('');
   const [options, setOptions] = useState(null);
   const [q, setQ] = useState('');
   const [error, setError] = useState('');
@@ -238,7 +235,7 @@ export function AttachMenu({ base, role, onSend, onClose, onPause, initial = nul
 
   const back = () => {
     if (picked && !initial) { setPicked(null); return; }
-    setStep(null); setOptions(null); setQ(''); setPicked(null); setText('');
+    setStep(null); setOptions(null); setQ(''); setPicked(null);
     if (initial) onClose();
   };
   const backRow = (
@@ -259,22 +256,6 @@ export function AttachMenu({ base, role, onSend, onClose, onPause, initial = nul
         </label>
         <div className="chat-layer__actions">
           <button type="button" className="button button--primary" disabled={!ok} onClick={() => onSend('move', picked.ref, { to: at.toISOString() })}>Предложить</button>
-          <button type="button" className="button button--ghost" onClick={back}>Назад</button>
-        </div>
-      </>
-    );
-  }
-
-  if (step && step.text) {
-    const body = text.trim();
-    return (
-      <>
-        <h2 className="chat-layer__title">💬 Пожелание к программе</h2>
-        <p className="chat-layer__text">Своими словами: что добавить, убрать или заменить. Тренер отметит «Учтено» или ответит.</p>
-        <textarea className="chat-wish__field" rows={4} autoFocus maxLength={600} value={text}
-          placeholder="Например: больше упражнений на спину" aria-label="Пожелание" onChange={(e) => setText(e.target.value)} />
-        <div className="chat-layer__actions">
-          <button type="button" className="button button--primary" disabled={body.length < 3} onClick={() => onSend('wish', null, { text: body })}>Отправить</button>
           <button type="button" className="button button--ghost" onClick={back}>Назад</button>
         </div>
       </>
@@ -321,7 +302,7 @@ export function AttachMenu({ base, role, onSend, onClose, onPause, initial = nul
             onClick={() => {
               haptic();
               if (item.sheet) onPause();
-              else if (item.pick || item.text) { setOptions(null); setStep(item); }
+              else if (item.pick) { setOptions(null); setStep(item); }
               else onSend(item.kind, null);
             }}>
             <span className="chat-attach__icon" aria-hidden="true">{item.icon}</span>

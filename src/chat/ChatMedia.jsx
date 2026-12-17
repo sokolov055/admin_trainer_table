@@ -1,3 +1,4 @@
+import { ChatClip } from './ChatClip.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { IconDocument, IconCamera, IconImage, IconPlay, IconPlan, IconClose } from '../icons.jsx';
 import { mediaRequest, validateMedia } from './chat-media.js';
@@ -9,6 +10,10 @@ function Preview({ file, url }) {
   return <div className="chat-file-preview"><IconDocument size={32}/><span>{file.name || 'Файл'}</span></div>;
 }
 export function ChatAttachment({ file, base = {} }) {
+  if (file.kind === 'round' || file.kind === 'voice') return <ChatClip key={file.id} file={file} base={base}/>;
+  return <FileAttachment file={file} base={base}/>;
+}
+function FileAttachment({ file, base }) {
   const [url,setUrl] = useState(''), [error,setError] = useState(''), [busy,setBusy] = useState(false);
   const active = useRef(null), object = useRef('');
   useEffect(()=>()=>{ active.current?.abort(); if (object.current) URL.revokeObjectURL(object.current); },[file.id]);

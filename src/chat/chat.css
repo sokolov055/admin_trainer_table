@@ -370,8 +370,6 @@
 
 /* 💬 у клиента — вплотную к ☰ справа (вариант А, владелец 20.11.2026):
    шапка раскладывает элементы по ширине, auto-отступ прижимает кнопку к меню */
-.chat-entry { position: relative; margin-left: auto; margin-right: -4px; }
-.chat-entry__badge { position: absolute; top: 3px; right: 1px; pointer-events: none; border: 2px solid var(--bg); }
 .chat-card { margin: var(--space-3) 0 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 
 /* Счётчик на вкладке таб-бара */
@@ -616,18 +614,6 @@
   border-radius: 12px;
   background: var(--surface);
 }
-.chat-wish__field {
-  width: 100%;
-  font: inherit;
-  font-size: var(--text-base);
-  color: var(--text);
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  resize: vertical;
-}
-
 /* FT-586: вложения следуют существующей палитре и ширине сообщения. */
 .chat-media { max-width: 100%; display: grid; gap: 8px; }
 .chat-media__image, .chat-media__video { display: block; width: 100%; max-width: 320px; max-height: 360px; object-fit: contain; border-radius: 12px; }
@@ -651,12 +637,6 @@
 .chat-record__button--active { background: var(--accent-fill); color: var(--accent-text); transform: scale(1.1); }
 .chat-record__button:disabled { opacity: var(--disabled-opacity); }
 .chat__row--recording > .chat__attach, .chat__row--recording > .chat__field, .chat__row--recording > .chat__send:first-of-type { display: none; }
-.chat-record__status { display: flex; gap: 6px; align-items: center; min-width: 0; flex: 1; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-.chat-record__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--critical); flex-shrink: 0; animation: chat-record-pulse 1s ease-in-out infinite alternate; }
-@keyframes chat-record-pulse { to { opacity: .4; } }
-.chat-record__gesture { margin-left: auto; color: var(--text-muted); font-size: var(--text-xs); }
-.chat-record__camera { position: absolute; bottom: calc(90px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(64vw,240px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: var(--surface-sunken); border: 3px solid var(--accent); }
-.chat-record__camera video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 .chat-picker__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .chat-picker__head h2 { margin: 0; font-size: var(--text-lg); }
 .chat-picker__body { min-height: 210px; display: flex; flex-direction: column; justify-content: center; }
@@ -680,7 +660,7 @@
 .chat-card__stats small { color: var(--text-secondary); font-size: var(--text-xs); }
 .chat-card__graphic { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; margin-right: 8px; vertical-align: middle; color: var(--accent-ink); background: var(--surface); }
 .chat-card__open { display: flex; justify-content: flex-end; min-height: 30px; align-items: center; }
-@media (prefers-reduced-motion: reduce) { .chat-record__dot { animation: none; } .chat-record__button, .chat-picker__tabs button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .chat-record__button, .chat-picker__tabs button { transition: none; } }
 .chat-row--me .chat-bubble { background: color-mix(in srgb, var(--accent-solid) 14%, var(--surface)); color: var(--text); }
 .chat-row--me .chat-card-msg { background: transparent; color: var(--text); }
 .chat-card-msg { border-left: 0; }

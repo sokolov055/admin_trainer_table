@@ -8,7 +8,7 @@ let server,browser,origin;
 before(async()=>{
  const root=resolve(import.meta.dirname,'..');
  const bundle=await build({entryPoints:[join(root,'scripts/fixtures/chat-recorder.jsx')],bundle:true,write:false,format:'esm',define:{'import.meta.env.VITE_MOCK':'"0"'}});
- server=createServer((req,res)=>{res.setHeader('Content-Type',req.url==='/fixture.js'?'text/javascript':'text/html');res.end(req.url==='/fixture.js'?bundle.outputFiles[0].text:'<meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/fixture.js"></script>');});
+ server=createServer((req,res)=>{res.setHeader('Content-Type',req.url==='/fixture.js'?'text/javascript':'text/html');res.end(req.url==='/fixture.js'?bundle.outputFiles[0].text:'<meta name="viewport" content="width=device-width,initial-scale=1"><style>.chat-record__button{touch-action:none}</style><div id="root"></div><script type="module" src="/fixture.js"></script>');});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));origin=`http://127.0.0.1:${server.address().port}`;browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
 });
 after(async()=>{await browser?.close();if(server)await new Promise(r=>server.close(r));});
@@ -42,7 +42,7 @@ test('#3: touch — при фиксации DOM-кнопка остаётся, �
   await mic.evaluate(e=>{window.captureButton=e;window.lost=0;e.addEventListener('lostpointercapture',()=>window.lost++);});
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});await page.waitForFunction(()=>window.lastRecorder?.state==='recording');
   await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-90,id:1}]});await page.getByRole('button',{name:'Отправить запись'}).waitFor();
-  assert.equal(await page.evaluate(()=>window.captureButton.isConnected&&window.captureButton===document.querySelector('[aria-label="Отправить запись"]')),true);
+  assert.equal(await page.evaluate(()=>window.lost===0&&window.captureButton.isConnected&&window.captureButton===document.querySelector('.chat-record__button')),true);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await page.waitForFunction(()=>window.lost===1);
   await page.getByRole('button',{name:'Отменить запись'}).tap();await page.waitForTimeout(100);assert.equal(await page.evaluate(()=>window.recorded.length),0);
   await hold(page,mic);await page.waitForFunction(()=>window.lastRecorder?.state==='recording');await page.mouse.up();await page.waitForTimeout(100);assert.equal(await page.evaluate(()=>window.recorded.length),1);
@@ -71,4 +71,24 @@ test('#2: отмена при ожидании финального чанка �
   assert.equal(await page.evaluate(()=>window.streams.every(s=>s.getTracks().every(t=>t.readyState==='ended'))),true);
   await page.evaluate(()=>window.mode='normal');await hold(page,mic);await page.waitForFunction(()=>window.lastRecorder?.state==='recording');await page.mouse.up();await page.waitForFunction(()=>window.recorded.length===1);
  }finally{await context.close();}
+});
+
+test('FT-586: WebView без обработки canvas сохраняет обычный кружок с камеры', async () => {
+  const { context, page, mic } = await setup('real');
+  try {
+    await page.evaluate(() => {
+      HTMLCanvasElement.prototype.captureStream = () => new MediaStream();
+    });
+    await mic.click();
+    const round = page.getByRole('button', {name: 'Кружок: удерживайте для записи'});
+    await hold(page, round);
+    await page.waitForFunction(() => document.querySelector('.chat-record__status')?.textContent.includes('0:00'));
+    await page.waitForTimeout(900);
+    await page.mouse.up();
+    await page.waitForFunction(() => window.recorded.length === 1);
+    assert.equal(await page.evaluate(() => window.recorded[0].kind), 'round');
+    assert.equal(await page.evaluate(() => window.lastFile.size > 0), true);
+  } finally {
+    await context.close();
+  }
 });

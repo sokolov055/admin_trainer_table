@@ -15,7 +15,7 @@ test('FT-586: загрузка, повтор, очередь после reload, 
   if(action==='chat.send') {
    localStorage.setItem('media:sent',JSON.stringify(p));
    if(localStorage.getItem('media:offline'))throw Object.assign(new Error('Нет связи'),{code:408});
-   const message={id:100,from:'me',text:p.text,localId:p.localId,at:new Date().toISOString(),attachment:p.attachmentId?{id:p.attachmentId,name:'фото.png',kind:'photo',size:68,type:'image/png'}:undefined};
+   const message={id:Date.now(),from:'me',text:p.text,localId:p.localId,at:new Date().toISOString(),attachment:p.attachmentId?{id:p.attachmentId,name:'фото.png',kind:p.text.startsWith('Кружок')?'round':p.text.startsWith('Голосовое')?'voice':'photo',size:68,type:'image/png'}:undefined};
    localStorage.setItem('media:history',JSON.stringify([message]));return {message};
   }
   return {enabled:true,rev:1,messages:JSON.parse(localStorage.getItem('media:history')||'[]'),readUpTo:0,peer:{},prefs:{},chats:[]};
@@ -24,12 +24,22 @@ test('FT-586: загрузка, повтор, очередь после reload, 
  `}));
  }}]});
  const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css'))?.text||'';
- let uploads=0;
+ let uploads=0, clip;
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5l8AAAAASUVORK5CYII=','base64'),fid='a'.repeat(32);
  const server=createServer(async(req,res)=>{
   if(req.url.startsWith('/config.json')){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({apiUrl:`http://127.0.0.1:${server.address().port}`}));}
-  if(req.url.startsWith('/chat-media/upload')){uploads++;for await(const chunk of req){};res.setHeader('Content-Type','application/json');if(uploads===1){res.writeHead(503);return res.end(JSON.stringify({ok:false,error:'Сервер занят. Повторите отправку.'}));}return res.end(JSON.stringify({ok:true,data:{id:fid,kind:'photo',name:'фото.png',type:'image/png',size:png.length}}));}
-  if(req.url.startsWith('/chat-media/'+fid)){res.setHeader('Content-Type','image/png');return res.end(png);}
+  if(req.url.startsWith('/chat-media/upload')){uploads++;
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    const kind=new URL(req.url,'http://localhost').searchParams.get('kind');
+    if(kind==='round'||kind==='voice'){
+      const name=decodeURIComponent(req.headers['x-file-name']);
+      const type=(kind==='round'?'video/':'audio/')+name.split('.').pop();
+      clip={body:Buffer.concat(chunks),type};
+      res.setHeader('Content-Type','application/json');
+      return res.end(JSON.stringify({ok:true,data:{id:fid,kind,name,type,size:clip.body.length}}));
+    }
+    res.setHeader('Content-Type','application/json');if(uploads===1){res.writeHead(503);return res.end(JSON.stringify({ok:false,error:'Сервер занят. Повторите отправку.'}));}return res.end(JSON.stringify({ok:true,data:{id:fid,kind:'photo',name:'фото.png',type:'image/png',size:png.length}}));}
+  if(req.url.startsWith('/chat-media/'+fid)){res.setHeader('Content-Type',clip?.type||'image/png');return res.end(clip?.body||png);}
   res.setHeader('Content-Type',req.url==='/fixture.js'?'text/javascript':req.url==='/fixture.css'?'text/css':'text/html');res.end(req.url==='/fixture.js'?js:req.url==='/fixture.css'?css:'<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script type="module" src="/fixture.js"></script>');
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -57,10 +67,28 @@ test('FT-586: загрузка, повтор, очередь после reload, 
   const box=await round.boundingBox();await page.mouse.move(box.x+22,box.y+22);await page.mouse.down();
   await page.waitForFunction(()=>document.querySelector('.chat-record__status')?.textContent.includes('0:00'));await page.waitForTimeout(500);
   await page.mouse.move(box.x+22,box.y-80);await page.mouse.up();
-  await page.getByRole('button',{name:'Отправить запись'}).waitFor();await page.getByRole('button',{name:'Отменить запись'}).click();assert.equal(uploads,2);
+  await page.getByRole('button',{name:'Отправить запись'}).waitFor();
+  const portrait=page.getByRole('button',{name:'Портретный режим'});
+  assert.equal(await portrait.getAttribute('aria-pressed'),'false');
+  await portrait.click();assert.equal(await portrait.getAttribute('aria-pressed'),'true');
+  await page.locator('.record-lens').click();
+  await page.getByLabel('Пауза записи').click();
+  const clock=page.locator('.record-clock'),frozen=await clock.innerText();
+  await page.waitForTimeout(300);assert.equal(await clock.innerText(),frozen);
+  assert.match(await page.locator('.chat-studio').evaluate(el=>getComputedStyle(el).backdropFilter),/blur/);
+  await page.screenshot({path:'/tmp/586record.png'});
+  await page.getByLabel('Продолжить запись',{exact:true}).click();
+  await portrait.click();assert.equal(await portrait.getAttribute('aria-pressed'),'false');
+  await page.getByRole('button',{name:'Отменить запись'}).click();assert.equal(uploads,2);
   const second=await round.boundingBox();await page.mouse.move(second.x+22,second.y+22);await page.mouse.down();
-  await page.waitForFunction(()=>document.querySelector('.chat-record__status')?.textContent.includes('0:00'));await page.waitForTimeout(600);await page.mouse.up();
+  await page.waitForFunction(()=>document.querySelector('.chat-record__status')?.textContent.includes('0:00'));await page.waitForTimeout(1500);await page.mouse.up();
   await page.waitForFunction(()=>!document.querySelector('.chat-media-composer') && !document.querySelector('.chat-record__status'));assert.equal(uploads,3);
+  await page.waitForFunction(()=>document.querySelector('.vRound video')?.videoWidth===480);
+  await page.locator('.vRound button').click();
+  await page.getByLabel('Скорость').click();
+  assert.equal(await page.locator('.vRound video').evaluate(v=>v.playbackRate),1.5);
+  await page.getByLabel('Закрыть плеер').click();
+  await page.screenshot({path:'/tmp/586clip.png'});
   // Разрешение пришло после отпускания: все треки закрыты, отправки нет.
   await page.evaluate(()=>{window.realMedia=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=async c=>{const stream=await window.realMedia(c);window.lateStream=stream;await new Promise(r=>setTimeout(r,800));return stream;};});
   let rbox=await round.boundingBox();await page.mouse.move(rbox.x+22,rbox.y+22);await page.mouse.down();await page.waitForTimeout(400);await page.mouse.up();await page.waitForTimeout(1200);
@@ -78,6 +106,17 @@ test('FT-586: загрузка, повтор, очередь после reload, 
   await page.evaluate(()=>navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('Denied','NotAllowedError')));
   rbox=await round.boundingBox();await page.mouse.move(rbox.x+22,rbox.y+22);await page.mouse.down();await page.waitForTimeout(450);await page.mouse.up();await page.getByText('Разрешите камеру и микрофон в настройках или прикрепите готовый файл.',{exact:true}).waitFor();assert.equal(await page.locator('.chat-record__status').count(),0);
   await page.evaluate(()=>navigator.mediaDevices.getUserMedia=window.realMedia);
+  await round.click();
+  const mic=page.locator('.chat-record__button'),m=await mic.boundingBox();
+  await page.mouse.move(m.x+22,m.y+22);await page.mouse.down();
+  await page.locator('.chat-studio.voice').waitFor();
+  await page.waitForFunction(()=>document.querySelector('.record-clock')?.textContent.includes('0:00'));
+  await page.waitForTimeout(1400);await page.mouse.up();
+  await page.waitForFunction(()=>document.querySelector('.vVoice audio')?.readyState>=2);
+  await page.locator('.vVoice button').click();
+  await page.locator('.vTop [aria-label="Пауза"]').click();
+  await page.screenshot({path:'/tmp/586voice.png'});
+  await page.getByLabel('Закрыть плеер').click();
   await page.evaluate(()=>localStorage.setItem('media:history',JSON.stringify([
     {id:101,from:'me',text:'',at:new Date().toISOString(),card:{kind:'workout',title:'Грудь',day:'2026-10-02',sets:4,tonnage:600,minutes:1}},
     {id:102,from:'me',text:'',at:new Date().toISOString(),card:{kind:'program',title:'Ноябрь 2026',trainings:3,exercises:72}},
@@ -86,6 +125,6 @@ test('FT-586: загрузка, повтор, очередь после reload, 
   for(const dark of [false,true]){await page.evaluate(d=>document.documentElement.dataset.theme=d?'dark':'light',dark);await page.screenshot({path:`/tmp/ft586-thread-${dark?'dark':'light'}.png`});}
   await open();
   for(const width of [320,390])for(const dark of [false,true]){await page.setViewportSize({width,height:844});await page.evaluate(d=>document.documentElement.dataset.theme=d?'dark':'light',dark);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:`/tmp/ft586-media-${width}-${dark?'dark':'light'}.png`});}
-  await page.getByRole('button',{name:'Отмена',exact:true}).click();assert.equal(uploads,3);assert.deepEqual(errors,[]);
+  await page.getByRole('button',{name:'Отмена',exact:true}).click();assert.equal(uploads,4);assert.deepEqual(errors,[]);
  } finally {await browser.close();await new Promise(r=>server.close(r));}
 });
