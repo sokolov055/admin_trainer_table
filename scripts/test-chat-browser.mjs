@@ -66,6 +66,27 @@ test('FT-586: черновик, восстановленная очередь и
     await page.locator('.chat-line').first().click();
     await field.waitFor();
     assert.equal(await field.inputValue(), '', 'тренер не видит черновик клиента');
+    // У клиента и коллеги может совпадать числовой ID. История и черновики разные.
+    await field.fill('Только для клиента');
+    await page.locator('.chat__head [aria-label="Назад"]').click();
+    await page.locator('.chat-list').getByText('Тренеры', {exact:true}).click();
+    await page.getByPlaceholder('Поиск тренера по имени').fill('орлов');
+    await page.locator('.chat-line').filter({hasText:'Алина Орлова'}).click();
+    await page.getByText('Начните личную переписку.', {exact:false}).waitFor();
+    assert.equal(await field.inputValue(), '');
+    assert.equal(await page.locator('.chat-bubble').count(), 0);
+    await field.fill('Привет коллеге');
+    await page.locator('.chat__send').click();
+    await page.locator('.chat-bubble__text').filter({hasText:'Привет коллеге'}).waitFor();
+    await page.locator('.chat__head [aria-label="Назад"]').click();
+    await page.locator('.chat-line').filter({hasText:'Привет коллеге'}).click();
+    await page.locator('.chat-bubble__text').filter({hasText:'Привет коллеге'}).waitFor();
+    await page.locator('.chat__head [aria-label="Назад"]').click();
+    await page.locator('.chat-list').getByText('Клиенты', {exact:true}).click();
+    await page.locator('.chat-line').filter({hasText:'Анна К.'}).click();
+    assert.equal(await field.inputValue(), 'Только для клиента');
+    await page.goto(origin + '/?mockRole=trainer&tab=chats&peer=2');
+    await page.locator('.chat__who strong').filter({hasText:'Алина Орлова'}).waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

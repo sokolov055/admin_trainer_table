@@ -683,3 +683,5 @@
 .chat-card-msg { position: relative; padding-right: 36px; }
 .chat-card__open { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); margin: 0; width: 30px; min-height: 44px; }
 .chat-card__open svg { transform: rotate(-90deg); }
+
+.chat-colleague { margin-inline-start: 6px; font-size: var(--text-xs); color: var(--accent); font-weight: 550; }

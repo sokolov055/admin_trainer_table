@@ -176,3 +176,17 @@ test('FT-586: 408 и 401 допускают повтор после восста
     }
   } finally { globalThis.window = original; }
 });
+
+test('FT-586: каталог коллег, первый диалог и отдельные адреса очереди', () => {
+  const client = {clientRow:5, member:'', name:'Анна'};
+  const peer = {peerId:5,name:'Анна'};
+  const chats = [client, peer];
+  assert.deepEqual(m.filterChats(chats,'all'),[client]);
+  assert.deepEqual(m.filterChats(chats,'trainers','АнН'),[peer]);
+  assert.deepEqual(m.filterChats(chats,'clients'),[client]);
+  assert.deepEqual(m.chatTarget(peer),{peerId:5});
+  assert.notEqual(m.chatKey(peer),m.chatKey(client));
+  assert.deepEqual(m.chatFilters(chats,true).map(f=>f.value),['all','trainers','clients','unread']);
+  peer.last={text:'Привет'};
+  assert.deepEqual(m.filterChats(chats,'all'),chats);
+});

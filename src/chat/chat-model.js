@@ -98,23 +98,28 @@ export function canEdit(m, now = new Date(), hours = EDIT_HOURS) {
 export function filterChats(chats, filter = 'all', query = '') {
   const q = String(query || '').trim().toLowerCase().replace(/ё/g, 'е');
   const named = (c) => !q || String(c.name || '').toLowerCase().replace(/ё/g, 'е').includes(q);
-  return chats.filter((c) => {
+  const results = chats.filter((c) => {
     if (!named(c)) return false;
+    if (filter === 'trainers') return !!c.peerId;
+    if (filter === 'clients') return !c.peerId && !c.archived;
+    if (c.peerId && !c.last) return false;
     if (filter === 'archive') return !!c.archived;
     if (c.archived) return false;
     if (filter === 'unread') return c.unread > 0;
     if (filter === 'today') return !!c.today;
     return true;
   });
+  return filter === 'trainers' ? results.sort((a,b) => a.name.localeCompare(b.name, 'ru')) : results;
 }
 
-export function chatFilters(chats) {
+export function chatFilters(chats, directory = false) {
   const live = chats.filter((c) => !c.archived);
   const unread = live.filter((c) => c.unread > 0).length;
   const today = live.filter((c) => c.today).length;
   const archived = chats.length - live.length;
   return [
     { value: 'all', label: 'Все' },
+    ...(directory ? [{ value: 'trainers', label: 'Тренеры' }, { value: 'clients', label: 'Клиенты' }] : []),
     { value: 'unread', label: unread ? `Непрочитанные ${unread}` : 'Непрочитанные' },
     ...(today ? [{ value: 'today', label: `Сегодня тренировка ${today}` }] : []),
     ...(archived ? [{ value: 'archive', label: `Архив ${archived}` }] : []),
@@ -162,6 +167,10 @@ const storage = () => {
 };
 
 // Старую очередь без владельца переносить нельзя: неизвестно, кто её написал.
+export const chatTarget = c => c.peerId ? { peerId: c.peerId }
+  : c.clientRow ? { clientRow: c.clientRow, member: c.member || '' } : {};
+export const chatKey = c => c.peerId ? 'peer:' + c.peerId : (c.clientRow || 'mine') + '#' + (c.member || '');
+
 export const chatId = (clientRow, member = '', account = '') => account
   ? JSON.stringify([account, clientRow || 'mine', member]) : '';
 

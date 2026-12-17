@@ -8,7 +8,7 @@ import { haptic } from '../telegram.js';
 import { IconBack, IconSend, IconClose, IconArrowDown, IconArrowUp, IconMore, IconSearch, IconPaperclip } from '../icons.jsx';
 import {
   buildFeed, tickOf, canEdit, peerStatus, initials, timeOf, mergeOutbox, newLocalId,
-  chatId, loadDraft, saveDraft, loadOutbox, saveOutbox, REACTIONS, MORE_REACTIONS, REPORT_REASONS, MUTE_OPTIONS,
+  chatId, chatTarget, chatKey, loadDraft, saveDraft, loadOutbox, saveOutbox, REACTIONS, MORE_REACTIONS, REPORT_REASONS, MUTE_OPTIONS,
   QUIET_DEFAULT, MAX_FORWARD, failedDelivery, autoRetry,
 } from './chat-model.js';
 import { useChatInbox } from './ChatList.jsx';
@@ -159,13 +159,13 @@ function Layer({ onClose, children, label }) {
   );
 }
 
-export default function ChatThread({ clientRow = null, member = '', name, onClose, role = 'client', jump = null }) {
+export default function ChatThread({ peerId = null, clientRow = null, member = '', name, onClose, role = 'client', jump = null }) {
   const inbox = useChatInbox();
-  const id = chatId(clientRow, member, inbox.account);
+  const id = chatId(peerId ? chatKey({peerId}) : clientRow, member, inbox.account);
   const session = useRef(getToken());
   const sending = useRef(new Set());
   const recovered = useRef(false);
-  const base = useMemo(() => (clientRow ? { clientRow, member } : {}), [clientRow, member]);
+  const base = useMemo(() => chatTarget({ peerId, clientRow, member }), [peerId, clientRow, member]);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [outbox, setOutbox] = useState(() => loadOutbox(id));
@@ -446,9 +446,9 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
   const block = async (on) => {
     setLayer(null);
     try {
-      await send('chat.block', { on });
-      apply(await send('chat.open', { read: false }));
-      setNote(on ? 'Сообщения тренера ограничены. Он об этом не узнает из чата, владелец сервиса — узнает.' : 'Сообщения тренера снова доставляются.');
+      await send('chat.block', { ...base, on });
+      apply(await send('chat.open', { ...base, read: false }));
+      setNote(on ? 'Входящие сообщения ограничены.' : 'Входящие сообщения снова доставляются.');
     } catch (e) { setNote(e.message || 'Не получилось.'); }
   };
 
@@ -598,7 +598,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
 
   const peerLine = data ? peerStatus(data.peer) : '';
   const blocked = data && data.blocked;
-  const trainerBlocked = blocked && role === 'trainer';
+  const cannotSend = peerId ? data?.blockedByPeer : role === 'trainer' ? blocked : data?.trainerBlocked;
 
   return (
     <div className="chat" role="dialog" aria-label={'Чат: ' + name}>
@@ -627,7 +627,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
         <span className="chat__who">
           <strong>{name}</strong>
           <span className={'chat__status' + (data?.peer?.typing || data?.peer?.online ? ' chat__status--live' : '')}>
-            {data?.muted ? '🔕 ' : ''}{peerLine}
+            {data?.muted ? '🔕 ' : ''}{peerId ? 'Тренер · ' : ''}{peerLine}
           </span>
         </span>
         <button type="button" className="icon-button" onClick={() => setFinder({ q: '', hits: [], idx: 0 })} aria-label="Поиск в чате"><IconSearch size={20} /></button>
@@ -657,8 +657,8 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
         {error && <p className="chat__empty">{error}</p>}
         {data && !merged.length && (
           <div className="chat__empty">
-            <strong>Сообщений пока нет</strong>
-            <span>{role === 'trainer' ? 'Напишите клиенту — сообщение придёт ему в приложение.' : 'Напишите тренеру: вопрос о тренировке, самочувствии или расписании.'}</span>
+            <strong>{peerId ? name : 'Сообщений пока нет'}</strong>
+            <span>{peerId ? 'Начните личную переписку. Не отправляйте данные клиентов.' : role === 'trainer' ? 'Напишите клиенту — сообщение придёт ему в приложение.' : 'Напишите тренеру: вопрос о тренировке, самочувствии или расписании.'}</span>
           </div>
         )}
         {more && <p className="chat__more">Листайте вверх — загрузим ещё</p>}
@@ -692,7 +692,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
       {selected && (
         <div className="chat__selectbar">
           <button type="button" className="button button--ghost" disabled={!picked.length} onClick={copyPicked}>📋 Скопировать</button>
-          {role === 'trainer' && (
+          {!peerId && role === 'trainer' && (
             <button type="button" className="button button--ghost" disabled={!pickedMine}
               onClick={() => setLayer({ kind: 'forward', list: picked })} title={pickedMine ? '' : 'Переслать можно только свои сообщения'}>↪︎ Переслать</button>
           )}
@@ -715,12 +715,12 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
             </button>
           </div>
         )}
-        {trainerBlocked
-          ? <p className="chat__blocked">Клиент ограничил сообщения. Новые сообщения не доставляются.</p>
+        {cannotSend
+          ? <p className="chat__blocked">Собеседник ограничил сообщения. Новые сообщения не доставляются.</p>
           : (
             <div className={"chat__row"+(recording?" chat__row--recording":"")}>
               {!editing && (
-                <button type="button" className="chat__attach" aria-label="Прикрепить из Fit Track" onClick={() => { haptic(); setLayer({ kind: 'attach' }); }}>
+                <button type="button" className="chat__attach" aria-label={peerId ? 'Прикрепить файл' : 'Прикрепить из Fit Track'} onClick={() => { haptic(); setLayer({ kind: 'attach' }); }}>
                   <IconPaperclip size={24}/>
                 </button>
               )}
@@ -763,7 +763,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
             {!menu.deleted && (menu.pinned
               ? <button type="button" onClick={() => pinMessage(menu, false)}>📌 Открепить</button>
               : <button type="button" onClick={() => pinMessage(menu, true)}>📌 Закрепить</button>)}
-            {role === 'trainer' && menu.from === 'me' && !menu.deleted && !menu.card && !menu.attachment && (
+            {!peerId && role === 'trainer' && menu.from === 'me' && !menu.deleted && !menu.card && !menu.attachment && (
               <button type="button" onClick={() => { setLayer({ kind: 'forward', list: [menu] }); setMenu(null); }}>↪︎ Переслать</button>
             )}
             <button type="button" onClick={() => startSelect(menu)}>☑︎ Выбрать</button>
@@ -789,7 +789,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
           {layer.kind === 'fit-attach' || layer.initial ?
             <AttachMenu base={base} role={role} onSend={sendCard} onClose={() => setLayer(null)} initial={layer.initial || null}
               onPause={() => { if (role === 'trainer') openPauseDecide(); else setLayer({ kind: 'pause-ask' }); }} />
-            : <MediaComposer initialFile={layer.initialFile} base={base} onNotice={setNote} onClose={() => setLayer(null)} onReady={queueAttachment} onFitTrack={() => setLayer({kind:'fit-attach'})}/>
+            : <MediaComposer initialFile={layer.initialFile} base={base} onNotice={setNote} onClose={() => setLayer(null)} onReady={queueAttachment} onFitTrack={peerId ? null : () => setLayer({kind:'fit-attach'})}/>
           }
         </Layer>
       )}
@@ -806,7 +806,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
         </Layer>
       )}
       {layer && layer.kind === 'forward' && (
-        <ForwardLayer list={layer.list} chats={inbox.chats.filter((c) => !(c.clientRow === clientRow && (c.member || '') === (member || '')) && !c.blocked)}
+        <ForwardLayer list={layer.list} chats={inbox.chats.filter((c) => !c.peerId && !(c.clientRow === clientRow && (c.member || '') === (member || '')) && !c.blocked)}
           onClose={() => setLayer(null)} onSend={forward} />
       )}
 
@@ -834,7 +834,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
             {data?.muted
               ? <button type="button" onClick={() => mute(0)}>🔔 Включить звук</button>
               : MUTE_OPTIONS.map((o) => <button key={o.hours} type="button" onClick={() => mute(o.hours)}>🔕 Без звука {o.label.toLowerCase()}</button>)}
-            {role === 'client' && (blocked
+            {(role === 'client' || peerId) && (blocked
               ? <button type="button" onClick={() => block(false)}>✅ Снять ограничение</button>
               : <button type="button" className="chat-menu__danger" onClick={() => setLayer({ kind: 'block' })}>⛔ Ограничить сообщения тренера</button>)}
           </div>
@@ -845,7 +845,7 @@ export default function ChatThread({ clientRow = null, member = '', name, onClos
       {layer && layer.kind === 'block' && (
         <Layer label="Ограничить сообщения" onClose={() => setLayer(null)}>
           <h2 className="chat-layer__title">Ограничить сообщения тренера?</h2>
-          <p className="chat-layer__text">Новые сообщения тренера перестанут приходить. Владелец сервиса получит уведомление и разберётся. Снять ограничение можно здесь же.</p>
+          <p className="chat-layer__text">Новые сообщения тренера перестанут приходить. Владелец сервиса получит уведомление. Снять ограничение можно здесь же.</p>
           <div className="chat-layer__actions">
             <button type="button" className="button button--critical" onClick={() => block(true)}>Ограничить</button>
             <button type="button" className="button button--ghost" onClick={() => setLayer(null)}>Отмена</button>

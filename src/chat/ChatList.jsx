@@ -3,7 +3,7 @@ import { apiOnce, apiWait } from '../api.js';
 import { haptic } from '../telegram.js';
 import { Chips, Search } from '../ui.jsx';
 import { lazyPage, Deferred } from '../lazy.js';
-import { listTime, previewOf, initials, filterChats, chatFilters, splitHit, loadDraft, chatId, canAdoptChatAccount, adoptChatAccount } from './chat-model.js';
+import { listTime, previewOf, initials, filterChats, chatFilters, splitHit, loadDraft, chatId, chatTarget, chatKey, canAdoptChatAccount, adoptChatAccount } from './chat-model.js';
 import { getToken } from '../session.js';
 import { getInitData } from '../telegram.js';
 import { Inbox, useChatInbox } from './chat-context.js';
@@ -33,7 +33,7 @@ function useInboxState(enabled) {
     let stop = false;
     const load = async () => {
       try {
-        const d = await apiOnce('chat.list', {});
+        const d = await apiOnce('chat.list', { includePeers: true });
         if (!stop) setState({ ...d, ready: true });
         return d.enabled;
       } catch (_) { return false; }
@@ -67,9 +67,11 @@ function useInboxState(enabled) {
     const tab = q.get('tab');
     if (tab !== 'chat' && tab !== 'chats') return;
     const row = Number(q.get('client')) || null;
-    const c = row ? state.chats.find((x) => x.clientRow === row) : state.chats[0];
-    if (c) setOpen(row ? { clientRow: row, member: c.member || '', name: c.name } : { name: c.trainerName });
-    q.delete('tab'); q.delete('client');
+    const c = q.has('peer') ? state.chats.find(x => x.peerId && x.peerId === Number(q.get('peer')))
+      : row ? state.chats.find(x => x.clientRow === row)
+        : state.chats.find(x => x.trainerName);
+    if (c) setOpen({ ...chatTarget(c), name: c.name || c.trainerName });
+    q.delete('tab'); q.delete('client'); q.delete('peer');
     const rest = q.toString();
     window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
   }, [enabled, state.ready]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -92,7 +94,7 @@ function useInboxState(enabled) {
   // Действие со строкой (закреп, архив, без звука, прочитано) — и перечитать список
   const act = useCallback(async (action, c, extra = {}) => {
     haptic();
-    const target = c.clientRow ? { clientRow: c.clientRow, member: c.member || '' } : {};
+    const target = chatTarget(c);
     try { await apiOnce(action, { ...target, ...extra }); } catch (e) { setState((st) => ({ ...st, note: e.message || 'Не получилось.' })); }
     reload();
   }, [reload]);
@@ -140,8 +142,9 @@ function ChatInboxState({ enabled, role, account, children }) {
       {inbox.open && (
         <Deferred>
           <ChatThread
-            key={account + '#' + (inbox.open.clientRow || 'mine') + '#' + (inbox.open.member || '') + '#' + (inbox.open.jump || '')}
+            key={account + '#' + chatKey(inbox.open) + '#' + (inbox.open.jump || '')}
             role={role}
+            peerId={inbox.open.peerId}
             clientRow={inbox.open.clientRow || null}
             member={inbox.open.member || ''}
             name={inbox.open.name || 'Чат'}
@@ -166,13 +169,13 @@ function Avatar({ name, online }) {
 function ChatLine({ c, title, who = title, onOpen }) {
   const { account } = useChatInbox();
   const last = c.last;
-  const draft = loadDraft(chatId(c.clientRow || null, c.member || '', account));
+  const draft = loadDraft(chatId(c.peerId ? chatKey(c) : c.clientRow || null, c.member || '', account));
   return (
     <button type="button" className="chat-line" onClick={onOpen}>
       <Avatar name={who} online={c.peer && c.peer.online} />
       <span className="chat-line__body">
         <span className="chat-line__top">
-          <strong className="chat-line__name">{title}{c.muted && <span className="chat-line__muted" aria-label="Без звука"> 🔕</span>}</strong>
+          <strong className="chat-line__name">{title}{c.peerId && c.last && <small className="chat-colleague">Тренер</small>}{c.muted && <span className="chat-line__muted" aria-label="Без звука"> 🔕</span>}</strong>
           {last && (
             <span className="chat-line__time">
               {last.from === 'me' && <span className={'chat-line__tick' + (last.read ? ' chat-line__tick--read' : '')}>{last.read ? '✓✓' : '✓'}</span>}
@@ -185,13 +188,18 @@ function ChatLine({ c, title, who = title, onOpen }) {
             {c.peer && c.peer.typing
               ? 'печатает…'
               : draft ? <><span className="chat-line__draft">Черновик:</span> {draft.replace(/\s+/g, ' ')}</>
-                : last ? previewOf(last) : 'Нет сообщений'}
+                : last ? previewOf(last) : c.peerId ? 'Начать переписку' : 'Нет сообщений'}
           </span>
           {c.unread > 0
             ? <span className={'chat-badge' + (c.muted ? ' chat-badge--muted' : '')}>{c.unread}</span>
             : c.pinned && <span className="chat-line__pin" aria-label="Закреплён">📌</span>}
         </span>
       </span>
+      {c.peerId && !last && (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6M17.5 3.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4z" />
+        </svg>
+      )}
     </button>
   );
 }
@@ -270,7 +278,7 @@ function useMessageSearch(query) {
     let stop = false;
     const t = setTimeout(async () => {
       try {
-        const r = await apiOnce('chat.search', { q });
+        const r = await apiOnce('chat.search', { q, includePeers: true });
         if (!stop) setHits(r.hits || []);
       } catch (_) { if (!stop) setHits([]); }
     }, 300);
@@ -284,26 +292,30 @@ export function TrainerChats() {
   const inbox = useChatInbox();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
-  const filters = useMemo(() => chatFilters(inbox.chats), [inbox.chats]);
+  const filters = useMemo(() => chatFilters(inbox.chats, inbox.directory), [inbox.chats, inbox.directory]);
   const active = filters.some((f) => f.value === filter) ? filter : 'all';
   const list = useMemo(() => filterChats(inbox.chats, active, query), [inbox.chats, active, query]);
-  const hits = useMessageSearch(query);
-  const names = useMemo(() => Object.fromEntries(inbox.chats.map((c) => [c.clientRow + '#' + c.member, c.name])), [inbox.chats]);
+  const found = useMessageSearch(active === 'trainers' ? '' : query);
+  const hits = active === 'trainers' ? [] : active === 'clients' ? found.filter(x => !x.peerId) : found;
+  const names = useMemo(() => Object.fromEntries(inbox.chats.map((c) => [chatKey(c), c.name])), [inbox.chats]);
 
   if (inbox.ready && !inbox.enabled) {
     return <div className="chat-empty-tab"><strong>Чаты скоро появятся</strong><span>Сервер ещё не готов к переписке.</span></div>;
   }
   const empty = {
+    trainers: ['Нет других тренеров', 'Здесь появятся тренеры с действующим кабинетом.'],
+    clients: ['Нет клиентов', 'Здесь будут ваши клиенты.'],
     unread: ['Всё прочитано', 'Новых сообщений нет.'],
     today: ['Сегодня занятий нет', 'Здесь будут чаты клиентов, у которых сегодня тренировка.'],
     archive: ['Архив пуст', 'Смахните чат вправо, чтобы убрать его сюда.'],
   }[active] || ['Пока пусто', 'Здесь появятся переписки с вашими клиентами.'];
   return (
     <div className="chat-list">
-      <Search value={query} onChange={setQuery} placeholder="Поиск по клиентам и сообщениям" />
-      <Chips items={filters} value={active} onChange={setFilter} label="Фильтр чатов" />
+      <Search value={query} onChange={setQuery} placeholder={active === 'trainers' ? 'Поиск тренера по имени' : inbox.directory ? 'Поиск по имени и сообщениям' : 'Поиск по клиентам и сообщениям'} />
+      <Chips items={filters} value={active} onChange={value => { setFilter(value); setQuery(''); }} label="Фильтр чатов" />
       {active === 'archive' && <p className="chat-list__hint">Клиенты, которых вы больше не ведёте, попадают сюда сами. Переписка сохраняется.</p>}
       {!inbox.ready && <p className="chat__empty">Загружаем…</p>}
+      {active === 'trainers' && <h3 className="chat-list__section">Тренеры Fit Track · {list.length}</h3>}
       {inbox.ready && !list.length && !hits.length && (
         <div className="chat-empty-tab">
           <strong>{query.trim() ? 'Ничего не нашли' : empty[0]}</strong>
@@ -312,22 +324,23 @@ export function TrainerChats() {
       )}
       <div className="chat-list__rows">
         {list.map((c) => (
-          <SwipeLine key={c.clientRow + '#' + c.member} c={c} inbox={inbox}>
+          <SwipeLine key={chatKey(c)} c={c} inbox={inbox}>
             <ChatLine c={c} title={c.name}
-              onOpen={() => { haptic(); inbox.setOpen({ clientRow: c.clientRow, member: c.member, name: c.name }); }} />
+              onOpen={() => { haptic(); if (c.peerId) { setFilter('all'); setQuery(''); } inbox.setOpen({ ...chatTarget(c), name: c.name }); }} />
           </SwipeLine>
         ))}
       </div>
+      {active === 'trainers' && list.length > 0 && <p className="chat-list__hint">Видны только имена. Данные клиентов остаются в их личных чатах.</p>}
       {hits.length > 0 && (
         <>
           <h3 className="chat-list__section">Сообщения</h3>
           <div className="chat-list__rows">
             {hits.map((x) => {
-              const name = names[x.clientRow + '#' + x.member] || 'Клиент';
+              const name = names[chatKey(x)] || 'Клиент';
               const [a, b, z] = splitHit(x.text, query);
               return (
-                <button key={x.id} type="button" className="chat-line"
-                  onClick={() => { haptic(); inbox.setOpen({ clientRow: x.clientRow, member: x.member, name, jump: x.id }); }}>
+                <button key={chatKey(x) + ':' + x.id} type="button" className="chat-line"
+                  onClick={() => { haptic(); inbox.setOpen({ ...chatTarget(x), name, jump: x.id }); }}>
                   <Avatar name={name} />
                   <span className="chat-line__body">
                     <span className="chat-line__top">

@@ -97,7 +97,30 @@ const find = (id) => {
   return m;
 };
 
+const peers = ['Алина Орлова', 'Дмитрий Власов', 'Ирина Белова', 'Михаил Соколов', 'Ольга Лебедева', 'Роман Ким']
+  .map((name, i) => ({ peerId: i + 2, name, unread: 0, messages: [] }));
+
+function peerDemo(action, p) {
+  const peer = peers.find(x => x.peerId === p.peerId);
+  if (!peer || sideOf(p) !== 'trainer') throw new Error('Чат не найден.');
+  switch (action) {
+    case 'chat.open': return { rev, messages: peer.messages.slice(), peer: {}, pins: [], blocked: !!peer.blocked };
+    case 'chat.wait': return new Promise(resolve => setTimeout(() => resolve({same:true,rev}), 5000));
+    case 'chat.send': {
+      const message = { id: seq++, localId: p.localId, from: 'me', text: p.text, at: new Date().toISOString() };
+      peer.messages.push(message);
+      peer.last = message;
+      rev += 1;
+      return { message };
+    }
+    case 'chat.block': peer.blocked = p.on; return {blocked:p.on};
+    case 'chat.search': return { hits: peer.messages.filter(m => m.text.includes(p.q)) };
+    default: return {};
+  }
+}
+
 export function chatMock(action, p) {
+  if (p.peerId) return peerDemo(action, p);
   const side = sideOf(p);
   const touch = () => { rev += 1; };
   switch (action) {
@@ -106,8 +129,9 @@ export function chatMock(action, p) {
       if (side === 'trainer') {
         const chats = [{ clientRow: 2, member: '', name: 'Анна К.', today: true, ...s }, ...Object.values(others)]
           .map((c) => ({ ...c, pinned: lineState[c.clientRow].pinned || null, archived: !!lineState[c.clientRow].archived }));
+        if (p.includePeers) chats.push(...peers.map(({peerId,name,last,unread}) => ({peerId,name,last,unread})));
         chats.sort((a, b) => (!!b.pinned - !!a.pinned) || String(b.last?.at || '').localeCompare(String(a.last?.at || '')));
-        return { enabled: true, chats, unread: chats.reduce((n, c) => n + (c.muted || c.archived ? 0 : c.unread), 0), prefs };
+        return { enabled: true, directory: !!p.includePeers, chats, unread: chats.reduce((n, c) => n + (c.muted || c.archived ? 0 : c.unread), 0), prefs };
       }
       return { enabled: true, chats: [{ trainerName: 'Константин', ...s, pinned: lineState.mine.pinned || null, archived: !!lineState.mine.archived }], unread: s.muted ? 0 : s.unread, prefs };
     }
@@ -228,6 +252,7 @@ export function chatMock(action, p) {
 }
 
 export function resetChatMock() {
+  peers.forEach(x => { x.last = null; x.messages = []; x.blocked = false; });
   muted = { client: null, trainer: null };
   blocked = false;
   prefs = { hideOnline: false, quietFrom: null, quietTo: null };
