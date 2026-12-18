@@ -556,7 +556,7 @@ async function tryEndpointNow(url, payload, timeoutMs, signal) {
 const POST_ONLY = new Set(['health.daily.sync', 'health.access.set', 'health.access.revoke', 'health.workouts.sync', 'trainer.self.accept']);
 function noGet(action) {
   const a = String(action || '');
-  return a.startsWith('diary.') || POST_ONLY.has(a);
+  return a.startsWith('chat.') || a.startsWith('diary.') || POST_ONLY.has(a);
 }
 
 async function postJson(url, payload, timeoutMs, signal) {

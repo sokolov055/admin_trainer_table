@@ -696,3 +696,16 @@
 .report-question::backdrop { background: #0007; }
 .report-question p { margin: 12px 0; color: var(--text-secondary); }
 :is(.report-question,.chat-report) .button { white-space: normal; min-width: 0; padding-inline: 6px; height: auto; }
+
+.chat-consent { padding: 18px; border-radius: 22px; background: var(--surface); overflow-wrap: anywhere; font-size: 15px; line-height: 1.45; }
+.chat-consent svg { display: block; width: 52px; height: 52px; padding: 12px; border-radius: 16px; stroke: var(--accent-ink); stroke-width: 1.7; fill: none; background: var(--accent-wash); margin: 10px 0; }
+.chat-consent h2 { margin: 0 0 10px; font-size: 22px; }
+.chat-consent p, .chat-consent small { color: var(--text-secondary); font-size: 14px; margin: 6px 0 14px; }
+.chat-consent details, .chat-consent label { padding: 12px 0; border-top: 1px solid var(--line); }
+.chat-consent summary { color: var(--accent-ink); font-weight: 600; cursor: pointer; }
+.chat-consent label { display: flex; align-items: flex-start; gap: 10px; }
+.chat-consent input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--accent); }
+.chat-consent .button { width: 100%; margin-top: 6px; white-space: normal; }
+.chat-consent p[role=alert] { color: var(--critical); }
+.chat.chat-consent-screen { overflow: auto; padding: calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom)); }
+.chat-consent-screen .chat-consent { margin: auto; max-width: 460px; }

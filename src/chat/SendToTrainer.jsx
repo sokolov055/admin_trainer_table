@@ -12,7 +12,7 @@ export default function SendToTrainer({ sessionId }) {
   const inbox = useChatInbox();
   const [state, setState] = useState('idle');
   const [note, setNote] = useState('');
-  if (!inbox.enabled || !inbox.chats.length || !sessionId) return null;
+  if (inbox.consent?.textOnly || inbox.consent?.direct === false || !inbox.enabled || !inbox.chats.length || !sessionId) return null;
   const send = async () => {
     haptic();
     setState('busy');

@@ -79,3 +79,12 @@ test('16.10.2026: nginx отверг запрос как слишком боль
   assert.deepEqual(methods, ['POST'], 'ключ входа и программа не ушли в адрес запроса');
   assert.deepEqual(hosts, ['api.primary.test']);
 });
+
+test('FT-586: отказ POST не переносит согласие и переписку в адрес запроса', async () => {
+  mode = 'refused'; hosts.length = 0; methods.length = 0;
+  for (const action of ['chat.consent', 'chat.send']) {
+    await mod.exports.apiOnce(action, { purpose:'direct', text:'Личное' }).catch(() => {});
+  }
+  assert.ok(methods.length >= 2);
+  assert.ok(methods.every(method => method === 'POST'));
+});

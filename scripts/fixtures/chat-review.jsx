@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ChatInbox } from '../../src/chat/ChatList.jsx';
+import { ChatInbox, TrainerChats } from '../../src/chat/ChatList.jsx';
 import { useChatInbox } from '../../src/chat/chat-context.js';
 import { accountOf } from '../../src/offline-account.js';
 import { setToken } from '../../src/session.js';
@@ -19,6 +19,7 @@ function Fixture() {
     changeMe(next) { localStorage.setItem('review:me', JSON.stringify(next)); setMe(next); },
     saveDraft, saveOutbox,
   };
-  return <ChatInbox role="client" account={accountOf(me)}><Open /></ChatInbox>;
+  if (location.search === '?trainer') return <ChatInbox role="trainer" account="trainer"><TrainerChats/></ChatInbox>;
+  return <ChatInbox role="client"  account={accountOf(me)}><Open /></ChatInbox>;
 }
 createRoot(document.getElementById('root')).render(<Fixture />);

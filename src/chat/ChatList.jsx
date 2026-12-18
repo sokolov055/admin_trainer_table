@@ -1,3 +1,4 @@
+import ChatConsent from './ChatConsent.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { apiOnce, apiWait } from '../api.js';
 import { haptic } from '../telegram.js';
@@ -27,14 +28,16 @@ const ChatThread = lazyPage(() => import('./ChatThread.jsx'));
 function useInboxState(enabled) {
   const [state, setState] = useState({ enabled: false, chats: [], unread: 0, prefs: null, ready: false });
   const [open, setOpen] = useState(null);
+  const sequence = useRef(0);
   const loader = useRef(() => {});
   useEffect(() => {
     if (!enabled) return undefined;
     let stop = false;
     const load = async () => {
+      const request = ++sequence.current;
       try {
         const d = await apiOnce('chat.list', { includePeers: true });
-        if (!stop) setState({ ...d, ready: true });
+        if (!stop && request === sequence.current) setState({ ...d, ready: true });
         return d.enabled;
       } catch (_) { return false; }
     };
@@ -109,7 +112,17 @@ function useInboxState(enabled) {
     reload();
     return r;
   }, [reload]);
-  return { ...state, open, setOpen, reload, act, setPrefs, setNavigator, navigate, sendCard };
+  const choose = async (purpose, on) => {
+    const {consent} = await apiOnce('chat.consent', { purpose, on, version: state.consent.revision });
+    ++sequence.current;
+    setState(old => {
+      const chats = old.chats.filter(c => c.peerId ? consent.peers : consent.direct || c.trainerName);
+      return {...old, consent, chats: chats.map(c => !consent.direct && c.trainerName ? {trainerName:c.trainerName} : c), unread:0};
+    });
+    if (!on && purpose !== 'directory') setOpen(null);
+    await reload();
+  };
+  return { ...state, choose, open, setOpen, reload, act, setPrefs, setNavigator, navigate, sendCard };
 }
 
 /** Обёртка роли: держит список и открытую переписку поверх всего */
@@ -139,7 +152,11 @@ function ChatInboxState({ enabled, role, account, children }) {
   return (
     <Inbox.Provider value={{ ...inbox, account }}>
       {children}
-      {inbox.open && (
+      {inbox.open && inbox.consent && !inbox.consent[inbox.open.peerId ? 'peers' : 'direct']
+        ? <div className="chat chat-consent-screen" role="dialog" aria-label="Подключить переписку">
+            <ChatConsent purpose={inbox.open.peerId ? 'peers' : 'direct'} trainer={role === 'trainer'} close={() => inbox.setOpen(null)}/>
+          </div>
+        : inbox.open && (
         <Deferred>
           <ChatThread
             key={account + '#' + chatKey(inbox.open) + '#' + (inbox.open.jump || '')}
@@ -291,17 +308,31 @@ function useMessageSearch(query) {
 export function TrainerChats() {
   const inbox = useChatInbox();
   const [query, setQuery] = useState('');
+  const [panel, setPanel] = useState(null);
   const [filter, setFilter] = useState('all');
   const filters = useMemo(() => chatFilters(inbox.chats, inbox.directory), [inbox.chats, inbox.directory]);
   const active = filters.some((f) => f.value === filter) ? filter : 'all';
   const list = useMemo(() => filterChats(inbox.chats, active, query), [inbox.chats, active, query]);
-  const found = useMessageSearch(active === 'trainers' ? '' : query);
-  const hits = active === 'trainers' ? [] : active === 'clients' ? found.filter(x => !x.peerId) : found;
+  const purpose = active === 'trainers' || (active === 'all' && inbox.consent?.peers && !inbox.consent.direct) ? 'peers' : 'direct';
+  const gate = inbox.consent && !inbox.consent[purpose];
+  useEffect(() => {
+    if (inbox.consent && !inbox.consent.direct) setQuery('');
+  }, [inbox.consent?.direct]);
+  const found = useMessageSearch(active === 'trainers' || gate ? '' : query);
+  const hits = (active === 'trainers' ? [] : active === 'clients' ? found.filter(x => !x.peerId) : found)
+    .filter(hit => !inbox.consent || inbox.consent[hit.peerId ? 'peers' : 'direct']);
   const names = useMemo(() => Object.fromEntries(inbox.chats.map((c) => [chatKey(c), c.name])), [inbox.chats]);
 
   if (inbox.ready && !inbox.enabled) {
     return <div className="chat-empty-tab"><strong>Чаты скоро появятся</strong><span>Сервер ещё не готов к переписке.</span></div>;
   }
+  const chips = <Chips items={filters} value={active} onChange={value => { setPanel(null); setFilter(value); setQuery(''); }} label="Фильтр чатов" />;
+  if (gate || panel) return <div className="chat-list">
+    {chips}
+    {panel === 'later' ? <button className="button button--ghost" onClick={() => setPanel(null)}>Подключить переписку</button>
+      : <ChatConsent key={purpose + (panel === 'settings' && !gate ? '-settings' : '-start')} trainer purpose={purpose} settings={panel === 'settings' && !gate} showVisibility={() => setPanel('visibility')}
+          close={() => setPanel(gate ? 'later' : null)} />}
+  </div>;
   const empty = {
     trainers: ['Нет других тренеров', 'Здесь появятся тренеры с действующим кабинетом.'],
     clients: ['Нет клиентов', 'Здесь будут ваши клиенты.'],
@@ -312,7 +343,10 @@ export function TrainerChats() {
   return (
     <div className="chat-list">
       <Search value={query} onChange={setQuery} placeholder={active === 'trainers' ? 'Поиск тренера по имени' : inbox.directory ? 'Поиск по имени и сообщениям' : 'Поиск по клиентам и сообщениям'} />
-      <Chips items={filters} value={active} onChange={value => { setFilter(value); setQuery(''); }} label="Фильтр чатов" />
+      {chips}
+      {inbox.consent && <button className="button button--ghost" onClick={() => setPanel('settings')}>
+        {purpose === 'peers' ? (inbox.consent.directory ? 'Вы в каталоге' : 'Имя скрыто') + ' · Настройки' : 'Настройки переписки'}
+      </button>}
       {active === 'archive' && <p className="chat-list__hint">Клиенты, которых вы больше не ведёте, попадают сюда сами. Переписка сохраняется.</p>}
       {!inbox.ready && <p className="chat__empty">Загружаем…</p>}
       {active === 'trainers' && <h3 className="chat-list__section">Тренеры Fit Track · {list.length}</h3>}

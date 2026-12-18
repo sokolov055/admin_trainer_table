@@ -1,3 +1,4 @@
+import ChatConsent from './ChatConsent.jsx';
 import { ChatRecorder } from './ChatRecorder.jsx';
 import { mediaRequest } from './chat-media.js';
 import { ChatAttachment, MediaComposer } from './ChatMedia.jsx';
@@ -224,8 +225,9 @@ export default function ChatThread({ peerId = null, clientRow = null, member = '
             const last = d.messages.filter((m) => m.from === 'them').at(-1);
             if (last && last.id > (d.myReadUpTo || 0)) send('chat.read', { ...base, upTo: last.id }).catch(() => {});
           }
-        } catch (_) {
+        } catch (e) {
           if (stop) break;
+          if (e.code === 403 || e.code === 404) { onClose(); break; }
           await new Promise((r) => setTimeout(r, 4000));
         }
       }
@@ -721,7 +723,7 @@ export default function ChatThread({ peerId = null, clientRow = null, member = '
           ? <p className="chat__blocked">Собеседник ограничил сообщения. Новые сообщения не доставляются.</p>
           : (
             <div className={"chat__row"+(recording?" chat__row--recording":"")}>
-              {!editing && (
+              {!editing && !inbox.consent?.textOnly && (
                 <button type="button" className="chat__attach" aria-label={peerId ? 'Прикрепить файл' : 'Прикрепить из Fit Track'} onClick={() => { haptic(); setLayer({ kind: 'attach' }); }}>
                   <IconPaperclip size={24}/>
                 </button>
@@ -740,7 +742,7 @@ export default function ChatThread({ peerId = null, clientRow = null, member = '
               {(text.trim() || editing) && <button type="submit" className="chat__send" disabled={!text.trim()} aria-label={editing ? 'Сохранить' : 'Отправить'}>
                 <IconSend size={20} />
               </button>}
-              {!editing && <ChatRecorder disabled={!!layer || !!text.trim()} onNotice={setNote} onActive={setRecording} onRecorded={initialFile=>setLayer({kind:"attach",initialFile})}/>}
+              {!editing && !inbox.consent?.textOnly && <ChatRecorder disabled={!!layer || !!text.trim()} onNotice={setNote} onActive={setRecording} onRecorded={initialFile=>setLayer({kind:"attach",initialFile})}/>}
             </div>
           )}
       </form>
@@ -822,6 +824,9 @@ export default function ChatThread({ peerId = null, clientRow = null, member = '
         </Layer>
       )}
 
+      {layer?.kind === 'consent' && <Layer label="Настройки переписки" onClose={settings}>
+        <ChatConsent purpose={peerId ? 'peers' : 'direct'} trainer={role === 'trainer'} settings close={settings}/>
+      </Layer>}
       {layer && layer.kind === 'chat' && (
         <Layer label="Настройки чата" onClose={() => setLayer(null)}>
           <h2 className="chat-layer__title">{name}</h2>
@@ -845,6 +850,7 @@ export default function ChatThread({ peerId = null, clientRow = null, member = '
               onClick={() => setLayer({ kind: 'block', on: !restricted })}>
               {restricted ? 'Снять ограничение' : 'Ограничить сообщения ' + otherRole}
             </button>
+            {inbox.consent && <button type="button" onClick={() => setLayer({kind:'consent'})}>Настройки переписки</button>}
             <button type="button" onClick={() => setLayer({ kind: 'rules' })}>Правила и помощь</button>
             <button type="button" onClick={() => setLayer({ kind: 'help' })}>Как подать жалобу</button>
           </div>

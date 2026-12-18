@@ -100,7 +100,7 @@ export function filterChats(chats, filter = 'all', query = '') {
   const named = (c) => !q || String(c.name || '').toLowerCase().replace(/ё/g, 'е').includes(q);
   const results = chats.filter((c) => {
     if (!named(c)) return false;
-    if (filter === 'trainers') return !!c.peerId;
+    if (filter === 'trainers') return !!c.peerId && c.listed !== false;
     if (filter === 'clients') return !c.peerId && !c.archived;
     if (c.peerId && !c.last) return false;
     if (filter === 'archive') return !!c.archived;

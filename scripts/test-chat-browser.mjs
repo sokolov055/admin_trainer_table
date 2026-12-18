@@ -118,7 +118,15 @@ test('FT-586 ревью: f → u сохраняет чат; 408/401 повтор
       b.onResolve({ filter: /^\/fonts\// }, args => ({ path: join(root, 'public', args.path) }));
       b.onResolve({ filter: /api\.js$/ }, args => /Chat(Thread|List)\.jsx$/.test(args.importer) ? { path: 'transport', namespace: 'review' } : undefined);
       b.onLoad({ filter: /.*/, namespace: 'review' }, () => ({ contents: `
-        export async function apiOnce(action) {
+        const consent={revision:'test',direct:false,peers:false,directory:false,textOnly:true,displayName:'Антон'};
+        export async function apiOnce(action,p) {
+          if(location.search && action==='chat.list')return {enabled:true,chats:[],directory:true,unread:0,consent:{...consent}};
+          if(action==='chat.consent'){
+            if(p.version!=='test')throw Error('Редакция');
+            consent[p.purpose]=p.on;
+            if(p.purpose==='peers'&&!p.on)consent.directory=false;
+            return {consent:{...consent}};
+          }
           if(action==='chat.send') {
             localStorage.setItem('review:requests', String(Number(localStorage.getItem('review:requests')||0)+1));
             throw Object.assign(new Error('Сообщения ограничены.'), {code:Number(localStorage.getItem('review:code')||503)});
@@ -199,6 +207,35 @@ test('FT-586 ревью: f → u сохраняет чат; 408/401 повтор
     await p.getByRole('button',{name:'Открыть чат',exact:true}).click();
     await field.waitFor();
     assert.equal(await field.inputValue(),'','чужой аккаунт не получает черновик');
+    p.setDefaultTimeout(5000);
+    const tap=name=>p.getByRole('button',{name,exact:true}).click();
+    for(const width of [320,390]){
+      await p.setViewportSize({width,height:760});
+      await p.goto('http://127.0.0.1:'+server.address().port+'/?client');
+      await p.evaluate(w=>document.documentElement.dataset.theme=w===320?'dark':'light',width);
+      await tap('Открыть чат');
+      await p.locator('.chat-consent').waitFor();
+      assert.ok(await p.getByText('Продолжить',{exact:true}).isDisabled());
+      await p.screenshot({path:'/tmp/consent-client-'+width+'.png',animations:'disabled',fullPage:true});
+      await tap('Пока без чата');await tap('Открыть чат');
+      await p.getByRole('checkbox').check();await tap('Продолжить');await field.waitFor();
+      assert.equal(await p.locator('.chat__attach').count(),0);
+      await tap('Настройки чата');await tap('Настройки переписки');await tap('Отозвать согласие');
+      await tap('Отмена');await tap('Отозвать согласие');await tap('Отозвать согласие');
+      await tap('Открыть чат');await p.locator('.chat-consent').waitFor();
+      await p.goto('http://127.0.0.1:'+server.address().port+'/?trainer');
+      await p.getByRole('checkbox').check();await tap('Продолжить');
+      await p.getByText('Настройки переписки',{exact:true}).waitFor();
+      await p.getByText('Тренеры',{exact:true}).click();
+      await p.getByRole('checkbox').check();await tap('Продолжить');
+      await p.getByText('Показать меня',{exact:true}).waitFor();
+      assert.equal(await p.getByRole('checkbox').isChecked(),false);
+      await p.screenshot({path:'/tmp/consent-directory-'+width+'.png',animations:'disabled',fullPage:true});
+      await p.getByRole('checkbox').check();await tap('Показать меня');
+      await tap('Вы в каталоге · Настройки');await tap('Имя в каталоге');await tap('Скрыть меня из каталога');
+      await tap('Имя скрыто · Настройки');await tap('Отозвать согласие');await tap('Отозвать согласие');
+      await p.getByRole('checkbox').waitFor();
+    }
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); await new Promise(r=>server.close(r)); }
 });
