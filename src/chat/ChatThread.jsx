@@ -597,8 +597,10 @@ export default function ChatThread({ peerId = null, clientRow = null, member = '
   }, [note]);
 
   const peerLine = data ? peerStatus(data.peer) : '';
-  const blocked = data && data.blocked;
-  const cannotSend = peerId ? data?.blockedByPeer : role === 'trainer' ? blocked : data?.trainerBlocked;
+  const otherRole = role === 'trainer' && !peerId ? 'клиента' : 'тренера';
+  const restricted = role === 'trainer' && !peerId ? data?.trainerBlocked : data?.blocked;
+  const settings = () => setLayer({ kind: 'chat' });
+  const cannotSend = peerId ? data?.blockedByPeer : role === 'trainer' ? data?.blocked : data?.trainerBlocked;
 
   return (
     <div className="chat" role="dialog" aria-label={'Чат: ' + name}>
@@ -834,22 +836,48 @@ export default function ChatThread({ peerId = null, clientRow = null, member = '
             {data?.muted
               ? <button type="button" onClick={() => mute(0)}>🔔 Включить звук</button>
               : MUTE_OPTIONS.map((o) => <button key={o.hours} type="button" onClick={() => mute(o.hours)}>🔕 Без звука {o.label.toLowerCase()}</button>)}
-            {(role === 'client' || peerId) && (blocked
-              ? <button type="button" onClick={() => block(false)}>✅ Снять ограничение</button>
-              : <button type="button" className="chat-menu__danger" onClick={() => setLayer({ kind: 'block' })}>⛔ Ограничить сообщения тренера</button>)}
+          </div>
+          <h3 className="chat-layer__title">Безопасность</h3>
+          {cannotSend && <p className="chat-layer__text">Собеседник ограничил входящие. Отправка недоступна.</p>}
+          {restricted && <p className="chat-layer__text">Новые сообщения от {otherRole} не поступают.</p>}
+          <div className="chat-menu__list">
+            <button type="button" disabled={!data} className={restricted ? '' : 'chat-menu__danger'}
+              onClick={() => setLayer({ kind: 'block', on: !restricted })}>
+              {restricted ? 'Снять ограничение' : 'Ограничить сообщения ' + otherRole}
+            </button>
+            <button type="button" onClick={() => setLayer({ kind: 'rules' })}>Правила и помощь</button>
+            <button type="button" onClick={() => setLayer({ kind: 'help' })}>Как подать жалобу</button>
           </div>
           <PrefsBlock prefs={inbox.prefs} role={role} onSave={savePrefs} />
         </Layer>
       )}
 
       {layer && layer.kind === 'block' && (
-        <Layer label="Ограничить сообщения" onClose={() => setLayer(null)}>
-          <h2 className="chat-layer__title">Ограничить сообщения тренера?</h2>
-          <p className="chat-layer__text">Новые сообщения тренера перестанут приходить. Владелец сервиса получит уведомление. Снять ограничение можно здесь же.</p>
+        <Layer label={layer.on ? 'Ограничить сообщения' : 'Снять ограничение'} onClose={settings}>
+          <h2 className="chat-layer__title">{layer.on ? 'Ограничить сообщения ' + otherRole + '?' : 'Снова получать сообщения?'}</h2>
+          <p className="chat-layer__text">{layer.on
+            ? 'Новые сообщения, файлы и реакции от ' + otherRole + ' перестанут приходить. История останется доступна. Владелец сервиса получит уведомление. Жалобу можно отправить отдельно.'
+            : 'Собеседник снова сможет писать вам. Его собственные настройки останутся прежними.'}</p>
           <div className="chat-layer__actions">
-            <button type="button" className="button button--critical" onClick={() => block(true)}>Ограничить</button>
-            <button type="button" className="button button--ghost" onClick={() => setLayer(null)}>Отмена</button>
+            <button type="button" className={layer.on ? 'button button--critical' : 'button'} onClick={() => block(layer.on)}>{layer.on ? 'Ограничить' : 'Снять ограничение'}</button>
+            <button type="button" className="button button--ghost" onClick={settings}>Отмена</button>
           </div>
+        </Layer>
+      )}
+      {(layer?.kind === 'rules' || layer?.kind === 'help') && (
+        <Layer label="Правила и помощь" onClose={settings}>
+          {layer.kind === 'rules' ? <>
+            <h2 className="chat-layer__title">Правила общения</h2>
+            <p className="chat-layer__text">Не отправляйте угрозы, оскорбления, спам, чужие личные данные и интимные материалы без согласия. Не присылайте медицинские документы.</p>
+            <p className="chat-layer__text">Сервис может отклонить сообщение с угрозой. Если произошла ошибка, напишите в поддержку.</p>
+            <div className="chat-menu__list"><button type="button" onClick={() => setLayer({ kind: 'help' })}>Как подать жалобу</button></div>
+          </> : <>
+            <h2 className="chat-layer__title">Пожаловаться на сообщение</h2>
+            <p className="chat-layer__text">Удерживайте входящее сообщение, нажмите «Пожаловаться» и выберите причину.</p>
+            <p className="chat-layer__text">Владелец сервиса увидит участников, причину, время, спорное сообщение и доступное вложение. После решения копия текста жалобы удаляется.</p>
+          </>}
+          <a href="mailto:sokolov055@icloud.com">sokolov055@icloud.com ↗</a>
+          <div className="chat-layer__actions"><button type="button" className="button button--ghost" onClick={settings}>Назад к настройкам</button></div>
         </Layer>
       )}
     </div>

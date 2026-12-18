@@ -29,12 +29,12 @@ export default function ChatReports() {
   const done = state.list.filter((r) => r.handledAt);
   return (
     <>
-      <Section title="Жалобы на сообщения" note="ответить в течение 24 часов — правило App Store 1.2">
+      <Section title="Жалобы на сообщения" note="Цель поддержки — рассмотреть жалобу за 24 часа">
         {!open.length && <Empty title="Новых жалоб нет" text="Жалоба придёт сюда, письмом и уведомлением." />}
         {open.map((r) => (
           <Panel pad key={r.id} className="chat-report">
             <p className="chat-report__meta">{formatWhen(r.at)} · {r.reason} · пожаловался {r.by}</p>
-            <p className="chat-report__who">Клиент: {r.client || '—'} · тренер: {r.trainer || '—'}</p>
+            <p className="chat-report__who">{r.peers ? 'Тренер' : 'Клиент'}: {r.client || '—'} · тренер: {r.trainer || '—'}</p>
             {r.attachment && <ChatAttachment file={r.attachment} base={{reportId:r.id}}/>}
             <blockquote className="chat-report__text">{r.text || 'Текст недоступен'}</blockquote>
             <div className="chat-layer__actions">
@@ -49,7 +49,7 @@ export default function ChatReports() {
           {done.map((r) => (
             <Panel pad key={r.id} className="chat-report chat-report--done">
               <p className="chat-report__meta">{formatWhen(r.at)} · {r.reason} · {r.outcome === 'removed' ? 'сообщение удалено' : 'оставлено'}</p>
-              <p className="chat-report__who">Клиент: {r.client || '—'} · тренер: {r.trainer || '—'}</p>
+              <p className="chat-report__who">{r.peers ? 'Тренер' : 'Клиент'}: {r.client || '—'} · тренер: {r.trainer || '—'}</p>
             </Panel>
           ))}
         </Section>

@@ -20,7 +20,7 @@ let messages = [
 const read = { client: 3, trainer: 5 };
 let rev = 1;
 let muted = { client: null, trainer: null };
-let blocked = false;
+let blocked = false, trainerBlocked = false;
 let prefs = { hideOnline: false, quietFrom: null, quietTo: null };
 // Этап 2: закреп и архив у тренера по чатам, у клиента — один чат
 let lineState = { 2: { pinned: ago(5) }, 3: {}, 4: { archived: false }, 5: { archived: true }, mine: {} };
@@ -68,7 +68,7 @@ function history(side) {
     myReadUpTo: read[side],
     peer: { online: side === 'client', seenAt: ago(12), typing: false },
     muted: muted[side],
-    blocked,
+    blocked, trainerBlocked,
     pins: messages.filter((m) => m.pinned && !m.deleted && !m[`hidden_${side}`]).map((m) => ({ id: m.id, from: m.sender === side ? 'me' : 'them', text: m.text.slice(0, 160) })),
     pinnedChat: !!(side === 'trainer' ? lineState[2] : lineState.mine).pinned,
     archived: !!(side === 'trainer' ? lineState[2] : lineState.mine).archived,
@@ -86,7 +86,7 @@ function summary(side) {
     last: last ? { id: last.id, from: last.sender === side ? 'me' : 'them', text: last.deleted ? '' : last.text, deleted: !!last.deleted, at: last.at, read: last.sender === side ? read[other] >= last.id : true } : null,
     unread,
     muted: !!muted[side],
-    blocked,
+    blocked, trainerBlocked,
     peer: { online: side === 'client', seenAt: ago(12), typing: false },
   };
 }
@@ -243,7 +243,7 @@ export function chatMock(action, p) {
     case 'chat.read': read[side] = Math.max(read[side], Number(p.upTo) || 0); return { readUpTo: read[side] };
     case 'chat.typing': return { ok: true };
     case 'chat.mute': muted[side] = p.hours ? 'x' : null; touch(); return { muted: muted[side] };
-    case 'chat.block': blocked = p.on !== false; touch(); return { blocked };
+    case 'chat.block': if (side === 'trainer') trainerBlocked = p.on !== false; else blocked = p.on !== false; touch(); return { blocked, trainerBlocked };
     case 'chat.report': return { reported: true, id: 1 };
     case 'chat.reports': return { reports: [{ id: 1, at: ago(30), reason: 'Спам', by: 'клиент', client: 'Анна К.', trainer: 'Константин', text: 'Купите курс', handledAt: null, outcome: '' }] };
     case 'chat.report.handle': return { handled: true };
@@ -254,7 +254,7 @@ export function chatMock(action, p) {
 export function resetChatMock() {
   peers.forEach(x => { x.last = null; x.messages = []; x.blocked = false; });
   muted = { client: null, trainer: null };
-  blocked = false;
+  blocked = trainerBlocked = false;
   prefs = { hideOnline: false, quietFrom: null, quietTo: null };
   lineState = { 2: { pinned: ago(5) }, 3: {}, 4: { archived: false }, 5: { archived: true }, mine: {} };
 }

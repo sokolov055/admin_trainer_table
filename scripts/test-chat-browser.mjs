@@ -67,6 +67,19 @@ test('FT-586: черновик, восстановленная очередь и
     await field.waitFor();
     assert.equal(await field.inputValue(), '', 'тренер не видит черновик клиента');
     // У клиента и коллеги может совпадать числовой ID. История и черновики разные.
+    const settings = page.locator('button[aria-label="Настройки чата"]');
+    await settings.click();
+    await page.getByText('Правила и помощь', {exact:true}).click();
+    await page.getByText('Как подать жалобу', {exact:true}).click();
+    await page.getByText('Назад к настройкам').click();
+    await page.getByText('Ограничить сообщения клиента',{exact:true}).click();
+    await page.getByRole('button',{name:'Ограничить',exact:true}).click();
+    await page.getByText('Входящие сообщения ограничены.').waitFor();
+    await settings.click();
+    await page.getByText('Снять ограничение',{exact:true}).click();
+    await page.getByText('Снова получать сообщения?').waitFor();
+    await page.getByRole('button',{name:'Снять ограничение',exact:true}).click();
+    await page.getByText('Входящие сообщения снова доставляются.').waitFor();
     await field.fill('Только для клиента');
     await page.locator('.chat__head [aria-label="Назад"]').click();
     await page.locator('.chat-list').getByText('Тренеры', {exact:true}).click();
