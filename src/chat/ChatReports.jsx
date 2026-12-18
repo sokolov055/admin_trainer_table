@@ -1,8 +1,64 @@
-import { ChatAttachment } from './ChatMedia.jsx';
-import React, { useEffect, useState } from 'react';
+import { IconDocument } from '../icons.jsx';
+import { mediaRequest } from './chat-media.js';
+import { Preview } from './ChatMedia.jsx';
+import React, { useEffect, useRef, useState } from 'react';
 import { apiOnce } from '../api.js';
 import { Section, Panel, Empty, Loading, ErrorState, formatWhen } from '../ui.jsx';
 import './chat.css';
+
+const kinds = { round: 'Кружок', voice: 'Голосовое', video: 'Видео', photo: 'Фото', document: 'Документ' };
+
+function Evidence({ report }) {
+  const file = report.attachment;
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const request = new AbortController();
+    let object;
+    mediaRequest('GET', file.id, { reportId: report.id }, { signal: request.signal })
+      .then(blob => {
+        if (!request.signal.aborted) {
+          object = URL.createObjectURL(blob);
+          setUrl(object);
+        }
+      })
+      .catch(e => { if (!request.signal.aborted) setError(e.message); });
+    return () => {
+      request.abort();
+      if (object) URL.revokeObjectURL(object);
+    };
+  }, [report.id, file.id]);
+  if (error) return <p role="alert">{error} Скройте вложение и откройте снова.</p>;
+  if (!url) return <p role="status">Загружаем…</p>;
+  return file.kind === 'document' ? <a href={url} download={file.name}>Скачать документ</a>
+    : <Preview file={file} url={url} />;
+}
+
+function Deadline({ at }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const minutes = Math.ceil((Date.parse(at) + 86400000 - now) / 60000);
+  return <strong style={{ color: 'var(--critical)' }}>{minutes <= 0 ? 'Срок истёк' :
+    'Осталось ' + (minutes >= 60 ? Math.floor(minutes / 60) + ' ч ' : '') + minutes % 60 + ' мин'}</strong>;
+}
+
+function Question({ action, cancel, confirm }) {
+  const dialog = useRef(null);
+  useEffect(() => { dialog.current.showModal(); }, []);
+  const view = action === 'view', remove = action === 'removed';
+  return <dialog ref={dialog} className="report-question" aria-labelledby="report-title" onCancel={cancel}>
+    <strong id="report-title">{view ? 'Открыть вложение?' : remove ? 'Удалить сообщение у обоих?' : 'Оставить сообщение?'}</strong>
+    <p>{view ? 'Материал может быть неприятным. Обращение к файлу попадёт в журнал. Воспроизведение начнётся только по нажатию.'
+      : (remove ? 'Сообщение станет недоступным для обоих участников.' : 'Сообщение останется в чате.') + ' Жалоба будет закрыта. Изменить решение здесь не получится.'}</p>
+    <div className="chat-layer__actions">
+      <button className="button button--ghost" onClick={cancel}>Отмена</button>
+      <button className={remove ? 'button button--critical' : 'button button--primary'} onClick={confirm}>{view ? 'Открыть' : remove ? 'Удалить' : 'Оставить'}</button>
+    </div>
+  </dialog>;
+}
 
 /**
  * «Управление → Тренеры и тарифы → Жалобы» (FT-808). Правило App Store 1.2:
@@ -13,14 +69,25 @@ import './chat.css';
 export default function ChatReports() {
   const [state, setState] = useState({ loading: true, list: [], error: null });
   const [busy, setBusy] = useState(0);
+  const [opened, setOpened] = useState(null);
+  const [question, ask] = useState(null);
+  const [failure, setFailure] = useState('');
   const load = () => apiOnce('chat.reports', {})
     .then((d) => setState({ loading: false, list: d.reports || [], error: null }))
     .catch((error) => setState({ loading: false, list: [], error }));
   useEffect(() => { load(); }, []);
 
   const handle = async (id, outcome) => {
+    ask(null);
+    setFailure('');
+    if (outcome === 'view') return setOpened(id);
+    setOpened(null);
     setBusy(id);
-    try { await apiOnce('chat.report.handle', { id, outcome }); await load(); } finally { setBusy(0); }
+    try { await apiOnce('chat.report.handle', { id, outcome }); await load(); }
+    catch (e) {
+      console.error(e);
+      setFailure('Не удалось подтвердить решение. Обновите список жалоб и повторите попытку.');
+    } finally { setBusy(0); }
   };
 
   if (state.loading) return <Loading />;
@@ -29,17 +96,26 @@ export default function ChatReports() {
   const done = state.list.filter((r) => r.handledAt);
   return (
     <>
-      <Section title="Жалобы на сообщения" note="Цель поддержки — рассмотреть жалобу за 24 часа">
+      {question && <Question action={question.action} cancel={() => ask(null)} confirm={() => handle(question.id, question.action)} />}
+      <Section title="Жалобы на сообщения" note={`Открытые · ${open.length} · Цель ответа — 24 ч`}>
+        {failure && <p role="alert">{failure}</p>}
         {!open.length && <Empty title="Новых жалоб нет" text="Жалоба придёт сюда, письмом и уведомлением." />}
         {open.map((r) => (
           <Panel pad key={r.id} className="chat-report">
-            <p className="chat-report__meta">{formatWhen(r.at)} · {r.reason} · пожаловался {r.by}</p>
-            <p className="chat-report__who">{r.peers ? 'Тренер' : 'Клиент'}: {r.client || '—'} · тренер: {r.trainer || '—'}</p>
-            {r.attachment && <ChatAttachment file={r.attachment} base={{reportId:r.id}}/>}
-            <blockquote className="chat-report__text">{r.text || 'Текст недоступен'}</blockquote>
+            <div className="chat-report__row"><span>{r.reason}</span><Deadline at={r.at}/></div>
+            <strong>{r.client || '—'}</strong>
+            <p className="chat-report__who">{r.peers ? 'Тренер' : 'Клиент'} · Тренер {r.trainer || '—'}</p>
+            <p className="chat-report__meta">{formatWhen(r.at)} · пожаловался {r.by}</p>
+            {r.attachment && (opened === r.id ? <>
+              <Evidence report={r}/>
+              <div className="chat-report__row">{kinds[r.attachment.kind]}<button className="button button--ghost" onClick={() => setOpened(null)}>Скрыть</button></div>
+            </> : <button className="chat-report__tile" disabled={!!busy} onClick={() => ask({id:r.id, action:'view'})}>
+              <IconDocument size={24}/><span>Открыть вложение<small>{kinds[r.attachment.kind]} · {(r.attachment.size/1048576).toFixed(1)} МБ</small></span>
+            </button>)}
+            {(r.text || !r.attachment) && <blockquote className="chat-report__text">{r.text || 'Текст недоступен'}</blockquote>}
             <div className="chat-layer__actions">
-              <button type="button" className="button button--critical" disabled={busy === r.id} onClick={() => handle(r.id, 'removed')}>Удалить сообщение</button>
-              <button type="button" className="button button--ghost" disabled={busy === r.id} onClick={() => handle(r.id, 'kept')}>Оставить</button>
+              <button type="button" className="button button--critical" disabled={!!busy} onClick={() => ask({id:r.id, action:'removed'})}>Удалить сообщение</button>
+              <button type="button" className="button button--ghost" disabled={!!busy} onClick={() => ask({id:r.id, action:'kept'})}>Оставить</button>
             </div>
           </Panel>
         ))}

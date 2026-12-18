@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { IconDocument, IconCamera, IconImage, IconPlay, IconPlan, IconClose } from '../icons.jsx';
 import { mediaRequest, validateMedia } from './chat-media.js';
 
-function Preview({ file, url }) {
+export function Preview({ file, url }) {
   if (file.kind === 'photo') return <img className="chat-media__image" src={url} alt={file.name || 'Фото'} />;
   if (file.kind === 'voice') return <audio controls src={url} preload="metadata" />;
   if (['video','round'].includes(file.kind)) return <video className={'chat-media__video'+(file.kind === 'round' ? ' chat-media__round' : '')} controls playsInline src={url} preload="metadata" />;

@@ -69,6 +69,7 @@ export function Studio({ kind, locked, phase, video, current, done }) {
       r.resume();
     } else {
       s.pauseAt = Date.now();
+      setElapsed((s.pauseAt - s.started) / 1000);
       r.pause();
     }
     if (video.current) {

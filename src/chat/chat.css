@@ -685,3 +685,14 @@
 .chat-card__open svg { transform: rotate(-90deg); }
 
 .chat-colleague { margin-inline-start: 6px; font-size: var(--text-xs); color: var(--accent); font-weight: 550; }
+
+.chat-report { overflow-wrap: anywhere; }
+.chat-report__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; font-size: var(--text-sm); margin-bottom: 8px; color: var(--text-secondary); }
+.chat-report__tile { display: flex; gap: 12px; align-items: center; text-align: left; width: 100%; margin: 12px 0; padding: 12px; border: 0; border-radius: 14px; background: var(--accent-wash); color: var(--accent-ink); font-weight: 600; }
+.chat-report__tile small { display: block; color: var(--text-secondary); font-weight: 400; }
+.chat-report :is(audio,video,img) { display: block; max-width: 100%; margin: 12px auto; }
+.chat-report .chat-media__round { width: min(240px,100%); }
+.report-question { margin: auto; width: min(340px,90vw); padding: 18px; background: var(--surface); color: var(--text); border: none; border-radius: 20px; }
+.report-question::backdrop { background: #0007; }
+.report-question p { margin: 12px 0; color: var(--text-secondary); }
+:is(.report-question,.chat-report) .button { white-space: normal; min-width: 0; padding-inline: 6px; height: auto; }

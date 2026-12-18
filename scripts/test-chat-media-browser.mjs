@@ -9,9 +9,11 @@ test('FT-586: загрузка, повтор, очередь после reload, 
  const root=resolve(import.meta.dirname,'..');
  const bundle=await build({entryPoints:[join(root,'scripts/fixtures/chat-media.jsx')],bundle:true,write:false,outdir:'fixture',format:'esm',loader:{'.woff2':'dataurl','.svg':'dataurl','.png':'dataurl'},define:{'import.meta.env.VITE_MOCK':'"0"'},plugins:[{name:'media-test',setup(b){
  b.onResolve({filter:/^\/fonts\//},args=>({path:join(root,'public',args.path)}));
- b.onResolve({filter:/api\.js$/},args=>/Chat(Thread|List)\.jsx$/.test(args.importer)?{path:'transport',namespace:'media'}:undefined);
+ b.onResolve({filter:/api\.js$/},args=>/Chat(Thread|List|Reports)\.jsx$/.test(args.importer)?{path:'transport',namespace:'media'}:undefined);
  b.onLoad({filter:/.*/,namespace:'media'},()=>({contents:`
  export async function apiOnce(action,p={}) {
+  if(action==='chat.reports') return {reports:[{id:7,client:'Анна Морозова',trainer:'Константин',by:'клиент',reason:'Оскорбления',at:new Date().toISOString(),attachment:{id:'a'.repeat(32),kind:'round',size:500000},handledAt:localStorage.decision,outcome:localStorage.decision}]};
+  if(action==='chat.report.handle'){localStorage.decision=p.outcome;return {};}
   if(action==='chat.send') {
    localStorage.setItem('media:sent',JSON.stringify(p));
    while(localStorage.getItem('media:hold'))await new Promise(resolve=>setTimeout(resolve,30));
@@ -90,6 +92,7 @@ test('FT-586: загрузка, повтор, очередь после reload, 
   await page.waitForFunction(()=>document.querySelector('.chat-record__status')?.textContent.includes('0:00'));await page.waitForTimeout(1500);await page.mouse.up();
   await page.waitForFunction(()=>!document.querySelector('.chat-media-composer') && !document.querySelector('.chat-record__status'));assert.equal(uploads,3);
   await page.waitForFunction(()=>document.querySelector('.vRound video')?.videoWidth===480);
+  const roundClip=clip;
   await page.locator('.vRound button').click();
   await page.getByLabel('Скорость').click();
   assert.equal(await page.locator('.vRound video').evaluate(v=>v.playbackRate),1.5);
@@ -132,5 +135,32 @@ test('FT-586: загрузка, повтор, очередь после reload, 
   await open();
   for(const width of [320,390])for(const dark of [false,true]){await page.setViewportSize({width,height:844});await page.evaluate(d=>document.documentElement.dataset.theme=d?'dark':'light',dark);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:`/tmp/ft586-media-${width}-${dark?'dark':'light'}.png`});}
   await page.getByRole('button',{name:'Отмена',exact:true}).click();assert.equal(uploads,4);assert.deepEqual(errors,[]);
+  clip=roundClip;
+  const views=[];
+  page.on('request',req=>{if(req.url().includes('/chat-media/'))views.push(req.url());});
+  await page.goto(new URL('?reports',page.url()).href);
+  const click=name=>page.getByRole('button',{name,exact:true}).click();
+  const tile=page.locator('.chat-report__tile');
+  await tile.waitFor();
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:720});
+    await page.evaluate(w=>document.documentElement.dataset.theme=w===320?'dark':'light',width);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.screenshot({path:'/tmp/ft586-report-'+width+'.png'});
+    await tile.click();await click('Отмена');
+  }
+  assert.equal(views.length,0);
+  await tile.click();await click('Открыть');
+  await page.locator('video').waitFor();
+  assert.ok(await page.locator('video').evaluate(v=>v.paused&&!v.autoplay));
+  assert.ok(views.length > 0);
+  assert.ok(views.every(url=>new URL(url).searchParams.get('reportId')==='7'));
+  await click('Скрыть');assert.equal(await page.locator('video').count(),0);
+  await click('Удалить сообщение');await click('Отмена');
+  assert.equal(await page.evaluate(()=>localStorage.decision),undefined);
+  await click('Оставить');await page.locator('dialog').getByText('Оставить',{exact:true}).click();
+  await page.getByText('Новых жалоб нет').waitFor();
+  assert.equal(await page.evaluate(()=>localStorage.decision),'kept');
+  assert.deepEqual(errors,[]);
  } finally {await browser.close();await new Promise(r=>server.close(r));}
 });
