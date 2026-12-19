@@ -45,17 +45,31 @@ function Deadline({ at }) {
     'Осталось ' + (minutes >= 60 ? Math.floor(minutes / 60) + ' ч ' : '') + minutes % 60 + ' мин'}</strong>;
 }
 
-function Question({ action, cancel, confirm }) {
+function Question({ action, attachment, cancel, confirm }) {
+  const [days, setDays] = useState(0);
+  const unblock = action === 'unblock';
   const dialog = useRef(null);
   useEffect(() => { dialog.current.showModal(); }, []);
   const view = action === 'view', remove = action === 'removed';
   return <dialog ref={dialog} className="report-question" aria-labelledby="report-title" onCancel={cancel}>
-    <strong id="report-title">{view ? 'Открыть вложение?' : remove ? 'Удалить сообщение у обоих?' : 'Оставить сообщение?'}</strong>
-    <p>{view ? 'Материал может быть неприятным. Обращение к файлу попадёт в журнал. Воспроизведение начнётся только по нажатию.'
+    <strong id="report-title">{unblock ? 'Снять запрет?' : view ? 'Открыть вложение?' : remove ? 'Удалить сообщение у обоих?' : 'Оставить сообщение?'}</strong>
+    <p>{unblock ? 'Автор снова сможет отправить файл. Удалённое сообщение не восстановится.' : view ? 'Материал может быть неприятным. Обращение к файлу попадёт в журнал. Воспроизведение начнётся только по нажатию.'
       : (remove ? 'Сообщение станет недоступным для обоих участников.' : 'Сообщение останется в чате.') + ' Жалоба будет закрыта. Изменить решение здесь не получится.'}</p>
+    {remove && attachment && <>
+      <label className="report-ban"><input type="checkbox" checked={!!days} onChange={e => setDays(e.target.checked ? 7 : 0)}/>
+        Запретить повторную отправку этого файла</label>
+      {!!days && <>
+        <label className="report-ban">Срок
+          <select value={days} onChange={e => setDays(Number(e.target.value))}>
+            <option value="1">1 день</option><option value="7">7 дней</option><option value="30">30 дней</option>
+          </select>
+        </label>
+        <p>Только для этого автора в этом чате. Запрет действует на точные копии, даже из черновиков и под другим именем. Изменённый файл пройдёт.</p>
+      </>}
+    </>}
     <div className="chat-layer__actions">
       <button className="button button--ghost" onClick={cancel}>Отмена</button>
-      <button className={remove ? 'button button--critical' : 'button button--primary'} onClick={confirm}>{view ? 'Открыть' : remove ? 'Удалить' : 'Оставить'}</button>
+      <button className={remove ? 'button button--critical' : 'button button--primary'} onClick={() => confirm(days || undefined)}>{unblock ? 'Снять' : view ? 'Открыть' : remove ? 'Удалить' : 'Оставить'}</button>
     </div>
   </dialog>;
 }
@@ -77,13 +91,13 @@ export default function ChatReports() {
     .catch((error) => setState({ loading: false, list: [], error }));
   useEffect(() => { load(); }, []);
 
-  const handle = async (id, outcome) => {
+  const handle = async (id, outcome, days) => {
     ask(null);
     setFailure('');
     if (outcome === 'view') return setOpened(id);
     setOpened(null);
     setBusy(id);
-    try { await apiOnce('chat.report.handle', { id, outcome }); await load(); }
+    try { await apiOnce('chat.report.handle', { id, outcome, days }); await load(); }
     catch (e) {
       console.error(e);
       setFailure('Не удалось подтвердить решение. Обновите список жалоб и повторите попытку.');
@@ -96,7 +110,7 @@ export default function ChatReports() {
   const done = state.list.filter((r) => r.handledAt);
   return (
     <>
-      {question && <Question action={question.action} cancel={() => ask(null)} confirm={() => handle(question.id, question.action)} />}
+      {question && <Question action={question.action} attachment={question.attachment} cancel={() => ask(null)} confirm={days => handle(question.id, question.action, days)} />}
       <Section title="Жалобы на сообщения" note={`Открытые · ${open.length} · Цель ответа — 24 ч`}>
         {failure && <p role="alert">{failure}</p>}
         {!open.length && <Empty title="Новых жалоб нет" text="Жалоба придёт сюда, письмом и уведомлением." />}
@@ -114,7 +128,7 @@ export default function ChatReports() {
             </button>)}
             {(r.text || !r.attachment) && <blockquote className="chat-report__text">{r.text || 'Текст недоступен'}</blockquote>}
             <div className="chat-layer__actions">
-              <button type="button" className="button button--critical" disabled={!!busy} onClick={() => ask({id:r.id, action:'removed'})}>Удалить сообщение</button>
+              <button type="button" className="button button--critical" disabled={!!busy} onClick={() => ask({id:r.id, action:'removed', attachment:!!r.attachment})}>Удалить сообщение</button>
               <button type="button" className="button button--ghost" disabled={!!busy} onClick={() => ask({id:r.id, action:'kept'})}>Оставить</button>
             </div>
           </Panel>
@@ -126,6 +140,10 @@ export default function ChatReports() {
             <Panel pad key={r.id} className="chat-report chat-report--done">
               <p className="chat-report__meta">{formatWhen(r.at)} · {r.reason} · {r.outcome === 'removed' ? 'сообщение удалено' : 'оставлено'}</p>
               <p className="chat-report__who">{r.peers ? 'Тренер' : 'Клиент'}: {r.client || '—'} · тренер: {r.trainer || '—'}</p>
+              {r.blockedUntil && Date.parse(r.blockedUntil) > Date.now() && <>
+                <p>Повторная отправка запрещена до {new Date(r.blockedUntil).toLocaleString('ru-RU')}</p>
+                <button className="button button--ghost" disabled={!!busy} onClick={() => ask({id:r.id, action:'unblock'})}>Снять запрет</button>
+              </>}
             </Panel>
           ))}
         </Section>

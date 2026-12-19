@@ -12,8 +12,9 @@ test('FT-586: загрузка, повтор, очередь после reload, 
  b.onResolve({filter:/api\.js$/},args=>/Chat(Thread|List|Reports)\.jsx$/.test(args.importer)?{path:'transport',namespace:'media'}:undefined);
  b.onLoad({filter:/.*/,namespace:'media'},()=>({contents:`
  export async function apiOnce(action,p={}) {
-  if(action==='chat.reports') return {reports:[{id:7,client:'Анна Морозова',trainer:'Константин',by:'клиент',reason:'Оскорбления',at:new Date().toISOString(),attachment:{id:'a'.repeat(32),kind:'round',size:500000},handledAt:localStorage.decision,outcome:localStorage.decision}]};
-  if(action==='chat.report.handle'){localStorage.decision=p.outcome;return {};}
+  if(action==='chat.reports') return {reports:[{id:7,client:'Анна Морозова',trainer:'Константин',by:'клиент',reason:'Оскорбления',at:new Date().toISOString(),attachment:{id:'a'.repeat(32),kind:'round',size:500000},blockedUntil:localStorage.until,handledAt:localStorage.decision,outcome:localStorage.decision}]};
+  if(action==='chat.report.handle'){if(p.outcome==='unblock')delete localStorage.until;
+    else {localStorage.decision=p.outcome;if(p.days)localStorage.until=new Date(Date.now()+p.days*86400000).toISOString();}return {};}
   if(action==='chat.send') {
    localStorage.setItem('media:sent',JSON.stringify(p));
    while(localStorage.getItem('media:hold'))await new Promise(resolve=>setTimeout(resolve,30));
@@ -161,6 +162,21 @@ test('FT-586: загрузка, повтор, очередь после reload, 
   await click('Оставить');await page.locator('dialog').getByText('Оставить',{exact:true}).click();
   await page.getByText('Новых жалоб нет').waitFor();
   assert.equal(await page.evaluate(()=>localStorage.decision),'kept');
+  await page.evaluate(()=>localStorage.clear());await page.reload();
+  await page.setViewportSize({width:320,height:650});
+  await click('Удалить сообщение');
+  const ban=page.getByRole('checkbox');
+  assert.equal(await ban.isChecked(),false);
+  await ban.check();await page.locator('select').selectOption('30');
+  assert.ok(await page.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.screenshot({path:'/tmp/r586dialog.png'});
+  await click('Удалить');
+  await page.getByText('Снять запрет',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>Math.round((Date.parse(localStorage.until)-Date.now())/86400000)),30);
+  await click('Снять запрет');await click('Отмена');
+  await click('Снять запрет');await click('Снять');
+  await page.getByText('Снять запрет',{exact:true}).waitFor({state:'detached'});
+  assert.equal(await page.evaluate(()=>localStorage.decision),'removed');
   assert.deepEqual(errors,[]);
  } finally {await browser.close();await new Promise(r=>server.close(r));}
 });
