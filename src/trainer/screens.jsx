@@ -227,7 +227,7 @@ export function Clients({ onOpenClient, onRefresh, refreshRevision, adding = nul
         <Chips items={filters} value={tile ? '' : filter} onChange={(v) => { setTodo(null); setFilter(v); }} />
 
         {filter === 'splits' && !tile && (
-          <AddSplit onCreated={(client) => { setPendingRow(client.row); reload(); }} />
+          <AddSplit clients={clients} onCreated={(client) => { setPendingRow(client.row); reload(); }} />
         )}
 
         {/* Пустой список — под свой случай, с действием (аудит 24.10.2026):
@@ -480,28 +480,28 @@ function AddClient({ onCreated, onClose }) {
  * Сплиты: двое по одной программе, один баланс
  * ================================================================== */
 
-/**
- * Новый сплит — клиент на двоих. Имя собирается из участников через «+»:
- * по нему календарь узнаёт занятия пары, как и раньше.
- */
-function AddSplit({ onCreated }) {
+// Номер существующей карточки и имя нового клиента — разные варианты.
+function AddSplit({ clients, onCreated }) {
   const [open, setOpen] = useState(false);
-  const [names, setNames] = useState(['', '']);
+  const [members, setMembers] = useState([{ name: '' }, { name: '' }]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-
-  const members = names.map((n) => n.trim()).filter(Boolean);
-
+  const available = clients.filter(c => !c.splitOf && !c.members?.length && !c.online && !c.payer)
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  const change = (index, value) => {
+    setMembers(prev => prev.map((item, i) => i === index ? value : item));
+    setError(null);
+  };
+  const ready = members.every(m => m.row || m.name.trim().length >= 2);
   const submit = async (event) => {
     event.preventDefault();
-    if (members.length < 2 || busy) return;
+    if (!ready || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const created = await createClient(members.join(' + '));
-      await apiMutate('trainer.split.save', { clientRow: created.row, members });
+      const created = await apiMutate('trainer.split.create', { members });
       haptic('success');
-      setNames(['', '']);
+      setMembers([{ name: '' }, { name: '' }]);
       setOpen(false);
       onCreated(created);
     } catch (err) {
@@ -523,24 +523,35 @@ function AddSplit({ onCreated }) {
   return (
     <Panel pad>
       <form className="split-form" onSubmit={submit}>
-        <p className="small muted" style={{ margin: 0 }}>
-          Одна программа и один баланс на двоих. У каждого упражнения — кто его делает и с каким весом.
-        </p>
-        {names.map((n, i) => (
-          <Field
-            key={i}
-            label={'Участник ' + (i + 1)}
-            value={n}
-            placeholder={i === 0 ? 'Соня' : 'Юля'}
-            onChange={(v) => setNames((prev) => prev.map((x, k) => (k === i ? v : x)))}
-          />
+        <h2 className="section__title">Новый сплит</h2>
+        {members.map((m, i) => (
+          <div className="split-person" key={i}>
+            <label className="field">
+              <span className="field__label">Участник {i + 1}</span>
+              <select className="field__input" disabled={busy} value={m.row || ''}
+                onChange={e => change(i, e.target.value ? { row: Number(e.target.value) } : { name: '' })}>
+                <option value="">Новый клиент</option>
+                {available.map(c => <option key={c.row} value={c.row}
+                  disabled={members.some(other => other.row === c.row && other !== m)}>{c.name}</option>)}
+              </select>
+            </label>
+            {!m.row && <Field label="Имя" value={m.name} disabled={busy}
+              placeholder={i === 0 ? 'Соня' : 'Юля'} onChange={name => change(i, { name })} />}
+            {i > 1 && <button type="button" disabled={busy} className="button button--ghost"
+              onClick={() => setMembers(prev => prev.filter((_, index) => index !== i))}>Убрать участника</button>}
+          </div>
         ))}
-        {names.length < 4 && (
-          <button type="button" className="button button--ghost" onClick={() => setNames((p) => [...p, ''])}>Добавить участника</button>
+        {members.length < 4 && (
+          <button type="button" disabled={busy} className="button button--ghost"
+            onClick={() => setMembers(prev => [...prev, { name: '' }])}>Добавить участника</button>
         )}
+        <p className="small muted" style={{ margin: 0 }}>
+          У каждого свой вход. Программа и журнал сплита начнутся с нуля. Участники увидят имена и результаты друг друга в общей тренировке.
+          Личные деньги остаются на своих счетах. Оставшиеся бесплатные занятия станут общими. Сначала за всех платит первый участник.
+        </p>
         {error && <div className="access-reset__error" role="alert">{error.message || 'Не получилось'}</div>}
         <div className="library__actions">
-          <button className="button button--primary" disabled={busy || members.length < 2}>
+          <button className="button button--primary" disabled={busy || !ready}>
             {busy ? 'Заводим…' : 'Создать сплит'}
           </button>
           <button type="button" className="button button--ghost" disabled={busy} onClick={() => { setOpen(false); setError(null); }}>Отмена</button>

@@ -88,3 +88,10 @@ test('FT-586: отказ POST не переносит согласие и пер
   assert.ok(methods.length >= 2);
   assert.ok(methods.every(method => method === 'POST'));
 });
+
+test('FT-831: создание сплита не переносит имена в адрес запроса', async () => {
+  mode = 'refused'; hosts.length = 0; methods.length = 0;
+  await apiMutate('trainer.split.create', { members: [{ row: 3 }, { name: 'Юля' }] }).catch(() => {});
+  assert.ok(methods.length);
+  assert.ok(methods.every(method => method === 'POST'));
+});

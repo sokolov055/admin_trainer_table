@@ -1963,6 +1963,18 @@ const MOCK = {
     },
   }),
 
+  'trainer.split.create': ({ members }) => {
+    const cards = members.map(m => {
+      const row = m.row || MOCK['trainer.client.create'](m).row;
+      return CLIENTS.find(c => c.row === row);
+    });
+    const pair = Math.max(...CLIENTS.map(c => c.row)) + 1;
+    const name = cards.map(c => c.name).join(' + ');
+    CLIENTS.push({ row: pair, name, pairHidden: true, members: cards.map(c => c.name) });
+    cards.forEach((c, i) => Object.assign(c, { splitOf: pair, splitName: name, splitPayer: i === 0,
+      splitBalance: 0, splitPayerName: cards[0].name, splitPayerRow: cards[0].row }));
+    return { row: cards[0].row, pair };
+  },
   'trainer.split.save': (params) => ({ row: params.clientRow, name: '', members: params.members || [] }),
 
   'food.search': (params) => {

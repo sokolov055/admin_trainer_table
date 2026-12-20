@@ -90,7 +90,7 @@ const LIVE_MS = 15000;
 // позже, не сдвигать её (аудит 24.10.2026)
 // onTrainer — открыть «Мой тренер» (ID для привязки) из пустого «Обзора»
 // onCardTab — у тренера в карточке клиента: открыть вкладку карточки («Обсудить» паузу)
-export function Overview({ clientRow, clientView = false, trainerClient, trainerClients, afterLead = null, onTrainer = null, onGo = null, onCardTab = null }) {
+export function Overview({ clientRow, clientView = false, trainerClient, trainerClients, afterLead = null, onTrainer = null, onGo = null, onCardTab = null, onPartner = null }) {
   // У клиента — живой: тренер провёл оплату, баланс меняется без «потянуть»
   // (у тренера карточка перечитывается сама после его записи — onMutated)
   const { loading, data: loaded, error, reload } = useData(
@@ -246,6 +246,17 @@ export function Overview({ clientRow, clientView = false, trainerClient, trainer
             )}
             </>
             )}
+            {mode === 'trainer' && onPartner && trainerClient?.splitOf && trainerClients?.filter(c =>
+              c.splitOf === trainerClient.splitOf && c.row !== clientRow && !c.pairHidden
+            ).map(c => (
+              <button type="button" className="split-partner" key={c.row} onClick={() => onPartner(c)}
+                aria-label={'Открыть карточку · ' + c.name}>
+                <span>Партнёр по сплиту</span>
+                <strong>{c.name}</strong>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+              </button>
+            ))}
             {clientRow && !clientView && data.startDate && <Row label="Занимается с">{formatDate(data.startDate)}</Row>}
             {clientRow && !clientView && data.scheduleChanges && (
               <>

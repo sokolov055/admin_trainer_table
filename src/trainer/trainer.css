@@ -83,3 +83,29 @@
 }
 .pause-tag--ice { background: var(--pause-fill, #e3f3fc); color: var(--pause-text, #1d6c9a); }
 .pause-tag--ask { background: var(--warning-fill); color: var(--warning-text); }
+
+/* FT-831 · переход между личными карточками в разделе «Занятия». */
+.split-partner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  min-height: 54px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: var(--text-base);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.split-partner:not(:last-child) { border-bottom: 1px solid var(--border); }
+.split-partner span { flex: 1; color: var(--text-secondary); }
+.split-partner strong { max-width: 51%; font-weight: 600; text-align: right; }
+.split-partner svg { flex: none; }
+.split-partner:active { background: var(--accent-wash); }
+.split-partner:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.split-person { display: grid; gap: var(--space-2); min-width: 0; }
+.split-person .field__input { min-width: 0; text-overflow: ellipsis; }

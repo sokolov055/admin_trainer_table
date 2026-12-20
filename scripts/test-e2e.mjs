@@ -3291,3 +3291,41 @@ test('FT-825: плашка открывает своё занятие на те�
     } finally { await context.close(); }
   }
 });
+
+test('FT-831: сплит из существующей и новой карточки, переход к партнёру', { timeout: 90000 }, async () => {
+  for (const [width, colorScheme] of [[320, 'dark'], [390, 'light'], [320, 'light'], [390, 'dark']]) {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, locale: 'ru-RU', colorScheme, hasTouch: true, isMobile: true });
+    try {
+      const phone = await context.newPage();
+      const errors = [];
+      phone.on('pageerror', e => errors.push(String(e)));
+      phone.setDefaultTimeout(8000);
+      await phone.addInitScript(scheme => {
+        localStorage.setItem('auth_token_v1', 'demo-session');
+        localStorage.setItem('app_theme_v1', scheme);
+      }, colorScheme);
+      await phone.goto(origin + '/?mockRole=trainer');
+      await phone.getByRole('tab', { name: /^Сплиты/ }).click();
+      await phone.getByRole('button', { name: 'Новый сплит' }).click();
+      const form = phone.locator('.split-form');
+      await form.locator('select').first().selectOption({ label: 'Анна Морозова' });
+      assert.equal(await form.locator('select').last().locator('option[value="3"]').evaluate(option => option.disabled), true);
+      await form.locator('input').fill('Юля');
+      assert.ok(await form.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await phone.screenshot({ path: `/tmp/add831-${width}-${colorScheme}.png` });
+      await form.getByRole('button', { name: 'Создать сплит' }).click();
+      for (const name of ['Юля', 'Анна Морозова']) {
+        const partner = phone.getByRole('button', { name: 'Открыть карточку · ' + name });
+        await partner.waitFor();
+        await partner.scrollIntoViewIfNeeded();
+        await phone.screenshot({ path: `/tmp/ft831-live-${width}-${name}.png` });
+        assert.equal(await partner.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetHeight >= 44), true);
+        await partner.click();
+        await phone.getByRole('heading', { name, exact: true }).waitFor();
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  }
+});

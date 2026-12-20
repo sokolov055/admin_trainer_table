@@ -310,6 +310,7 @@ function TrainerPanel({ me }) {
       key={openClient.row + ':' + openView}
       client={openClient}
       initialView={openView}
+      onPartner={partner => openCard(partner, 'overview', openFrom)}
       backLabel={openFrom}
       onBack={() => setOpenClient(null)}
       onPreview={(client) => { captureScreen('card'); setPreviewClient(client); haptic(); }}
@@ -627,7 +628,7 @@ function ClientPicker({ title, note, action, Icon = null, first = null, onSelect
  * не должны быть одеты одинаково; месяцы остаются фишками в теле, потому
  * что это и есть фильтр.
  */
-function ClientDetail({ client: opened, initialView = 'overview', backLabel = 'К списку', onBack, onPreview }) {
+function ClientDetail({ client: opened, initialView = 'overview', backLabel = 'К списку', onBack, onPreview, onPartner }) {
   // Карточка открывается снимком строки списка, а баланс, занятия и цена в
   // нём меняются: тренер провёл оплату — список перечитывается (onMutated),
   // и шапка с «Оплатами» берут строку оттуда, а не прежний снимок (10.10.2026)
@@ -718,7 +719,7 @@ function ClientDetail({ client: opened, initialView = 'overview', backLabel = '�
             {v.value === 'overview'
               ? (
                 <>
-                  <Overview clientRow={client.row} trainerClient={client} trainerClients={list.data?.clients} onCardTab={open} />
+                  <Overview clientRow={client.row} trainerClient={client} trainerClients={list.data?.clients} onCardTab={open} onPartner={onPartner} />
                   <ClientManage client={client} />
                 </>
               )
