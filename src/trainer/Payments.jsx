@@ -4,9 +4,10 @@ import { apiMutate } from '../api.js';
 import { useData } from '../useData.js';
 import {
   Lead, Section, Panel, Loading, ErrorState, Empty, Tag, Note,
-  formatMoney, formatNumber, formatDate, plural,
+  formatMoney, formatDate, plural,
 } from '../ui.jsx';
-import { IconMoney, IconClose } from '../icons.jsx';
+import { IconMoney, IconClose, IconGift, IconWallet, IconSliders, IconChevron } from '../icons.jsx';
+import { PackageBalance, PaymentAvatar, PackageCounter } from './PackageControls.jsx';
 import { usePendingDelete } from '../pendingDelete.jsx';
 import { onlineDaysLeft, onlineDay, addOnlineMonths } from '../online.js';
 
@@ -25,62 +26,13 @@ import { onlineDaysLeft, onlineDay, addOnlineMonths } from '../online.js';
  *   месте. Показать то, что мы думаем, вместо того, что записалось, —
  *   способ однажды не заметить расхождения.
  */
-/**
- * Баланс и цена — здесь, а не над всеми разделами карточки (FT-613).
- * Сюда переехали и особые случаи из прежней шапки: у участника сплита
- * деньги общие у пары и своя цена — за занятие без пары; за клиента может
- * платить другой человек; онлайн-ведение оплачивается месяцем.
- */
-function BalanceLead({ client }) {
-  if (client.splitOf) {
-    const money = client.splitBalance;
-    const left = client.splitTrainingsLeft;
-    const free = client.splitFreeTrainingsLeft || 0;
-    return (
-      <Lead
-        label="Баланс пары"
-        value={formatMoney(money)}
-        tone={money < 0 ? 'critical' : money > 0 ? 'good' : undefined}
-        hint={'платит ' + client.splitPayerName
-          + (left !== null && left !== undefined ? ' · осталось ' + left + ' ' + plural(left, 'тренировка', 'тренировки', 'тренировок') : '')
-          + (free > 0 ? ' · бесплатно ' + free : '')}
-        facts={[
-          { label: 'Цена одному', value: formatMoney(client.price) },
-          { label: 'В пакете', value: formatNumber(client.count) },
-          ...(free > 0 ? [{ label: 'Бесплатно осталось', value: formatNumber(free) }] : []),
-        ]}
-      />
-    );
-  }
-
-  if (client.online) return <OnlineLead client={client} />;
-
-  const per = 'за тренировку';
-  let hint;
-  if (client.payer) hint = 'платит ' + client.payer;
-  else if (client.price > 0 && client.balance > 0) {
-    const ahead = Math.floor(client.balance / client.price);
-    hint = `≈ ${ahead} ${plural(ahead, 'тренировка', 'тренировки', 'тренировок')} вперёд`;
-  } else hint = client.balance < 0 ? 'клиент должен' : 'оплат нет';
-
-  return (
-    <Lead
-      label="Баланс клиента"
-      value={formatMoney(client.balance)}
-      tone={client.balance < 0 ? 'critical' : client.balance > 0 ? 'good' : undefined}
-      hint={hint}
-      facts={[
-        { label: 'Цена ' + per, value: formatMoney(client.price) },
-        { label: 'В пакете', value: formatNumber(client.count) },
-        ...((client.freeCount || 0) > 0 ? [{ label: 'Бесплатно осталось', value: formatNumber(client.freeCount) }] : []),
-      ]}
-    />
-  );
-}
-
-export function Payments({ client }) {
+export function Payments({ client, clients = [] }) {
+  const [editing, setEditing] = useState(false);
+  const members = client.splitOf ? clients.filter(c => c.splitOf === client.splitOf).map(c => c.name)
+    : (client.members || []).map(m => typeof m === 'string' ? m : m.name).filter(Boolean);
+  const shared = Boolean(client.splitOf || members.length > 1);
   const [price, setPrice] = useState(String(client.price || ''));
-  const [count, setCount] = useState(String(client.count || ''));
+  const [count, setCount] = useState(String(client.count || '4'));
   const [selectedTrainingIds, setSelectedTrainingIds] = useState([]);
   useEffect(() => { setSelectedTrainingIds([]); }, [client.row]);
   const [packageKind, setPackageKind] = useState('paid');
@@ -108,17 +60,17 @@ export function Payments({ client }) {
 
   const history = useData('payment.list', { clientRow: client.row }, [client.row]);
 
-  const amount = Math.round((parseFloat(price) || 0) * (parseInt(count, 10) || 0));
+  const priceValue = Number(price);
+  const amount = priceValue * Number(count);
   const billingRow = client.splitOf || client.row;
   const freshBilling = history.data?.billingClientRow === billingRow;
   const pastTrainings = freshBilling ? (history.data.pastTrainingCandidates || []) : [];
   const selectedIds = selectedTrainingIds.filter((id) => pastTrainings.some((t) => t.id === id));
-  const chargedAmount = selectedIds.length * Math.round(parseFloat(price) || 0);
+  const chargedAmount = selectedIds.length * priceValue;
   const balanceAfter = Number(history.data?.billingBalance ?? client.balance ?? 0) + amount - chargedAmount;
-  const priceValue = Math.round(parseFloat(price) || 0);
-  const canPay = amount > 0 && !busy && freshBilling && !history.loading && !history.stale && !history.error;
-  const freeAmount = parseInt(freeCount, 10) || 0;
-  const canGive = freeAmount > 0 && freeAmount <= 200 && !busy;
+  const canPay = Number.isSafeInteger(priceValue) && Number.isSafeInteger(Number(count)) && Number.isSafeInteger(amount) && amount > 0 && !busy && freshBilling && !history.loading && !history.stale && !history.error;
+  const freeAmount = Number(freeCount);
+  const canGive = Number.isSafeInteger(freeAmount) && freeAmount > 0 && freeAmount <= 200 && !busy;
 
   const pay = async () => {
     setBusy(true);
@@ -128,8 +80,8 @@ export function Payments({ client }) {
     try {
       const res = await apiMutate('payment.create', {
         clientRow: client.row,
-        price: parseFloat(price),
-        count: parseInt(count, 10),
+        price: priceValue,
+        count: Number(count),
         trainingEventIds: selectedIds,
         chargeLastTraining: false,
       });
@@ -187,12 +139,7 @@ export function Payments({ client }) {
 
   return (
     <>
-      <BalanceLead client={{
-        ...client,
-        freeCount: freeRemaining,
-        splitFreeTrainingsLeft: client.splitOf ? freeRemaining : client.splitFreeTrainingsLeft,
-      }} />
-
+      {client.online && <OnlineLead client={client} />}
       {client.online && (
         <OnlinePay
           client={client}
@@ -209,60 +156,48 @@ export function Payments({ client }) {
 
       {/* ---------- проведение оплаты ---------- */}
       {!client.online && (
-      <Section title="Добавить пакет" note="оплата денег или выдача занятий бесплатно">
+      <div className="pkg">
+        <div className="pkg-line pkg-heading">
+          <h2>Оплаты и пакеты</h2>
+          <span>{(members.length ? members : [client.name]).map((name, i) => <PaymentAvatar name={name} key={i} />)}</span>
+        </div>
+        <div className="pkg-tabs" role="group" aria-label="Управление пакетом">
+          <button type="button" aria-pressed={editing} disabled={busy} onClick={() => setEditing(true)}><IconSliders size={18} />Цены</button>
+          <button type="button" aria-pressed={!editing} disabled={busy} onClick={() => setEditing(false)}><IconWallet size={18} />Оплаты</button>
+        </div>
+        {editing ? (
+          <Panel pad>
+            <label className="pay-field">
+              <span className="pay-field__label">Цена занятия в этом пакете, ₽</span>
+              <input className="pay-field__input" inputMode="numeric" value={price}
+                onChange={e => { if (/^\d*$/.test(e.target.value)) setPrice(e.target.value); }} />
+            </label>
+            <p className="small muted">{client.splitOf ? 'Личная цена' : 'Цена в карточке'} · {formatMoney(client.price)}</p>
+            <button className="button button--primary button--block" type="button" disabled={!Number.isSafeInteger(Number(price)) || !Number(price)}
+              onClick={() => { setEditing(false); setConfirmFree(false); setPackageKind('paid'); }}>К оплате</button>
+          </Panel>
+        ) : <>
+        {done?.kind === 'paid' && <div className="pkg-result">Зачислено {formatMoney(done.amount)}</div>}
+        <PackageBalance client={client} shared={shared} free={freeRemaining}
+          balance={freshBilling ? history.data.billingBalance : client.splitOf ? client.splitBalance : client.balance} />
         <Panel pad>
-          <div className="chips pay-kind" role="group" aria-label="Тип пакета">
-            <button type="button" className={'chip' + (packageKind === 'paid' ? ' chip--active' : '')}
-              disabled={busy} onClick={() => { setPackageKind('paid'); setConfirmFree(false); }}>Платный</button>
-            <button type="button" className={'chip' + (packageKind === 'free' ? ' chip--active' : '')}
-              disabled={busy} onClick={() => { setPackageKind('free'); setError(null); }}>Бесплатный</button>
+          <div className="pkg-kind" role="group" aria-label="Тип пакета">
+            <button type="button" aria-pressed={packageKind === 'paid'} disabled={busy}
+              onClick={() => { setPackageKind('paid'); setConfirmFree(false); setError(null); }}><IconMoney size={20} />Оплата</button>
+            <button type="button" aria-pressed={packageKind === 'free'} disabled={busy}
+              onClick={() => { setPackageKind('free'); setError(null); }}><IconGift size={20} />Подарок</button>
           </div>
-
-          {packageKind === 'paid' && <div className="pay-inputs">
-            <label className="pay-field">
-              <span className="pay-field__label">Цена за тренировку</span>
-              <input
-                className="pay-field__input"
-                type="number"
-                inputMode="numeric"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                disabled={busy}
-              />
-            </label>
-
-            <span className="pay-times">×</span>
-
-            <label className="pay-field pay-field--narrow">
-              <span className="pay-field__label">Тренировок</span>
-              <input
-                className="pay-field__input"
-                type="number"
-                inputMode="numeric"
-                value={count}
-                onChange={(e) => setCount(e.target.value)}
-                disabled={busy}
-              />
-            </label>
-          </div>}
-
-          {packageKind === 'free' && (
-            <label className="pay-field">
-              <span className="pay-field__label">Тренировок бесплатно</span>
-              <input
-                className="pay-field__input"
-                type="number"
-                min="1"
-                max="200"
-                inputMode="numeric"
-                value={freeCount}
-                onChange={(e) => setFreeCount(e.target.value)}
-                disabled={busy}
-              />
-            </label>
+          {packageKind === 'paid' && (client.splitPayerExternal || client.payer) && (
+            <p className="small muted">Зачисление · {client.splitName || client.name}</p>
           )}
-
-          {packageKind === 'paid' && (
+          <div className="pkg-line"><strong>Занятия</strong>
+            {packageKind === 'paid' ? <button type="button" className="pkg-price" disabled={busy} onClick={() => setEditing(true)}>
+              {priceValue ? formatMoney(priceValue) + ' / занятие' : 'Указать цену'}<IconChevron size={16} />
+            </button> : <span className="small muted">Бесплатно</span>}
+          </div>
+          <PackageCounter free={packageKind === 'free'} value={packageKind === 'free' ? freeCount : count}
+            onChange={packageKind === 'free' ? setFreeCount : setCount} disabled={busy || confirmFree} />
+          {packageKind === 'paid' && (pastTrainings.length > 0 || !freshBilling || history.loading || history.error || history.stale) && (
             <fieldset className="pay-past" disabled={busy}>
               <legend>Какие прошлые занятия оплатить?</legend>
               <p className="small muted">Отметьте только платные. Неотмеченные сохранят стоимость 0 ₽.</p>
@@ -284,14 +219,7 @@ export function Payments({ client }) {
                   </span>
                 </label>
               ))}
-              {freshBilling && !history.loading && !history.stale && !pastTrainings.length && (
-                <p className="small muted">Прошлых занятий с нулевой стоимостью нет.</p>
-              )}
-              {freshBilling && <div className="pay-past__summary" aria-live="polite">
-                <div><span>За выбранные занятия</span><strong>{formatMoney(chargedAmount)}</strong></div>
-                <div><span>Останется на балансе</span><strong>{formatMoney(balanceAfter)}</strong></div>
-                {priceValue > 0 && <div><span>Тренировок по этой цене</span><strong>{Math.floor(balanceAfter / priceValue)}</strong></div>}
-              </div>}
+              {selectedIds.length > 0 && <div className="pkg-line"><span>За выбранные занятия</span><strong>{formatMoney(chargedAmount)}</strong></div>}
             </fieldset>
           )}
 
@@ -302,6 +230,12 @@ export function Payments({ client }) {
             <span className="pay-total__value">{packageKind === 'free' ? '0 ₽' : amount > 0 ? formatMoney(amount) : '—'}</span>
           </div>
 
+          {packageKind === 'paid' && freshBilling && !history.stale && !history.error && (
+            <div className="pkg-line pkg-after" aria-live="polite"><span>После оплаты</span><strong>{formatMoney(balanceAfter)}</strong></div>
+          )}
+          {packageKind === 'paid' && freshBilling && !history.stale && !history.error && priceValue > 0 && pastTrainings.length > 0 && (
+            <div className="pkg-line pkg-after"><span>Занятий по этой цене</span><strong>{Math.max(0, Math.floor(balanceAfter / priceValue))}</strong></div>
+          )}
           {!confirmFree && (
             <button
               className="button button--primary button--block"
@@ -325,13 +259,12 @@ export function Payments({ client }) {
           )}
           {failed(packageKind === 'free' ? 'free' : 'pay') && <div className="pay-note"><Note tone="critical">Не получилось: {failed(packageKind === 'free' ? 'free' : 'pay').message}</Note></div>}
 
-          <p className="small muted" style={{ marginTop: 10, marginBottom: 0 }}>
-            {packageKind === 'free'
-              ? 'В истории останется бесплатный пакет с нулевой суммой.'
-              : 'Изменится касса месяца, баланс клиента и журнал платежей.'}
-          </p>
         </Panel>
-      </Section>
+        <button className="button button--ghost pkg-link" type="button" disabled={busy} onClick={() => setEditing(true)}>
+          <IconSliders size={18} />Цена занятия<IconChevron size={16} />
+        </button>
+        </>}
+      </div>
       )}
 
       {/* ---------- результат ---------- */}

@@ -719,3 +719,15 @@ export const IconCart = ({ size = 20 }) => (
     <circle cx="18" cy="20" r="1" />
   </svg>
 );
+
+export const IconGift = (p) => (
+  <Icon {...p}>
+    <path d="M3 9h18v4H3z M5 13v8h14v-8 M12 9v12 M12 9C2 9 5-2 10 5l2 4 2-4c5-7 8 4-2 4" />
+  </Icon>
+);
+
+export const IconWallet = (p) => (
+  <Icon {...p}>
+    <path d="M3 7h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2l12-2v5 M21 12h-5v4h5" />
+  </Icon>
+);

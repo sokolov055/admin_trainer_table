@@ -285,7 +285,7 @@ test('FT-829: тренер выдаёт бесплатный пакет отде
   });
   const button = (name) => tree.root.findAllByType('button')
     .find((node) => textOf(node.props.children).replace(/\s+/g, ' ').trim() === name);
-  act(() => button('Бесплатный').props.onClick());
+  act(() => button('Подарок').props.onClick());
   act(() => button('Выдать бесплатно').props.onClick());
   await act(async () => button('Выдать').props.onClick());
   assert.deepEqual(calls, [['payment.free.create', { clientRow: 3, count: 4 }]]);
@@ -466,3 +466,29 @@ test('у тренера — плитки и строки «Отмены / Пер
   assert.doesNotMatch(text, /Программа месяца/);
   act(() => tree.unmount());
 });
+
+for (const split of [false, true]) {
+  test('FT-831: пакет, остаток и выбор прошлых занятий — ' + (split ? 'сплит' : 'персонально'), async () => {
+    const calls = [];
+    globalThis.__overview = {
+      useData: () => ({ data: { billingClientRow: split ? 8 : 3, billingBalance: 500, payments: [],
+        pastTrainingCandidates: [{ id: 'past', title: 'Зал', date: '2026-12-01' }] }, reload() {} }),
+      apiMutate: async (action, params) => { calls.push([action, params]); return { amount: 12000, paymentId: 7 }; },
+    };
+    const client = { row: 3, name: 'Соня', price: 3000, count: 3, balance: 0,
+      ...(split ? { splitOf: 8, splitPayerName: 'Юля', splitBalance: 500 } : {}) };
+    let tree;
+    act(() => { tree = renderer.create(React.createElement(Payments, { client })); });
+    const button = (label) => tree.root.findAllByType('button').find(b => b.props['aria-label'] === label
+      || textOf(b.props.children).trim() === label);
+    assert.match(screen(tree), split ? /Общий/ : /Личный/);
+    act(() => button('Добавить занятие').props.onClick());
+    assert.match(screen(tree), /После оплаты 12 500/);
+    act(() => tree.root.findByProps({ type: 'checkbox' }).props.onChange({ target: { checked: true } }));
+    assert.match(screen(tree), /После оплаты 9 500/);
+    await act(async () => button('Провести оплату').props.onClick());
+    assert.deepEqual(calls, [['payment.create', { clientRow: 3, price: 3000, count: 4,
+      trainingEventIds: ['past'], chargeLastTraining: false }]]);
+    act(() => tree.unmount());
+  });
+}

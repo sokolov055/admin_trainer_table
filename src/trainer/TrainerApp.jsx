@@ -724,7 +724,7 @@ function ClientDetail({ client: opened, initialView = 'overview', backLabel = 'Ð
                 </>
               )
               : v.value === 'payments'
-              ? <Payments client={client} />
+              ? <Payments key={client.row} client={client} clients={list.data?.clients} />
               : <v.Screen clientRow={client.row} />}
           </div>
         ))}
