@@ -496,6 +496,13 @@ const CLIENTS = [
 
 // Онлайн-ведение (FT-530): у онлайн-клиента в обзоре срок вместо пакета
 function onlineOverview(params, base) {
+  const member = CLIENTS.find(x => x.row === Number(params.clientRow) && x.splitOf);
+  if (member) {
+    const members = CLIENTS.filter(c => c.splitOf === member.splitOf).map(({row,name}) => ({row,name}));
+    const booking = [...DEMO_SCHEDULE_CHANGES.values()].filter(e => e && [member.row,member.splitOf].includes(e.clientRow) && Date.parse(e.endsAt)>Date.now()).sort((a,b)=>a.startsAt.localeCompare(b.startsAt))[0];
+    return { ...base, row: member.row, name: member.name, split: { members, pairRow: member.splitOf, pairName: member.splitName },
+      splitBooking: booking || null, nextTrainingDate: booking?.startsAt || null, nextTogether: booking?.clientRow === member.splitOf };
+  }
   const c = CLIENTS.find((x) => x.row === Number(params.clientRow));
   if (!c || !c.online) return base;
   return {

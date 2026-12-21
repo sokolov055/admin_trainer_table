@@ -58,6 +58,8 @@ import { ClientPause, TrainerPause, PauseSheet } from '../pause/Pause.jsx';
 
 // По требованию (lazy.js): тренировка и рацион — когда их открыли,
 // редактор программы и шаблоны — только тренеру
+const SplitBookingForm = lazyPage(() => import('../trainer/Schedule.jsx'), 'SplitBookingForm');
+const SplitArrival = lazyPage(() => import('../trainer/QuickBooking.jsx'), 'SplitArrival');
 const WorkoutPage = lazyPage(() => import('../Workout.jsx'));
 // Ошибка на экране занятия — «Не удалось открыть занятие» и «Повторить»,
 // а не серый экран всего приложения (WorkoutBoundary.jsx, 19.10.2026)
@@ -98,6 +100,7 @@ export function Overview({ clientRow, clientView = false, trainerClient, trainer
   );
   const data = trainerOverview(loaded, trainerClient, trainerClients);
   // Лист «Пауза» клиента: 'short' — до 30 дней, 'long' — дольше (заморозка)
+  const [bookingMode, setBookingMode] = useState(null);
   const [pauseSheet, setPauseSheet] = useState(null);
   const ownCabinet = !clientRow && !clientView;
   // «Пауза» из «+» (QuickAdd) — тот же лист; пауза уже есть — она и так сверху
@@ -187,6 +190,14 @@ export function Overview({ clientRow, clientView = false, trainerClient, trainer
         <NextCard data={data} clientRow={clientRow} mode={mode} onGo={onGo}
           onPause={mode !== 'trainer' && !pause ? () => setPauseSheet('short') : null} />
       )}
+      {mode === 'trainer' && data.split && 'splitBooking' in data && <>
+        <div className="home-next__actions">
+          <button className="button button--small" onClick={() => setBookingMode({mode:'edit', event:data.splitBooking})}>{data.splitBooking ? 'Перенести' : 'Записать'}</button>
+          {data.splitBooking && <button className="button button--small" onClick={() => setBookingMode({mode:'cancel', event:data.splitBooking})}>Отменить</button>}
+        </div>
+        {bookingMode && <Deferred fallback={waiting}><SplitBookingForm split={data.split} booking={bookingMode.event} mode={bookingMode.mode}
+          onClose={() => setBookingMode(null)} onDone={() => { setBookingMode(null); reload(); }} /></Deferred>}
+      </>}
       {!online && <PackageCard data={data} mode={mode} onGo={onGo} />}
       {!pause && mode === 'trainer' && data.program && data.program.paused && (
         <section className="pause-soon enter" aria-label="Пауза программы">
@@ -313,6 +324,7 @@ function EyeOff() {
 }
 
 export function Plan({ clientRow, clientView = false, familyRow = null }) {
+  const [arrivalBlock, setArrivalBlock] = useState(null);
   const [workout, setWorkout] = useState(null);
   // Из журнала тренировки — обратно к тому же месту программы
   useReturnScroll(!!workout);
@@ -506,9 +518,9 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
     if (target.sessionId) { openWorkout({ sessionId: target.sessionId }); return; }
     const live = sessions.find((x) => x.status === 'active' || x.status === 'paused');
     if (live) { openWorkout({ sessionId: live.id }); return; }
-    if (!target.blockId) { freeWorkout(); return; }
+    if (!target.blockId) { openWorkout({ block: FREE_BLOCK, month: '', members: target.solo ? [target.solo] : data.members || [] }); return; }
     const block = [...(data.blocks || []), ...(data.programBlocks || [])].find((b) => b.id === target.blockId);
-    if (block) startBlock(block);
+    if (block) startBlock(block, target.solo);
   }, [loading, error, data, workout, clientRow, journalReady]);
 
   // Выход из журнала — перечитать и программу: тренер мог переименовать
@@ -612,12 +624,12 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
   const freeWorkout = () => openWorkout({ block: FREE_BLOCK, month: '' });
   // «Было» — с учётом занятий, ещё не дошедших до сервера (FT-566): без
   // связи вторая подряд тренировка подсказывала бы вес двухнедельной давности
-  const startBlock = async (block) => {
+  const startBlock = async (block, solo) => {
     const local = familyRow ? [] : await localWorkouts(clientRow).catch(() => []);
     // Лёгкая тренировка программы — занятие с пометкой: «было» для обычных
     // берётся не с неё (сервер, exercise-history.js). Долг прошлого месяца —
     // занятие его программы (block.month)
-    openWorkout({ block: withLocalWeights(block, local), month: block.month || data.month, members: data.members || [], ...(block.load === 'light' ? { deload: true } : {}) });
+    openWorkout({ block: withLocalWeights(block, local), month: block.month || data.month, members: typeof solo === 'string' ? [solo] : data.members || [], ...(block.load === 'light' ? { deload: true } : {}) });
   };
   // Нет связи — честно: что на экране и от какого числа
   const savedAt = journalOffline ? apiStoredAt('client.plan', params) : 0;
@@ -935,6 +947,8 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
 
   return (
     <>
+      {arrivalBlock && <Deferred fallback={waiting}><SplitArrival clientRow={clientRow} block={arrivalBlock}
+        onClose={() => setArrivalBlock(null)} onStart={solo => { setArrivalBlock(null); startBlock(arrivalBlock, solo); }} /></Deferred>}
       {/* Журнал тренировок — в боковом меню (решение владельца 28.09.2026:
           один журнал, а не два). Здесь — только незакрытое занятие: это
           первое, что человек должен узнать на этом экране. */}
@@ -1512,7 +1526,7 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
                 editing={editing}
                 onEdit={tools ? () => setOpen(editing ? false : 'edit') : null}
                 move={movable}
-                onStart={trainerView && canStart ? () => startBlock(block) : null}
+                onStart={trainerView && canStart ? () => data.members?.length > 1 ? setArrivalBlock(block) : startBlock(block) : null}
               />
             )}
             {!editing && <MoreToggle open={open} onToggle={() => setOpen(!open)} />}

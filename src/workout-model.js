@@ -7,7 +7,10 @@ export const blankSet = () => ({ weight: '', reps: '', rpe: '', state: 'pending'
 // members — участники сплита: подходы собираются кругами на каждого, кто
 // делает упражнение, с его весом; у подхода — чей он (who)
 export function fromPlan(block, month, members = []) {
-  const split = members.length > 1;
+  const split = members.length > 0;
+  // При одиночной явке сохраняем имя и личные веса, пропускаем задания партнёра.
+  const exercises = members.length === 1
+    ? block.exercises.filter(e => doersOf(e, members).length) : block.exercises;
   // «+5» у подтягиваний — добавка к своему весу: в поле идёт 5
   const num = (v) => { const x = String(v || '').replace(/^\+\s*/, ''); return /^\d+([.,]\d+)?$/.test(x) ? x.replace(',', '.') : ''; };
   // sourceBlockId — id тренировки программы: по нему занятие видно в её
@@ -20,7 +23,7 @@ export function fromPlan(block, month, members = []) {
     // значит «не запускать сам»: пока человек не выбрал длительность,
     // таймер ведёт себя как раньше.
     status: 'active', elapsedMs: 0, restUntil: 0, restSeconds: 0, note: '',
-    exercises: block.exercises.slice(0, 30).map(e => withTechnique(e, withRounds(e, {
+    exercises: exercises.slice(0, 30).map(e => withTechnique(e, withRounds(e, {
       id: uid(), name: e.name, note: '',
       // Упражнение из базы: по нему сервер ведёт историю весов клиента
       ...(e.exerciseId ? { exerciseId: e.exerciseId } : {}),

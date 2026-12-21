@@ -92,6 +92,7 @@ export function NextCard({ data, clientRow, mode, onGo, onPause = null }) {
         {data.trainerName && when && <span className="home-next__with">тренер {data.trainerName.split(' ')[0]}</span>}
       </div>
       <div className="home-next__title">{title}</div>
+      {when && data.nextTogether && <div className="small">Сплит · {data.split?.pairName || 'Вместе'}</div>}
       {(groups.length > 0 || count > 0) && (
         <div className="home-next__chips">
           {groups.map((g) => <span key={g.tone} className={'home-next__chip ' + muscleClass(g.tone)}><i aria-hidden="true" />{g.label}</span>)}

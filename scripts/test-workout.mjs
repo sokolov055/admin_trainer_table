@@ -1853,3 +1853,16 @@ test('FT-826 ревью #1: ошибка локальной записи не о
     if (tree) { tree.unmount(); tree = null; }
   }
 });
+
+test('FT-831: одиночная явка оставляет личные подходы и вес без упражнений партнёра', async () => {
+  const { fromPlan, newExercise } = await import('../src/workout-model.js');
+  const block = { title: 'Ноги', exercises: [
+    { name: 'Жим', sets: 2, splitWeights: { Вера: '30', Вадим: '50' } },
+    { name: 'Выпады', sets: 3, performers: ['Вера'] },
+  ] };
+  const solo = fromPlan(block, '', ['Вадим']);
+  assert.equal(solo.exercises.length, 1);
+  assert.deepEqual(solo.exercises[0].sets.map(s => [s.who, s.weight]), [['Вадим','50'], ['Вадим','50']]);
+  assert.deepEqual(newExercise(solo).sets.map(s => s.who), ['Вадим']);
+  assert.equal(fromPlan(block, '', ['Вера','Вадим']).exercises[0].sets.length, 4);
+});

@@ -1,13 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { apiMutate } from '../api.js';
 import { useData } from '../useData.js';
-import { Field, Note, Sheet, Switch } from '../ui.jsx';
+import { Field, Note, Sheet, Switch, Segmented } from '../ui.jsx';
 import { IconSearch } from '../icons.jsx';
 import { initials } from '../chat/chat-model.js';
 import { addDays, dateValue, startOfDay } from './calendar-move.js';
 import { BookingColor } from './BookingColor.jsx';
 import { BookingDuration } from './BookingDuration.jsx';
 import { bookingTime, bookingClients, bookingDuration, bookingOverlap, QUICK_DURATIONS } from './quick-booking.js';
+
+// У общей записи один row. Для одиночного визита выбираем личную карточку.
+export function bookingGroup(clients, row) {
+  const selected = clients.find(c => Number(c.row) === Number(row));
+  const pair = selected?.splitOf || (selected?.pairHidden && selected.row);
+  if (!pair) return null;
+  const members = clients.filter(c => !c.archived && Number(c.splitOf) === Number(pair));
+  return members.length >= 2 ? { pair: Number(pair), members } : null;
+}
+
+export function BookingPeople({ clients, row, onChange, disabled, arrival = false }) {
+  const group = bookingGroup(clients, row);
+  if (!group) return null;
+  const label = arrival ? 'Кто пришёл?' : 'Кто придёт';
+  const items = [{ value: group.pair, label: arrival ? (group.members.length === 2 ? 'Оба' : 'Все') : 'Вместе' },
+    ...group.members.map(c => ({ value: Number(c.row), label: c.name }))];
+  return <div className="field cal-people">
+    <span className="field__label">{label}</span>
+    <Segmented label={label} items={items} value={Number(row)} disabled={disabled} onChange={onChange}
+      wrap={items.length > 3 || items.some(i => i.label.length > 9)} />
+  </div>;
+}
 
 export function RepeatFields({ enabled, until, startsOn, disabled, onToggle, onUntil }) {
   return (
@@ -108,6 +130,7 @@ export default function QuickBooking({ draft, clients, events, grid, onDuration,
             {!visible.length && <p className="small muted">{search ? 'Клиенты не найдены' : 'Нет активных клиентов'}</p>}
           </div>
         )}
+        {!personal && <BookingPeople clients={clients} row={row} disabled={busy} onChange={row => change({ row })} />}
         <BookingDuration value={minutes} onChange={(value) => change({ manualMinutes: value })}
           presets={QUICK_DURATIONS} disabled={busy} />
         <BookingColor value={color} onChange={(value) => change({ color: value })} disabled={busy}
@@ -126,4 +149,46 @@ export default function QuickBooking({ draft, clients, events, grid, onDuration,
       </div>
     </Sheet>
   );
+}
+
+// «Провести» из программы. Завтрашнюю запись старт сегодняшней
+// тренировки не меняет. Вне расписания по-прежнему пишется только журнал.
+export function SplitArrival({ clientRow, block, onStart, onClose }) {
+  const { data, loading, stale, error, reload } = useData('client.overview', { clientRow }, [clientRow]);
+  const [choice, setChoice] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+  const split = data?.split;
+  const next = data?.splitBooking;
+  const booking = next && (new Date(next.startsAt) <= new Date() || dateValue(new Date(next.startsAt)) === dateValue(new Date())) ? next : null;
+  const row = choice ?? booking?.clientRow ?? Number(clientRow);
+  const members = split?.members || [];
+  const solo = members.find(m => m.row === row);
+  const start = async () => {
+    setBusy(true);
+    try {
+      if (booking && booking.clientRow !== row) {
+        await apiMutate('trainer.schedule.save', { id: booking.id, arrivalFrom: booking.clientRow,
+          clientRow: row, startsAt: booking.startsAt, minutes: Math.round((Date.parse(booking.endsAt) - Date.parse(booking.startsAt)) / 60000) });
+      }
+      onStart(solo?.name);
+    } catch (err) {
+      setFailure(err.message || 'Не удалось отметить явку. Обновите расписание.');
+      setBusy(false);
+    }
+  };
+  return <Sheet title="Кто пришёл?" onClose={onClose} locked={busy}>
+    {error || (!loading && stale) ? <button className="button" onClick={reload}>Обновить расписание</button>
+      : loading ? <p>Проверяем расписание…</p> : <>
+        <p>{block.title}</p>
+        {split && <>
+          <p className="small muted">{booking ? bookingTime(new Date(booking.startsAt), new Date(booking.endsAt)) : 'Без записи в расписании. Сохраним только тренировку в журнале.'}</p>
+          <BookingPeople clients={[{ row: split.pairRow, pairHidden: true }, ...members.map(m => ({ ...m, splitOf: split.pairRow }))]}
+            row={row} onChange={setChoice} arrival disabled={busy} />
+          {solo && <p className="small muted">Подходы получит только {solo.name}.</p>}
+        </>}
+        {failure && <Note tone="critical">{failure}</Note>}
+        <button className="button button--primary button--block" disabled={busy} onClick={start}>Начать тренировку</button>
+      </>}
+  </Sheet>;
 }

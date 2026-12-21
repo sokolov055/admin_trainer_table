@@ -33,7 +33,7 @@ export function trainerOverview(data, client, clients = []) {
     ...data, balance: client.balance, price, trainingsLeft, freeTrainingsLeft, payer,
     trainingsThisMonth: client.trainings,
     lastTrainingDate: client.lastTrainingDate,
-    nextTrainingDate: client.nextTrainingDate,
+    nextTrainingDate: client.splitOf && 'splitBooking' in data ? data.nextTrainingDate : client.nextTrainingDate,
     // Онлайн-ведение (FT-530) — из той же строки списка, что и шапка
     online: client.online ? { until: client.onlineUntil || null } : null,
     // У онлайн-клиента пакета занятий нет — и предупреждать не о чем

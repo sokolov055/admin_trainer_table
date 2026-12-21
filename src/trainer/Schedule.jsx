@@ -21,7 +21,7 @@ import { dayOverview } from './calendar-day.js';
 import { BookingColor } from './BookingColor.jsx';
 import { BookingDuration } from './BookingDuration.jsx';
 import { bookingTime, resizeBooking } from './quick-booking.js';
-import QuickBooking, { RepeatFields, weeklyPayload } from './QuickBooking.jsx';
+import QuickBooking, { BookingPeople, bookingGroup, RepeatFields, weeklyPayload } from './QuickBooking.jsx';
 import { dayDots, dayTypeLabels, eventAria, eventKind, eventLines, isAllDay, isLegacyAllDay } from './calendar-look.js';
 
 /**
@@ -549,7 +549,7 @@ export default function Schedule({ onOpenClient = null, onMenu = null, active = 
         }} />}
       {selected && active && !chat.open && (
         <EventSheet
-          key={selected.id}
+          key={selected.id + "/" + selected.clientRow}
           event={selected}
           clients={clientList}
           chat={chat}
@@ -737,7 +737,30 @@ function EventSheet({ event, clients, chat, onClose, onEdit, onCopy, onRemovePer
   const planned = sessions.filter((s) => s.id);
   const canEdit = !event.cancelledCharged;
   const hasClient = !event.personal && !!event.clientRow;
-  const scheduledClients = planned.length ? planned : [{ row: event.clientRow, id: '', title: '', name: '' }];
+  const group = bookingGroup(clients, event.clientRow);
+  const [arrived, setArrived] = useState(event.clientRow);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState('');
+  const startSession = async (session) => {
+    if (starting) return;
+    setStarting(true);
+    setStartError('');
+    try {
+      if (group && arrived !== event.clientRow) {
+        await apiMutate('trainer.schedule.save', {
+          id: event.id, clientRow: arrived, arrivalFrom: event.clientRow,
+          startsAt: event.startsAt, minutes: durationOf(event),
+        });
+      }
+      const solo = group?.members.find(c => Number(c.row) === Number(arrived));
+      openWorkout(group ? arrived : session.row, { blockId: session.id, solo: solo?.name });
+    } catch (error) {
+      setStartError(error.message || 'Не удалось отметить явку. Обновите расписание.');
+      setStarting(false);
+    }
+  };
+  const scheduledClients = group ? [planned.find(s => Number(s.row) === Number(arrived)) || { row: arrived, id: '' }]
+    : planned.length ? planned : [{ row: event.clientRow, id: '', title: '', name: '' }];
   const thread = chat.chats?.find((c) => Number(c.clientRow) === Number(event.clientRow) && !c.member);
   const [chatHint, setChatHint] = useState('');
   const write = () => {
@@ -776,12 +799,17 @@ function EventSheet({ event, clients, chat, onClose, onEdit, onCopy, onRemovePer
         {event.cancelledCharged && <Note tone="info">Отменено клиентом, занятие списано.</Note>}
         {event.personal && <p className="small muted">Личное событие</p>}
         {event.weekly && <p className="small muted">Повтор каждую неделю</p>}
+        {hasClient && canEdit && !event.done && onOpenClient && group && <>
+          <BookingPeople clients={clients} row={arrived} arrival disabled={starting} onChange={setArrived} />
+          {arrived !== group.pair && <p className="small muted">Посещение и подходы получит только {clients.find(c => c.row === arrived)?.name}. Списание по личной цене с общего счёта.</p>}
+          {startError && <Note tone="critical">{startError}</Note>}
+        </>}
         {hasClient && !event.cancelledCharged && onOpenClient && (
           event.done
             ? <EventReports event={event} onOpen={openWorkout} />
             : scheduledClients.map((s) => (
               <button key={s.row} type="button" className="button button--primary button--block cal-detail__start"
-                onClick={() => openWorkout(s.row, { blockId: s.id })}>
+                disabled={starting} onClick={() => startSession(s)}>
                 <IconPlay size={17} />Начать тренировку{s.title && ' · ' + (scheduledClients.length > 1 && s.name ? s.name + ': ' : '') + s.title}
               </button>
             ))
@@ -2041,7 +2069,19 @@ function SeriesScope({ value, onChange, disabled }) {
 }
 
 /** Создать, перенести или удалить занятие либо личное событие */
-function EventForm({ event, mode, preset, clients, onDone, onCancel, confirm = null, onDirty, repeatSupported, requestIdFor }) {
+export function SplitBookingForm({ split, booking, mode, onClose, onDone }) {
+  const clients = [{ row: split.pairRow, name: split.pairName, pairHidden: true },
+    ...split.members.map(c => ({ ...c, splitOf: split.pairRow }))];
+  const [dirty, setDirty] = useState(false);
+  const guard = useLeaveGuard(dirty, onClose);
+  return <Sheet className="split-booking" title={mode === 'cancel' ? 'Отменить занятие?' : booking ? 'Перенести занятие' : 'Записать на занятие'} onClose={guard.leave}>
+    <EventForm event={booking || { clientRow: split.pairRow }} mode={mode} clients={clients}
+      preset={{ date: addDays(new Date(), 1) }}
+      onDone={onDone} onCancel={guard.leave} confirm={guard.confirm} onDirty={setDirty} splitOnly />
+  </Sheet>;
+}
+
+function EventForm({ event, mode, preset, clients, onDone, onCancel, confirm = null, onDirty, repeatSupported, requestIdFor, splitOnly }) {
   // Новое — на время, куда нажали в сетке (или 10:00 опорного дня)
   const base = (preset && preset.date) || startOfDay(new Date());
   const presetMinutes = preset && Number.isFinite(preset.minutes) ? preset.minutes : 10 * 60;
@@ -2122,12 +2162,12 @@ function EventForm({ event, mode, preset, clients, onDone, onCancel, confirm = n
 
   return (
     <>
-      <BackButton label={event.id || event.copyOf ? 'К занятию' : 'Расписание'} onClick={onCancel} />
+      {!splitOnly && <BackButton label={event.id || event.copyOf ? 'К занятию' : 'Расписание'} onClick={onCancel} />}
       {confirm}
       <Panel pad>
         <div className="library__form">
-          <strong>{mode === 'cancel' ? 'Отмена занятия'
-            : event.id ? (personal ? 'Личное событие' : 'Занятие') : event.copyOf ? 'Копия события' : 'Новое событие'}</strong>
+          {!splitOnly && <strong>{mode === 'cancel' ? 'Отмена занятия'
+            : event.id ? (personal ? 'Личное событие' : 'Занятие') : event.copyOf ? 'Копия события' : 'Новое событие'}</strong>}
           {event.id && (
             <p className="small muted">{event.clientName || event.title} · {start.toLocaleString('ru-RU', {
               day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
@@ -2136,7 +2176,7 @@ function EventForm({ event, mode, preset, clients, onDone, onCancel, confirm = n
           {event.copyOf && (
             <p className="small muted" style={{ margin: 0 }}>Скопированы название или клиент, дата, время и длительность. Проверьте их и нажмите «Добавить».</p>
           )}
-          {mode === 'edit' && (
+          {mode === 'edit' && !splitOnly && (
             <>
               {!event.id && (
                 <Options items={[{ value: 'client', label: 'Занятие с клиентом' }, { value: 'personal', label: 'Личное событие' }]}
@@ -2158,6 +2198,7 @@ function EventForm({ event, mode, preset, clients, onDone, onCancel, confirm = n
               )}
             </>
           )}
+          {!personal && !step && <BookingPeople clients={active} row={clientRow} disabled={busy} onChange={setClientRow} />}
           {editTime && (
             <div className="field-row schedule__when">
               <Field label="Дата" type="date" value={date} onChange={(v) => { setDate(v); setStep(null); }} />

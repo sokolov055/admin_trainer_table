@@ -7870,3 +7870,8 @@ span.alt-chip__name { color: var(--text-secondary); cursor: default; }
 .pay-past__summary > div { display: flex; justify-content: space-between; gap: var(--space-3); }
 .pay-past__summary strong { flex: none; font-variant-numeric: tabular-nums; }
 .pay-past:disabled .pay-past__row { cursor: default; }
+
+/* В листе записи из обзора меньше места, чем на экране календаря. */
+.split-booking .schedule__when { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.cal-people .chip { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+.cal-people .chips--track .chip { padding-inline: var(--space-1); }
