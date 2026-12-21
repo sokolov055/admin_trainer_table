@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { apiMutate } from '../api.js';
 import { useData } from '../useData.js';
 import { Field, Note, Sheet, Switch, Segmented } from '../ui.jsx';
-import { IconSearch } from '../icons.jsx';
+import { IconSearch, IconUsers, IconUser, IconPlay, IconClock } from '../icons.jsx';
 import { initials } from '../chat/chat-model.js';
 import { addDays, dateValue, startOfDay } from './calendar-move.js';
 import { BookingColor } from './BookingColor.jsx';
@@ -18,17 +18,25 @@ export function bookingGroup(clients, row) {
   return members.length >= 2 ? { pair: Number(pair), members } : null;
 }
 
-export function BookingPeople({ clients, row, onChange, disabled, arrival = false }) {
+export function BookingPeople({ clients, row, onChange, disabled, arrival = false, hideTitle = false }) {
   const group = bookingGroup(clients, row);
   if (!group) return null;
   const label = arrival ? 'Кто пришёл?' : 'Кто придёт';
   const items = [{ value: group.pair, label: arrival ? (group.members.length === 2 ? 'Оба' : 'Все') : 'Вместе' },
     ...group.members.map(c => ({ value: Number(c.row), label: c.name }))];
+  const wrap = items.length > 3 || items.some(i => i.label.length > 9);
   return <div className="field cal-people">
-    <span className="field__label">{label}</span>
-    <Segmented label={label} items={items} value={Number(row)} disabled={disabled} onChange={onChange}
-      wrap={items.length > 3 || items.some(i => i.label.length > 9)} />
+    {!hideTitle && <span className="field__label">{label}</span>}
+    <Segmented label={label} items={items.map((item, i) => i ? item : { ...item, label: <><IconUsers size={16} />{item.label}</> })} value={Number(row)} disabled={disabled} onChange={onChange}
+      wrap={wrap} glide={!wrap} />
   </div>;
+}
+
+export function ArrivalInfo({ solo, booked = true }) {
+  return <p className="split-info" aria-live="polite" key={solo?.row || 'pair'}>
+    {solo ? <IconUser size={18} /> : <IconUsers size={18} />}
+    <span>{solo ? solo.name : 'Вместе'}{booked && (solo ? ' · личная цена, общий счёт' : ' · одна запись')}</span>
+  </p>;
 }
 
 export function RepeatFields({ enabled, until, startsOn, disabled, onToggle, onUntil }) {
@@ -64,6 +72,7 @@ export default function QuickBooking({ draft, clients, events, grid, onDuration,
   const end = new Date(at.getTime() + minutes * 60000);
   const available = bookingClients(clients, entries, at, search);
   const selected = clients.find((c) => Number(c.row) === Number(row) && !c.archived);
+  const split = !personal && bookingGroup(clients, row);
   const visible = all ? available : available.slice(0, 4);
   const conflictDay = dateValue(at);
   const conflicts = useData('trainer.schedule', {
@@ -96,7 +105,7 @@ export default function QuickBooking({ draft, clients, events, grid, onDuration,
   return (
     <Sheet title={personal ? 'Личное событие' : 'Новое занятие'} className="cal-quick" onClose={onClose} locked={busy}
       dirty={!!(row || title || repeat || manualMinutes || color)}>
-      <div className="cal-quick__body">
+      <div className={'cal-quick__body' + (split ? ' split-form' : '')}>
         <div className="cal-quick__when">
           <span>{at.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })} · {bookingTime(at, end)}</span>
           <button type="button" className="option cal-quick__personal" aria-pressed={personal}
@@ -132,7 +141,7 @@ export default function QuickBooking({ draft, clients, events, grid, onDuration,
         )}
         {!personal && <BookingPeople clients={clients} row={row} disabled={busy} onChange={row => change({ row })} />}
         <BookingDuration value={minutes} onChange={(value) => change({ manualMinutes: value })}
-          presets={QUICK_DURATIONS} disabled={busy} />
+          presets={split ? [45, 60, 75, 90, 120] : QUICK_DURATIONS} disabled={busy} />
         <BookingColor value={color} onChange={(value) => change({ color: value })} disabled={busy}
           preview={!grid && (personal ? title.trim() : selected?.name || 'Занятие')} />
         {history.data?.weeklyRepeat && <RepeatFields enabled={repeat} until={until} startsOn={dateValue(at)} disabled={busy}
@@ -177,18 +186,18 @@ export function SplitArrival({ clientRow, block, onStart, onClose }) {
       setBusy(false);
     }
   };
-  return <Sheet title="Кто пришёл?" onClose={onClose} locked={busy}>
+  return <Sheet title="Кто пришёл?" className="split-arrival" onClose={onClose} locked={busy}>
     {error || (!loading && stale) ? <button className="button" onClick={reload}>Обновить расписание</button>
       : loading ? <p>Проверяем расписание…</p> : <>
-        <p>{block.title}</p>
+        <h3 className="split-block">{block.title}</h3>
         {split && <>
-          <p className="small muted">{booking ? bookingTime(new Date(booking.startsAt), new Date(booking.endsAt)) : 'Без записи в расписании. Сохраним только тренировку в журнале.'}</p>
+          <p className="split-info"><IconClock size={18} />{booking ? bookingTime(new Date(booking.startsAt), new Date(booking.endsAt)) : 'Без записи · только журнал'}</p>
           <BookingPeople clients={[{ row: split.pairRow, pairHidden: true }, ...members.map(m => ({ ...m, splitOf: split.pairRow }))]}
-            row={row} onChange={setChoice} arrival disabled={busy} />
-          {solo && <p className="small muted">Подходы получит только {solo.name}.</p>}
+            row={row} onChange={setChoice} arrival hideTitle disabled={busy} />
+          <ArrivalInfo solo={solo} booked={!!booking} />
         </>}
         {failure && <Note tone="critical">{failure}</Note>}
-        <button className="button button--primary button--block" disabled={busy} onClick={start}>Начать тренировку</button>
+        <button className="button button--primary button--block" disabled={busy} onClick={start}><IconPlay size={18} />Начать тренировку</button>
       </>}
   </Sheet>;
 }

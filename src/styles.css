@@ -7875,3 +7875,71 @@ span.alt-chip__name { color: var(--text-secondary); cursor: default; }
 .split-booking .schedule__when { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
 .cal-people .chip { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .cal-people .chips--track .chip { padding-inline: var(--space-1); }
+
+/* Сплиты. Единая сетка в быстрой записи и в листе из обзора. */
+.split-form .cal-duration__actions {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2);
+}
+.split-form .cal-duration__actions .options { display: contents; }
+.split-form .cal-duration__actions :is(.option,.button),
+.split-booking .schedule__ask .option {
+  min-width: 0; min-height: 44px; width: 100%; margin: 0; padding: 6px 2px;
+  font-size: var(--text-sm); border-radius: var(--radius); line-height: 1.2;
+  justify-content: center; text-align: center; white-space: normal;
+}
+.split-form .cal-duration__actions .option--active,
+.split-form .cal-duration__actions [aria-expanded=true],
+.split-booking .schedule__ask .option--active {
+  color: var(--accent-ink); background: color-mix(in srgb, var(--accent-solid) 11%, var(--surface));
+}
+.split-form .cal-color__options { justify-content: space-evenly; }
+.split-form .cal-color__preview { text-align: center; overflow-wrap: anywhere; }
+.split-booking .schedule__ask { border: 0; padding: 0; }
+.split-booking .schedule__ask .options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+.split-booking .schedule__ask .option__mark { display: none; }
+.split-booking .library__actions { display: grid; grid-template-columns: minmax(0,1fr); margin: 0; }
+.split-booking .library__actions .button, .split-form .cal-quick__actions .button,
+.split-arrival .button--primary, .split-detail .cal-detail__start {
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  min-height: 48px; gap: 6px; margin: 0; white-space: normal;
+}
+.split-form .cal-quick__actions { grid-template-columns: 1fr 2fr; }
+.split-form .cal-quick__actions .button { min-width: 0; padding-inline: 6px; }
+.cal-people .chip { display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.25; gap: 4px; }
+.cal-people .chips--wrap { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin: 0; }
+.cal-people .chips--wrap .chip { min-height: 44px; padding: 6px; }
+.cal-people .chips--wrap:has(> :last-child:nth-child(odd)) .chip:first-child { grid-column: 1 / -1; }
+.cal-people .chip--active, .split-info svg { color: var(--accent-ink); }
+.split-arrival .sheet__body { display: grid; gap: var(--space-3); grid-template-columns: minmax(0,1fr); }
+.split-block { margin: 0; overflow-wrap: anywhere; }
+.split-info {
+  display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3);
+  margin: 0; background: color-mix(in srgb, var(--accent-solid) 9%, var(--surface));
+  color: var(--text); border-radius: var(--radius); font-size: var(--text-sm); overflow-wrap: anywhere;
+}
+.split-info svg, .cal-people svg, .split-arrival .button svg { flex: none; }
+.split-detail .cal-detail__actions .button { align-items: center; justify-content: center; margin: 0; text-align: center; }
+.split-detail .cal-detail__actions:has(> :nth-child(4)) .button:nth-child(2) { color: var(--critical); }
+@media (max-width: 360px) {
+  .split-detail .cal-detail__actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .split-detail .cal-detail__actions .button { flex-direction: row; min-height: 44px; }
+  .split-booking .schedule__ask .option { font-size: 12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .split-info { animation: split-info-in 180ms var(--ease-out) both; }
+  @keyframes split-info-in { from { opacity: 0; transform: translateY(3px); } }
+}
+.cal-people { container-type: inline-size; }
+@container (max-width: 265px) {
+  .cal-people .chips--track .chip { font-size: 12px; padding-inline: 2px; }
+  .cal-people .chips--track .chip svg { display: none; }
+}
+.split-booking .split-info { justify-content: center; text-align: center; }
+.split-booking .sheet__head h2, .split-booking .sheet__head h2 > span {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+}
+.split-booking .sheet__head h2 svg { color: var(--accent-ink); flex: none; }
+@media (max-width: 360px) {
+  .split-booking .sheet__head h2 svg { position: absolute; left: 6px; top: calc(50% - 10px); }
+  .split-booking .sheet__head h2 { font-size: 15px; }
+}

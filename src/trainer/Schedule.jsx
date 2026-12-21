@@ -12,7 +12,7 @@ import { scheduledPlan, sessionQueue, dateKey as dayKey } from '../program-timel
 import { initials } from '../chat/chat-model.js';
 import { ChatGlyph, useChatInbox } from '../chat/ChatList.jsx';
 import { requestStart } from '../client/start-request.js';
-import { IconAlert, IconBack, IconCheck, IconChevron, IconClose, IconCopy, IconMenu, IconPen, IconPlay, IconPlus, IconUser } from '../icons.jsx';
+import { IconAlert, IconBack, IconCalendar, IconCheck, IconChevron, IconClose, IconCopy, IconMenu, IconPen, IconPlay, IconPlus, IconUser } from '../icons.jsx';
 import {
   SNAP, addDays, dateValue, dropMinutes, durationOf, fetchRanges, mergeRange, mondayOf, movable, moveRequest,
   rangeOf, sameTimeOn, shifted, startOfDay,
@@ -21,7 +21,7 @@ import { dayOverview } from './calendar-day.js';
 import { BookingColor } from './BookingColor.jsx';
 import { BookingDuration } from './BookingDuration.jsx';
 import { bookingTime, resizeBooking } from './quick-booking.js';
-import QuickBooking, { BookingPeople, bookingGroup, RepeatFields, weeklyPayload } from './QuickBooking.jsx';
+import QuickBooking, { ArrivalInfo, BookingPeople, bookingGroup, RepeatFields, weeklyPayload } from './QuickBooking.jsx';
 import { dayDots, dayTypeLabels, eventAria, eventKind, eventLines, isAllDay, isLegacyAllDay } from './calendar-look.js';
 
 /**
@@ -788,7 +788,7 @@ function EventSheet({ event, clients, chat, onClose, onEdit, onCopy, onRemovePer
   const date = start.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
 
   return (
-    <Sheet title={heading} className="cal-detail" onClose={onClose}>
+    <Sheet title={heading} className={group ? 'cal-detail split-detail' : 'cal-detail'} onClose={onClose}>
       <div className="cal-detail__summary">
         <div className="cal-detail__when">
           <div>{date} · {eventTime(event) + (isLegacyAllDay(event) ? '' : ' · ' + durationOf(event) + ' мин')}</div>
@@ -801,7 +801,7 @@ function EventSheet({ event, clients, chat, onClose, onEdit, onCopy, onRemovePer
         {event.weekly && <p className="small muted">Повтор каждую неделю</p>}
         {hasClient && canEdit && !event.done && onOpenClient && group && <>
           <BookingPeople clients={clients} row={arrived} arrival disabled={starting} onChange={setArrived} />
-          {arrived !== group.pair && <p className="small muted">Посещение и подходы получит только {clients.find(c => c.row === arrived)?.name}. Списание по личной цене с общего счёта.</p>}
+          <ArrivalInfo solo={group.members.find(c => c.row === arrived)} />
           {startError && <Note tone="critical">{startError}</Note>}
         </>}
         {hasClient && !event.cancelledCharged && onOpenClient && (
@@ -2074,7 +2074,7 @@ export function SplitBookingForm({ split, booking, mode, onClose, onDone }) {
     ...split.members.map(c => ({ ...c, splitOf: split.pairRow }))];
   const [dirty, setDirty] = useState(false);
   const guard = useLeaveGuard(dirty, onClose);
-  return <Sheet className="split-booking" title={mode === 'cancel' ? 'Отменить занятие?' : booking ? 'Перенести занятие' : 'Записать на занятие'} onClose={guard.leave}>
+  return <Sheet className="split-booking" title={<span><IconCalendar size={20} />{mode === 'cancel' ? 'Отменить занятие?' : booking ? 'Перенести занятие' : 'Записать на занятие'}</span>} onClose={guard.leave}>
     <EventForm event={booking || { clientRow: split.pairRow }} mode={mode} clients={clients}
       preset={{ date: addDays(new Date(), 1) }}
       onDone={onDone} onCancel={guard.leave} confirm={guard.confirm} onDirty={setDirty} splitOnly />
@@ -2165,11 +2165,11 @@ function EventForm({ event, mode, preset, clients, onDone, onCancel, confirm = n
       {!splitOnly && <BackButton label={event.id || event.copyOf ? 'К занятию' : 'Расписание'} onClick={onCancel} />}
       {confirm}
       <Panel pad>
-        <div className="library__form">
+        <div className={'library__form' + (!personal && bookingGroup(active, clientRow) ? ' split-form' : '')}>
           {!splitOnly && <strong>{mode === 'cancel' ? 'Отмена занятия'
             : event.id ? (personal ? 'Личное событие' : 'Занятие') : event.copyOf ? 'Копия события' : 'Новое событие'}</strong>}
           {event.id && (
-            <p className="small muted">{event.clientName || event.title} · {start.toLocaleString('ru-RU', {
+            <p className={splitOnly ? 'split-info' : 'small muted'}>{event.clientName || event.title} · {start.toLocaleString('ru-RU', {
               day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit',
             })}</p>
           )}
@@ -2219,12 +2219,12 @@ function EventForm({ event, mode, preset, clients, onDone, onCancel, confirm = n
               В статистику идёт только настоящий перенос. */}
           {step === 'move' && !personal && (
             <div className="schedule__ask">
-              <span className="field__label">Что это?</span>
+              <span className="field__label">{splitOnly ? 'Чей перенос?' : 'Что это?'}</span>
               <Options
                 items={[
-                  { value: 'client', label: 'Перенос по просьбе клиента' },
-                  { value: 'trainer', label: 'Перенос по моей инициативе' },
-                  { value: 'fix', label: 'Исправление — неверно записал' },
+                  { value: 'client', label: splitOnly ? 'Клиент' : 'Перенос по просьбе клиента' },
+                  { value: 'trainer', label: splitOnly ? 'Тренер' : 'Перенос по моей инициативе' },
+                  { value: 'fix', label: splitOnly ? 'Исправить' : 'Исправление — неверно записал' },
                 ]}
                 value={change}
                 onChange={setChange}
@@ -2232,7 +2232,7 @@ function EventForm({ event, mode, preset, clients, onDone, onCancel, confirm = n
                 disabled={busy}
               />
               {change && change !== 'fix' && (
-                <Field label="Причина — по желанию" value={reason} onChange={setReason} placeholder="работа, отпуск, семейные дела…" inputMode="text" />
+                <Field label="Причина — по желанию" value={reason} onChange={setReason} placeholder={splitOnly ? "Например, отпуск" : "работа, отпуск, семейные дела…"} inputMode="text" />
               )}
             </div>
           )}
@@ -2243,8 +2243,8 @@ function EventForm({ event, mode, preset, clients, onDone, onCancel, confirm = n
               <Options
                 items={[
                   { value: 'client', label: 'Клиент' },
-                  { value: 'trainer', label: 'Я (тренер)' },
-                  { value: 'error', label: 'Ошибочная запись — просто удалить' },
+                  { value: 'trainer', label: splitOnly ? 'Тренер' : 'Я (тренер)' },
+                  { value: 'error', label: splitOnly ? 'Ошибка' : 'Ошибочная запись — просто удалить' },
                 ]}
                 value={who}
                 onChange={setWho}
@@ -2263,7 +2263,7 @@ function EventForm({ event, mode, preset, clients, onDone, onCancel, confirm = n
                 </label>
               )}
               {who && who !== 'error' && (
-                <Field label="Причина — по желанию" value={reason} onChange={setReason} placeholder="работа, отпуск, семейные дела…" inputMode="text" />
+                <Field label="Причина — по желанию" value={reason} onChange={setReason} placeholder={splitOnly ? "Например, отпуск" : "работа, отпуск, семейные дела…"} inputMode="text" />
               )}
             </div>
           )}
@@ -2273,6 +2273,7 @@ function EventForm({ event, mode, preset, clients, onDone, onCancel, confirm = n
           {step === 'cancel' ? (
             <div className="library__actions">
               <button className="button button--critical" disabled={busy || !who} onClick={remove}>
+                {splitOnly && !busy && <IconClose size={18} />}
                 {busy ? 'Отменяем…' : who === 'error' ? 'Удалить запись' : charged ? 'Отменить и списать' : 'Отменить занятие'}
               </button>
               {/* «Отмена» без рамки сразу за главной — одно правило на всё приложение (аудит 24.10.2026) */}
@@ -2285,7 +2286,8 @@ function EventForm({ event, mode, preset, clients, onDone, onCancel, confirm = n
                 disabled={busy || repeatInvalid || (personal ? !title.trim() : !clientRow) || (editTime && (!date || !time)) || (step === 'move' && !change)}
                 onClick={() => (moved && !personal && step !== 'move' ? setStep('move') : save())}
               >
-                {busy ? 'Сохраняем…' : event.id ? (moved && step !== 'move' ? 'Перенести…' : 'Сохранить') : 'Добавить'}
+                {splitOnly && !busy && <IconCheck size={18} />}
+                {busy ? 'Сохраняем…' : event.id ? (moved && step !== 'move' ? 'Перенести…' : 'Сохранить') : splitOnly ? 'Записать' : 'Добавить'}
               </button>
               <button className="button button--ghost" disabled={busy} onClick={onCancel}>Отмена</button>
             </div>

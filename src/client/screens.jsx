@@ -187,17 +187,12 @@ export function Overview({ clientRow, clientView = false, trainerClient, trainer
       {pause && mode === 'trainer' && <TrainerPause pause={pause} clientRow={clientRow} name={data.name} online={!!online}
         onChanged={reload} onDiscuss={onCardTab ? () => onCardTab('plan') : null} />}
       {!(pause && pause.state === 'active' && mode !== 'trainer') && (
-        <NextCard data={data} clientRow={clientRow} mode={mode} onGo={onGo}
+        <NextCard onBooking={mode === 'trainer' && data.split && 'splitBooking' in data
+          ? action => setBookingMode({ mode: action, event: data.splitBooking }) : null} data={data} clientRow={clientRow} mode={mode} onGo={onGo}
           onPause={mode !== 'trainer' && !pause ? () => setPauseSheet('short') : null} />
       )}
-      {mode === 'trainer' && data.split && 'splitBooking' in data && <>
-        <div className="home-next__actions">
-          <button className="button button--small" onClick={() => setBookingMode({mode:'edit', event:data.splitBooking})}>{data.splitBooking ? 'Перенести' : 'Записать'}</button>
-          {data.splitBooking && <button className="button button--small" onClick={() => setBookingMode({mode:'cancel', event:data.splitBooking})}>Отменить</button>}
-        </div>
-        {bookingMode && <Deferred fallback={waiting}><SplitBookingForm split={data.split} booking={bookingMode.event} mode={bookingMode.mode}
-          onClose={() => setBookingMode(null)} onDone={() => { setBookingMode(null); reload(); }} /></Deferred>}
-      </>}
+      {bookingMode && data.split && <Deferred fallback={waiting}><SplitBookingForm split={data.split} booking={bookingMode.event} mode={bookingMode.mode}
+        onClose={() => setBookingMode(null)} onDone={() => { setBookingMode(null); reload(); }} /></Deferred>}
       {!online && <PackageCard data={data} mode={mode} onGo={onGo} />}
       {!pause && mode === 'trainer' && data.program && data.program.paused && (
         <section className="pause-soon enter" aria-label="Пауза программы">

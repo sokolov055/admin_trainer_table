@@ -1,6 +1,6 @@
 import React from 'react';
 import { Qty, formatMoney, formatNumber, formatWhen, relativeDays, plural } from '../ui.jsx';
-import { IconPlay, IconSend, IconAlert, IconSnow } from '../icons.jsx';
+import { IconCalendar, IconClose, IconPlus, IconSwap, IconUsers, IconPlay, IconSend, IconAlert, IconSnow } from '../icons.jsx';
 import { requestQuick } from '../quick-actions.js';
 import { haptic } from '../telegram.js';
 import { slotTones, slotClass, muscleTone, muscleClass } from '../data-tones.js';
@@ -31,7 +31,7 @@ function go(onGo, tab, kind, payload) {
  * Следующая тренировка
  * ================================================================== */
 
-export function NextCard({ data, clientRow, mode, onGo, onPause = null }) {
+export function NextCard({ data, clientRow, mode, onGo, onBooking, onPause = null }) {
   const main = useMainAction(clientRow, mode === 'preview');
   const online = !!data.online;
   const when = data.nextTrainingDate;
@@ -39,6 +39,16 @@ export function NextCard({ data, clientRow, mode, onGo, onPause = null }) {
   const today = isToday(when) || !!main.live;
   const live = mode === 'own' && onGo;
   const buttons = mode !== 'trainer';
+  const actions = onBooking && (
+    <div className="home-next__actions split-actions">
+      <button type="button" className="button button--primary" onClick={() => onBooking('edit')}>
+        {data.splitBooking ? <><IconSwap size={18} />Перенести</> : <><IconPlus size={18} />Записать</>}
+      </button>
+      {data.splitBooking && <button type="button" className="button" onClick={() => onBooking('cancel')}>
+        <IconClose size={18} />Отменить
+      </button>}
+    </div>
+  );
 
   // Занятий впереди нет (и мы это знаем) — пустая карточка с выходом
   if (!when && !unknown && !online && !main.live) {
@@ -53,6 +63,7 @@ export function NextCard({ data, clientRow, mode, onGo, onPause = null }) {
             </div>
           </div>
         </div>
+        {actions}
         {buttons && (
           <div className="home-next__actions">
             <button type="button" className="button button--small" disabled={!live}
@@ -80,25 +91,28 @@ export function NextCard({ data, clientRow, mode, onGo, onPause = null }) {
   return (
     <section className={'home-next enter ' + tone} aria-label="Следующая тренировка">
       <span className="home-next__deco" aria-hidden="true" />
-      <div className="home-next__row">
+      <div className={'home-next__row' + (onBooking ? ' split-summary' : '')}>
         {main.live ? (
           <span className="home-next__when"><span className="home-next__pulse" aria-hidden="true" />Идёт сейчас</span>
         ) : when ? (
-          <span className="home-next__when">{today && <span className="home-next__pulse" aria-hidden="true" />}{cap(formatWhen(when))}</span>
+          <span className="home-next__when">{onBooking && <IconCalendar size={16} />}{today && <span className="home-next__pulse" aria-hidden="true" />}{cap(formatWhen(when))}</span>
         ) : (
           <span className="home-next__when">{online ? 'Следующая по плану' : cap(SCHEDULE_UNKNOWN)}</span>
         )}
         {/* «тренер Елена», а не «с Елена»: имя по падежам не склоняем */}
-        {data.trainerName && when && <span className="home-next__with">тренер {data.trainerName.split(' ')[0]}</span>}
+        {onBooking && when ? <span className="split-participants">
+          {data.nextTogether && <IconUsers size={16} />}{data.nextTogether ? data.split.pairName : data.name}
+        </span> : data.trainerName && when && <span className="home-next__with">тренер {data.trainerName.split(' ')[0]}</span>}
       </div>
       <div className="home-next__title">{title}</div>
-      {when && data.nextTogether && <div className="small">Сплит · {data.split?.pairName || 'Вместе'}</div>}
+      {!onBooking && when && data.nextTogether && <div className="small">Сплит · {data.split?.pairName || 'Вместе'}</div>}
       {(groups.length > 0 || count > 0) && (
         <div className="home-next__chips">
           {groups.map((g) => <span key={g.tone} className={'home-next__chip ' + muscleClass(g.tone)}><i aria-hidden="true" />{g.label}</span>)}
           {count > 0 && <span className="home-next__chip">{count} упр.</span>}
         </div>
       )}
+      {actions}
       <div className="home-next__row home-next__foot">
         {buttons && (
           today || online ? (
