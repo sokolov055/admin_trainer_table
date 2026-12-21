@@ -2,6 +2,7 @@ import { primaryEquipment } from './equipment-guidance.js';
 import WorkoutGuidance from './WorkoutGuidance.jsx';
 import { TechButton } from './TechSheet.jsx';
 import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { SplitTurns, PartnerStatus } from './SplitTurns.jsx';
 import { GamesNav } from './client/GamesHub.jsx';
 import { flushSync, createPortal } from 'react-dom';
 import { apiStale, apiPublic, apiMutate, apiWait } from './api.js';
@@ -381,7 +382,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
   // Подходы к силовой с часов («Обзор», client/WatchSuggest.jsx): начало —
   // по часам, чтобы сервер совместил занятие с их тренировкой
   // deload — лёгкая неделя программы (plan-weeks.js): сервер не берёт её веса в «было»
-  const planned = l => ({ ...fromPlan(l.block, l.month, l.members || []), ...(l.startedAt ? { startedAt: l.startedAt } : {}), ...(l.deload ? { deload: true } : {}) });
+  const planned = l => ({ ...fromPlan(l.block, l.month, l.members || []), ...(l.together ? { together:true } : {}), ...(l.startedAt ? { startedAt: l.startedAt } : {}), ...(l.deload ? { deload: true } : {}) });
 
   useEffect(() => {
     mounted.current = true;
@@ -813,6 +814,12 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
    * (03.10.2026) отдых запускается всегда, а «Вручную» (ноль) оставлял
    * человека без таймера — так было на живой тренировке
    */
+  const restForSet = (ex,si,seconds) => {
+    const who = ex.sets[si].who;
+    if (!who || !multi) return startRest(seconds);
+    change(v => ({ ...v, rests:{ ...v.rests, [who]:Date.now()+seconds*1000 }, lastRestWho:who }));
+    save();
+  };
   const restBase = (ex = null) => (ex && ex.rest) || (state.current && state.current.session.restSeconds) || 90;
 
   /** +30 секунд к отдыху — и уведомление переставить */
@@ -1190,7 +1197,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
               // Отдых начинается там, где человек нажал: подход отмечен —
               // время пошло. Длительность — по оценке и по тому, было ли
               // куда прибавить (effort.js, capped)
-              if (restAfter) startRest(restFor(effort, restBase(ex), !!(rated && rated.capped)));
+              if (restAfter) restForSet(ex, si, restFor(effort, restBase(ex), !!(rated && rated.capped)));
             }, current, set.kind === 'warmup')}
             {/* Под кнопками оценки, а не над ними: нажатая кнопка не уезжает
                 из-под пальца (аудит 24.10.2026) */}
@@ -1294,7 +1301,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
         lastMarked.current = ex.id;
         updateExercise(ei, x => { const y = pinIntervals(x, si); return { ...y, sets: y.sets.map((s, i) => (i === si ? { ...s, state: 'done', effort } : s)) }; });
         if (allDone()) { afterLast(); return; }
-        if (restAfter) startRest(restFor(effort, restBase(ex)));
+        if (restAfter) restForSet(ex, si, restFor(effort, restBase(ex)));
       }, current)}
       {!inRound && lack && lack.key === key && <p className="workout__round-lack" role="alert">{lack.text}</p>}
       {/* Пропущенный — как у силовых: зачёркнут и подписан, иначе не отличить от ждущего */}
@@ -1317,16 +1324,19 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
    */
   const allDone = () => !!state.current && !state.current.session.exercises.some(e => e.sets.some(x => x.state === 'pending'));
   const afterLast = () => {
+    if (state.current.session.coachedSplit) { save(); return; }
     setConfirm('complete');
     haptic('medium');
     try { window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); } catch (_) { /* старый браузер */ }
   };
   const finishAs = (kind) => {
     if (kind === 'complete') {
-      const issue = resultIssue(state.current.session);
+      const sets = state.current.session.exercises.flatMap(e => e.sets);
+      const missed = multi && sets.find(x => x.who && !sets.some(y => y.who === x.who && y.state === 'done'));
+      const issue = missed ? 'Сначала запишите подход для ' + missed.who + '.' : resultIssue(state.current.session);
       if (issue) {
         setConfirm('');
-        setMessage('Не удалось завершить: ' + issue + ' Исправьте результат подхода и завершите тренировку снова.', false);
+        setMessage(missed ? issue : 'Не удалось завершить: ' + issue + ' Исправьте результат подхода и завершите тренировку снова.', false);
         return;
       }
     }
@@ -2152,6 +2162,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
   };
 
   const s = record?.session;
+  const multi = s && new Set(s.exercises.flatMap(e => e.sets.map(x => x.who).filter(Boolean))).size > 1;
 
   // «Как настроить тренажёр» — только проверенные тренером инструкции к
   // упражнениям из базы. Грузим раз на набор упражнений: занятие правят
@@ -2593,7 +2604,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
         вовсе: она исчезала и двигала упражнения (аудит 24.10.2026) */}
     {!ready && !s && <p role="status">Открываем журнал тренировок…</p>}
     {s && <>
-      <header className="workout__header">
+      <header className={s.exercises.some(e => e.sets.some(x => x.who)) ? 'workout__header workout__header--split' : 'workout__header'}>
         {/* Видимый выход из занятия (FT-567; 09.10 был только жест): занятие
             не завершается и не отменяется — сохраняется и идёт дальше, в
             программе его ждёт «Вернуться к занятию». То же, что смахнуть вправо */}
@@ -2618,15 +2629,15 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
                 закрытого занятия */}{(s.status === 'completed' || s.status === 'cancelled') && <p className="workout__title-meta">{labels[s.status]}</p>}</div>}
             <span className="workout__metrics" aria-label={`Время ${clock(elapsed)}, подходы ${stats.done} из ${stats.total}`}><strong>{clock(elapsed)}</strong><span aria-hidden="true"> · </span><b>{stats.done}/{stats.total}</b></span>
           </div>
-          {editable && !confirm && <>
+          {editable && !confirm && !s.coachedSplit && <>
             {/* aria-label — «Пауза» / «Продолжить»: значок без слов */}
-            <button type="button" className="icon-button workout__pause" aria-label={s.status === 'active' ? 'Пауза' : 'Продолжить'} onClick={() => change(s => ({ ...s, status: s.status === 'active' ? 'paused' : 'active', restUntil: 0 }))}>{s.status === 'active' ? <span className="workout__pause-icon" aria-hidden="true" /> : <IconPlay size={18} aria-hidden="true" />}</button>
+            <button type="button" className="icon-button workout__pause" aria-label={s.status === 'active' ? 'Пауза' : 'Продолжить'} onClick={() => change(s => ({ ...s, status: s.status === 'active' ? 'paused' : 'active', restUntil: 0, rests:undefined }))}>{s.status === 'active' ? <span className="workout__pause-icon" aria-hidden="true" /> : <IconPlay size={18} aria-hidden="true" />}</button>
             {picking
               ? <button type="button" className="button workout__pick-toggle is-on" aria-pressed onClick={endPick}>Готово</button>
               : moreMenu}
             <button type="button" className={'button workout__finish-btn' + (stats.total && !stats.pending ? ' button--primary workout__finish-btn--ready' : ' button--ghost')} onClick={() => setConfirm('complete')}>Завершить</button>
           </>}
-          {!editable && <button type="button" className="button button--primary workout__finish-btn" disabled={busy || !!conflict} onClick={resume}>Продолжить</button>}
+          {!editable && !s.coachedSplit && <button type="button" className="button button--primary workout__finish-btn" disabled={busy || !!conflict} onClick={resume}>Продолжить</button>}
         </div>
         {editable && confirm && <div className="workout__confirm" role="alertdialog" aria-label={confirm === 'complete' ? 'Завершить тренировку' : 'Отменить занятие'}>
           <p>{confirmText}</p>
@@ -2641,6 +2652,8 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
             сколько упражнений осталось. Своя, а не браузерный progress:
             системный в каждом движке разный. Справа — длительность отдыха
             (владелец, 09.10.2026: в шапке, что едет за прокруткой) */}
+        {editable && s.coachedSplit && <div className="split-status">Занятие ведёт тренер</div>}
+        {editable && !clientRow && (s.togetherId || s.together) && <PartnerStatus key={s.togetherId || s.id} />}
         <div className="workout__progress">
           <div className="workout__bar" role="progressbar" aria-label="Выполненные подходы" aria-valuemin={0} aria-valuemax={stats.total || 1} aria-valuenow={stats.done}>
             {progressParts(s.exercises).map((part) => <span key={part.key} className={'workout__bar-part' + (part.tone ? ' ' + part.tone : '')}><span style={{ transform: `scaleX(${part.total ? part.done / part.total : 0})` }} /></span>)}
@@ -2741,7 +2754,9 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
               один подход, остальные — столбиками; нажать столбик — открыть его.
               Остальные строки остаются в разметке (display: none): черновик и
               ввод не теряются. Кардио, пара и закрытое занятие — таблицей */}
-          {stripMode(ex) ? (() => {
+          {editable && multi && ex.sets.length > 0 && ex.sets.every(x => x.who)
+            ? <SplitTurns ex={ex} rests={s.rests} now={now} renderSet={(si,n) => setRow(ex, ei, si, n, true, false, true)} />
+            : stripMode(ex) ? (() => {
             const view = setView[ex.id] || null;
             const bars = stripOf(ex, view);
             const shownAt = shownSetOf(ex, view);

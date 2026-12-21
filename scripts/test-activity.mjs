@@ -405,3 +405,16 @@ test('FT-850: sid сохраняет адрес правки после вста
   next = la.applyActions(next, [done, done]);
   assert.deepEqual(next.exercises[0].sets.map(x => x.state), ['pending', 'done', 'pending']);
 });
+
+test('FT-831 · две отметки с часов запускают отдых каждому отдельно', () => {
+  const now = Date.now();
+  const s = { id:'pair', status:'active', restUntil:0, exercises:[{ id:'bench', sets:['Олег','Юля','Олег','Юля'].map(who => ({who, state:'pending', weight:'40', reps:'10'})) }] };
+  const actions = ['Олег','Юля'].flatMap((who,i) => [
+    { kind:'done', who, exerciseId:'bench', sessionId:'pair', setIndex:0 },
+    { kind:'rest', sessionId:'pair', restUntil:now + 90000 + i*30000 },
+  ]);
+  const out = la.applyActions(s, actions, 'ios', now);
+  assert.deepEqual(out.rests, { Олег:now+90000, Юля:now+120000 });
+  assert.equal(out.restUntil,0);
+  assert.deepEqual(out.exercises[0].sets.map(x => x.state),['done','done','pending','pending']);
+});

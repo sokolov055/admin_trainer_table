@@ -1,3 +1,4 @@
+import { SplitStart } from '../SplitTurns.jsx';
 import { useChatInbox } from '../chat/chat-context.js';
 import { useReturnScroll } from '../scroll.js';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
@@ -330,7 +331,18 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
   useBackGesture(() => setShowcase(false), showcase);
 
   // Переход вперёд снимает экран — его покажет жест «назад» под журналом
-  const openWorkout = (value) => { captureScreen(); setWorkout(value); };
+  const [splitStart, setSplitStart] = useState(null);
+  const openWorkout = value => {
+    if (value.block && !clientRow && !familyRow && data?.me) {
+      if (value.block.id && !value.startedAt && value.together === undefined) {
+        setSplitStart(value);
+        return;
+      }
+      value = { ...value, members:[data.me] };
+    }
+    captureScreen();
+    setWorkout(value);
+  };
   const [month, setMonth] = useState('');
   const params = {
     ...(clientRow ? { clientRow } : {}),
@@ -942,6 +954,8 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
 
   return (
     <>
+      {splitStart && <SplitStart launch={splitStart} plan={data} onClose={() => setSplitStart(null)}
+        onStart={value => { setSplitStart(null); openWorkout(value); }} />}
       {arrivalBlock && <Deferred fallback={waiting}><SplitArrival clientRow={clientRow} block={arrivalBlock}
         onClose={() => setArrivalBlock(null)} onStart={solo => { setArrivalBlock(null); startBlock(arrivalBlock, solo); }} /></Deferred>}
       {/* Журнал тренировок — в боковом меню (решение владельца 28.09.2026:

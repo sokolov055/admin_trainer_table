@@ -135,6 +135,7 @@ export function activityPayload(record, { coach = false } = {}) {
     next,
     dark: darkTheme(),
     sets: setQueue(s),
+    ...(!paused && s.rests ? { rests: s.rests } : {}),
     // Кнопка «Отдых» на плашке: выбранная длительность, «вручную» — 1:30
     restSeconds: s.restSeconds || 90,
     // Первый экран часов: объём и упражнения
@@ -343,8 +344,10 @@ const omitSuggest = ({ suggest, ...set }) => set;
  */
 export function applyActions(session, actions, platform = '', now = Date.now()) {
   let s = session;
+  const split = new Set(s.exercises.flatMap(e => e.sets.map(x => x.who).filter(Boolean))).size > 1;
+  let restWho = '';
   for (const a of actions) {
-    if (String(a.sessionId) !== s.id || !['active', 'paused'].includes(s.status)) continue;
+    if (!a || String(a.sessionId) !== s.id || !['active', 'paused'].includes(s.status)) continue;
     const at = Math.min(now, Number(a.at) || now);
     if (a.kind === 'weight' && WEIGHT_RE.test(String(a.value))) {
       // Лесенка (03.10.2026): вес текущего подхода и следующих с тем же
@@ -382,6 +385,7 @@ export function applyActions(session, actions, platform = '', now = Date.now()) 
         if (!a.sid && index >= 0 && (!target || (target.state === 'pending' && own.indexOf(first) < index))) target = first;
         if (!target || target.state !== 'pending') return ex;
         marked = true;
+        if (split) restWho = target.who;
         const next = { ...ex, sets: ex.sets.map((set) => set !== target ? set
           : { ...set, state: 'done', ...(WEIGHT_RE.test(String(a.weight || '')) ? { [loadKey(ex)]: String(a.weight) } : {}),
             // Повторы, спрошенные часами (needReps, FT-753)
@@ -389,11 +393,21 @@ export function applyActions(session, actions, platform = '', now = Date.now()) 
         // Оценка с часов (03.10.2026): вес следующих подходов — по effort.js
         return isEffort(a.effort) ? rateSet(next, ex.sets.indexOf(target), a.effort).ex : next;
       }) };
+      if (marked && restWho) s = { ...s, lastRestWho:restWho };
+    } else if (a.kind === 'rest' && split && s.status === 'active') {
+      // Часы присылают done и rest подряд. После переключения отдых
+      // относится к тому, кто закончил подход, и не закрывает экран следующему.
+      const who = a.who || restWho || s.lastRestWho;
+      if (who && a.restUntil > Math.max(s.rests?.[who] || 0, now)) {
+        s = { ...s, rests: { ...s.rests, [who]: Math.round(a.restUntil) }, lastRestWho: who };
+      }
     } else if (a.kind === 'rest' && Number(a.restUntil) > Math.max(s.restUntil || 0, now) && s.status === 'active') {
       // Отдых, кончившийся до того, как дошёл (часы без связи отдали его
       // телефону позже, FT-753), — не отдых: «Отдых окончен» от него
       // всплывал на телефоне, где отдых никто не запускал
       s = { ...s, restUntil: Math.round(Number(a.restUntil)), restLocal: platform };
+    } else if (a.kind === 'restStop' && split && (a.who || s.lastRestWho)) {
+      s = { ...s, rests:{ ...s.rests, [a.who || s.lastRestWho]: 0 } };
     } else if (a.kind === 'restStop' && s.restUntil) {
       s = { ...s, restUntil: 0 };
     } else if (a.kind === 'restSeconds' && Number(a.value) > 0 && Number(a.value) <= 1800) {
@@ -404,7 +418,7 @@ export function applyActions(session, actions, platform = '', now = Date.now()) 
       }) };
     } else if (a.kind === 'pause' && s.status === 'active') {
       // Время с нажатия до открытия — не тренировка
-      s = { ...s, status: 'paused', restUntil: 0, elapsedMs: Math.max(0, (s.elapsedMs || 0) - (now - at)) };
+      s = { ...s, status: 'paused', restUntil: 0, ...(split ? { rests: {} } : {}), elapsedMs: Math.max(0, (s.elapsedMs || 0) - (now - at)) };
     } else if (a.kind === 'resume' && s.status === 'paused') {
       s = { ...s, status: 'active', elapsedMs: (s.elapsedMs || 0) + (now - at) };
     } else if (a.kind === 'setEdit') {
