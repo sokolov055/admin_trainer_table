@@ -152,7 +152,7 @@ test('24.10.2026: отдых уходит на сервер сразу, даже
   data.clear(); await mount(); await saveNow();
   const calls = [];
   const api = globalThis.__workoutApi;
-  globalThis.__workoutApi = async (action, params) => { calls.push({ action, params }); return api(action, params); };
+  globalThis.__workoutApi = async (action, params, options) => { calls.push({ action, params, options }); return api(action, params); };
   let release;
   let pending;
   try {
@@ -166,6 +166,8 @@ test('24.10.2026: отдых уходит на сервер сразу, даже
     await act(async () => { done.props.onClick(); await delay(); });
     const rush = calls.filter(c => c.action === 'workout.watch');
     assert.equal(rush.length, 1, 'отдых — отдельным нажатием, не дожидаясь ответа');
+    assert.equal(rush[0].options?.quiet, true, 'отдых не перезагружает вкладки');
+    assert.equal(calls.find(c => c.action === 'workout.save').options?.quiet, true, 'вес не перезагружает вкладки');
     const [a] = rush[0].params.actions;
     assert.equal(a.kind, 'rest');
     assert.equal(a.sessionId, rush[0].params.sessionId);

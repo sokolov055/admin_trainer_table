@@ -518,7 +518,11 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
       store(r);
     }
     try {
-      const result = await apiMutate('workout.save', { ...params, ...r.pending });
+      // Промежуточная запись не должна заново загружать все скрытые вкладки.
+      // Начало, смена названия и завершение по-прежнему обновляют сводки.
+      const quiet = r.pending.revision > 0 && r.pending.session.status === 'active'
+        && r.pending.session.title === r.pending.baseTitle;
+      const result = await apiMutate('workout.save', { ...params, ...r.pending }, { quiet });
       if (result.conflict || result.activeConflict) {
         conflictRef.current = result;
         if (mounted.current) setConflict(result);
@@ -919,7 +923,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
     const mark = s.id + ':' + s.restUntil;
     if (rushed.current === mark) return;
     rushed.current = mark;
-    apiMutate('workout.watch', { ...params, sessionId: s.id, actions: [{ kind: 'rest', sessionId: s.id, restUntil: s.restUntil }] })
+    apiMutate('workout.watch', { ...params, sessionId: s.id, actions: [{ kind: 'rest', sessionId: s.id, restUntil: s.restUntil }] }, { quiet: true })
       .catch(() => { if (rushed.current === mark) rushed.current = ''; });
   };
 
