@@ -41,12 +41,14 @@ const output = await build({
       stub(/ui\.jsx$/, 'ui');
       stub(/useData\.js$/, 'data');
       stub(/telegram\.js$/, 'telegram');
+      stub(/SplitClose\.jsx$/, 'split-close');
       stub(/icons\.jsx$/, 'icons');
       stub(/api\.js$/, 'api');
       // Чаты (FT-808) — свой список и долгий запрос; календарь их не касается
       stub(/chat[\\/]ChatList\.jsx$/, 'chat');
 
       bundle.onLoad({ filter: /.*/, namespace: 'calendar-test' }, (args) => {
+        if (args.path === 'split-close') return { contents: 'export const SplitSection=()=>null;' };
         if (args.path === 'trainer-screens') return {
           loader: 'jsx',
           contents: `import React from 'react';

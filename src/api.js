@@ -553,7 +553,7 @@ async function tryEndpointNow(url, payload, timeoutMs, signal) {
 }
 
 /** Чего нельзя повторять GET-ом: данные ушли бы в адрес и журналы */
-const POST_ONLY = new Set(['trainer.split.rates', 'trainer.split.create', 'health.daily.sync', 'health.access.set', 'health.access.revoke', 'health.workouts.sync', 'trainer.self.accept']);
+const POST_ONLY = new Set(['trainer.split.rates', 'trainer.split.create', 'trainer.split.close', 'health.daily.sync', 'health.access.set', 'health.access.revoke', 'health.workouts.sync', 'trainer.self.accept']);
 function noGet(action) {
   const a = String(action || '');
   return a.startsWith('chat.') || a.startsWith('diary.') || POST_ONLY.has(a);

@@ -1,6 +1,7 @@
 import { useReturnScroll } from '../scroll.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Clients, Lost, Settings, ClientManage } from './screens.jsx';
+import { SplitSection } from './SplitClose.jsx';
 import { Finance, Clients as ClientMetrics } from './Metrics.jsx';
 import { Dashboard } from './Dashboard.jsx';
 import { Expenses } from './Expenses.jsx';
@@ -634,7 +635,11 @@ function ClientDetail({ client: opened, initialView = 'overview', backLabel = '�
   // и шапка с «Оплатами» берут строку оттуда, а не прежний снимок (10.10.2026)
   const list = useData('trainer.clients', {}, [], { live: 15000 });
   const fresh = ((list.data && list.data.clients) || []).find((c) => c.row === opened.row);
-  const client = fresh ? { ...opened, ...fresh } : opened;
+  // Сплит завершён — в свежей строке его полей нет, а снимок их ещё помнит
+  const base = fresh && !fresh.splitOf
+    ? Object.fromEntries(Object.entries(opened).filter(([k]) => !k.startsWith('split')))
+    : opened;
+  const client = fresh ? { ...base, ...fresh } : opened;
   const [view, setView] = useState(() => (CLIENT_VIEWS.some((v) => v.value === initialView) ? initialView : 'overview'));
   const ids = CLIENT_VIEWS.map((v) => v.value);
 
@@ -720,6 +725,7 @@ function ClientDetail({ client: opened, initialView = 'overview', backLabel = '�
               ? (
                 <>
                   <Overview clientRow={client.row} trainerClient={client} trainerClients={list.data?.clients} onCardTab={open} onPartner={onPartner} />
+                  <SplitSection client={client} clients={list.data?.clients} onPartner={onPartner} />
                   <ClientManage client={client} />
                 </>
               )

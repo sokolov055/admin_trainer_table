@@ -1,4 +1,5 @@
 import { SplitStart } from '../SplitTurns.jsx';
+import { SplitResults } from '../SplitHistory.jsx';
 import { useChatInbox } from '../chat/chat-context.js';
 import { useReturnScroll } from '../scroll.js';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
@@ -275,6 +276,8 @@ export function Overview({ clientRow, clientView = false, trainerClient, trainer
         </Panel>
       </Section>
       )}
+
+      {data.hasSplitHistory && <SplitResults clientRow={clientRow} />}
 
       {/* Выход переехал в боковое меню, к «Моим данным»: он про себя, а
           не про тренировки, и на обзоре стоял только потому, что меню не

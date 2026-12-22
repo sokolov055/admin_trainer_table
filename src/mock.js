@@ -494,6 +494,35 @@ const CLIENTS = [
   { row: 8, name: 'Ксения Орлова', price: 6000, count: 0, balance: 0, trainings: 0, revenue: 6000, payer: '', template: '', monthStatus: '', lastMeasureStatus: '✅ 05.10.2026', monthSheetStatus: '✅ Сентябрь 2026', lastTrainingDate: null, startDate: daysAgo(40), birthDate: null, chatId: '88888', clientKey: 'ksenia', hasLink: false, online: true, onlineUntil: isoDay(new Date(Date.now() + 20 * 86400000)) },
 ];
 
+// Завершение сплита (FT-831, этап 5): архив живёт до перезагрузки страницы
+const DEMO_SPLIT_ARCHIVE = new Map();
+
+function demoSplitHistory(pair) {
+  const members = CLIENTS.filter((c) => c.splitOf === pair).map(({ row, name }) => ({ row, name }));
+  const set = (weight, reps) => ({ weight, reps });
+  const both = (name, a, b) => [{ name, who: members[0]?.name, sets: a }, { name, who: members[1]?.name, sets: b }];
+  const sessions = [
+    { at: daysAgo(2), title: 'Ноги', exercises: both('Жим ногами', [set(120, 12), set(140, 10)], [set(70, 15), set(80, 12)]) },
+    { at: daysAgo(5), title: 'Спина', exercises: [{ name: 'Тяга верхнего блока', who: members[1]?.name, sets: [set(35, 12), set(40, 10)] }] },
+    { at: daysAgo(9), title: 'Грудь', exercises: both('Жим лёжа', [set(80, 8), set(80, 7)], [set(30, 12), set(32.5, 10)]) },
+  ];
+  return { pair, members, total: 3, together: 2, closedAt: null, accounts: [], sessions };
+}
+
+function demoSplitPreview(pair) {
+  const { members, total, together } = demoSplitHistory(pair);
+  if (!members.length) throw new Error('Состав изменился. Обновите карточку.');
+  const cards = CLIENTS.filter((c) => c.splitOf === pair);
+  const rows = [pair, ...members.map((m) => m.row)];
+  const booking = [...DEMO_SCHEDULE_CHANGES.values()]
+    .filter((e) => e && rows.includes(e.clientRow) && Date.parse(e.endsAt) > Date.now())
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0] || null;
+  const own = cards.map((c) => ({ name: c.name, balance: c.balance || 0, price: c.price || 0, gifts: 0, shared: false }));
+  const shared = cards[0].splitRates ? [] : [{ name: cards[0].splitName, balance: cards[0].splitBalance || 0,
+    price: CLIENTS.find((c) => c.row === pair)?.price || 0, gifts: 0, shared: true }];
+  return { pair, members, total, together, active: false, activeName: null, booking, series: false, accounts: [...shared, ...own] };
+}
+
 // Онлайн-ведение (FT-530): у онлайн-клиента в обзоре срок вместо пакета
 function onlineOverview(params, base) {
   const member = CLIENTS.find(x => x.row === Number(params.clientRow) && x.splitOf);
@@ -504,6 +533,7 @@ function onlineOverview(params, base) {
       splitPersonal:member.splitPersonal, splitBooking: booking || null, nextTrainingDate: booking?.startsAt || null, nextTogether: booking?.clientRow === member.splitOf };
   }
   const c = CLIENTS.find((x) => x.row === Number(params.clientRow));
+  if (c && c.hasSplitHistory) return { ...base, row: c.row, name: c.name, hasSplitHistory: true };
   if (!c || !c.online) return base;
   return {
     ...base, row: c.row, name: c.name, balance: c.balance, price: c.price,
@@ -1969,6 +1999,33 @@ const MOCK = {
       total: { cancelClient: 3, cancelTrainer: 1, cancelLate: 2, cancelCharged: 1, moveClient: 4, moveTrainer: 1 },
     },
   }),
+
+  'trainer.split.preview': ({ pair }) => demoSplitPreview(Number(pair)),
+  'trainer.split.close': ({ pair }) => {
+    const id = Number(pair);
+    if (!DEMO_SPLIT_ARCHIVE.has(id)) {
+      const now = demoSplitPreview(id);
+      if (now.active || now.booking) throw new Error('У пары есть запись. Проведите занятие или отмените её.');
+      DEMO_SPLIT_ARCHIVE.set(id, { ...demoSplitHistory(id), closedAt: new Date().toISOString(), accounts: now.accounts });
+      CLIENTS.filter((c) => c.splitOf === id).forEach((c) => {
+        Object.keys(c).filter((k) => k.startsWith('split')).forEach((k) => { delete c[k]; });
+        c.hasSplitHistory = true;
+      });
+      CLIENTS.splice(CLIENTS.findIndex((c) => c.row === id), 1);
+    }
+    return DEMO_SPLIT_ARCHIVE.get(id);
+  },
+  'trainer.split.archive': ({ pair } = {}) => (pair
+    ? DEMO_SPLIT_ARCHIVE.get(Number(pair)) || demoSplitHistory(Number(pair))
+    : { items: [...DEMO_SPLIT_ARCHIVE.values()].map(({ accounts, sessions, ...a }) => a) }),
+  'split.results': ({ clientRow } = {}) => {
+    const all = [...DEMO_SPLIT_ARCHIVE.values()].filter((a) => a.members.some((m) => m.row === Number(clientRow)));
+    return { sessions: all.flatMap((a) => {
+      const me = a.members.find((m) => m.row === Number(clientRow)).name;
+      return a.sessions.map((s) => ({ ...s, exercises: s.exercises.filter((e) => e.who === me).map(({ who, ...e }) => e) }))
+        .filter((s) => s.exercises.length);
+    }) };
+  },
 
   'trainer.split.create': ({ members }) => {
     if (members?.length !== 2) throw new Error('В сплите ровно два участника.');

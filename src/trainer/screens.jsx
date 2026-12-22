@@ -14,6 +14,7 @@ import { haptic } from '../telegram.js';
 import { usePendingDelete } from '../pendingDelete.jsx';
 import { useBackGesture, usePullRefresh, captureScreen } from '../gestures.jsx';
 import { IconUsers, IconUserPlus, IconSearch, IconDeparted, IconLog, IconSheet, IconRefresh, IconKey, IconAlert, IconCheck, IconChevron, IconSliders, IconExit, IconLink, IconPlus } from '../icons.jsx';
+import { SplitArchives } from './SplitClose.jsx';
 import PushSetting from '../PushSetting.jsx';
 import PrivacyLink from '../PrivacyLink.jsx';
 import RestSignalSetting from '../RestSignalSetting.jsx';
@@ -227,7 +228,10 @@ export function Clients({ onOpenClient, onRefresh, refreshRevision, adding = nul
         <Chips items={filters} value={tile ? '' : filter} onChange={(v) => { setTodo(null); setFilter(v); }} />
 
         {filter === 'splits' && !tile && (
-          <AddSplit clients={clients} onCreated={(client) => { setPendingRow(client.row); reload(); }} />
+          <>
+            <AddSplit clients={clients} onCreated={(client) => { setPendingRow(client.row); reload(); }} />
+            <SplitArchives clients={clients} onOpenClient={onOpenClient} />
+          </>
         )}
 
         {/* Пустой список — под свой случай, с действием (аудит 24.10.2026):

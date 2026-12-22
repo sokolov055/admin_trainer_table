@@ -27,6 +27,7 @@ const output = await build({
       bundle.onResolve({ filter: /useData\.js$/ }, () => ({ path: 'data', namespace: 'th-test' }));
       bundle.onResolve({ filter: /[\\/]api\.js$/ }, () => ({ path: 'api', namespace: 'th-test' }));
       bundle.onResolve({ filter: /telegram\.js$/ }, () => ({ path: 'telegram', namespace: 'th-test' }));
+      bundle.onResolve({ filter: /SplitClose\.jsx$/ }, () => ({ path: 'split-close', namespace: 'th-test' }));
 
       // Стили сюда приезжают за компанию с соседними экранами из того же
       // файла: обзор их не подключает, но живёт с ними под одной крышей.
@@ -34,6 +35,7 @@ const output = await build({
 
       bundle.onLoad({ filter: /.*/, namespace: 'th-test' }, (args) => {
         if (args.path === 'styles') return { contents: '' };
+        if (args.path === 'split-close') return { contents: 'export const SplitArchives=()=>null;' };
         if (args.path === 'data') return {
           contents: `export const useData = (action, params) => globalThis.__th.useData(action, params);`,
         };
