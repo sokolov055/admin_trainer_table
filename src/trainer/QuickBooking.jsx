@@ -35,7 +35,7 @@ export function BookingPeople({ clients, row, onChange, disabled, arrival = fals
 export function ArrivalInfo({ solo, booked = true }) {
   return <p className="split-info" aria-live="polite" key={solo?.row || 'pair'}>
     {solo ? <IconUser size={18} /> : <IconUsers size={18} />}
-    <span>{solo ? solo.name : 'Вместе'}{booked && (solo ? ' · личная цена, общий счёт' : ' · одна запись')}</span>
+    <span>{solo ? solo.name : 'Вместе'}{booked && (solo ? (solo.splitPersonal ? ' · личная цена, свой счёт' : ' · личная цена, общий счёт') : ' · одна запись')}</span>
   </p>;
 }
 
@@ -180,7 +180,7 @@ export function SplitArrival({ clientRow, block, onStart, onClose }) {
         await apiMutate('trainer.schedule.save', { id: booking.id, arrivalFrom: booking.clientRow,
           clientRow: row, startsAt: booking.startsAt, minutes: Math.round((Date.parse(booking.endsAt) - Date.parse(booking.startsAt)) / 60000) });
       }
-      onStart(solo?.name);
+      onStart(solo?.name, booking?.id);
     } catch (err) {
       setFailure(err.message || 'Не удалось отметить явку. Обновите расписание.');
       setBusy(false);
@@ -194,7 +194,7 @@ export function SplitArrival({ clientRow, block, onStart, onClose }) {
           <p className="split-info"><IconClock size={18} />{booking ? bookingTime(new Date(booking.startsAt), new Date(booking.endsAt)) : 'Без записи · только журнал'}</p>
           <BookingPeople clients={[{ row: split.pairRow, pairHidden: true }, ...members.map(m => ({ ...m, splitOf: split.pairRow }))]}
             row={row} onChange={setChoice} arrival hideTitle disabled={busy} />
-          <ArrivalInfo solo={solo} booked={!!booking} />
+          <ArrivalInfo solo={solo && {...solo, splitPersonal:data?.splitPersonal}} booked={!!booking} />
         </>}
         {failure && <Note tone="critical">{failure}</Note>}
         <button className="button button--primary button--block" disabled={busy} onClick={start}><IconPlay size={18} />Начать тренировку</button>

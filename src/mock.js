@@ -501,7 +501,7 @@ function onlineOverview(params, base) {
     const members = CLIENTS.filter(c => c.splitOf === member.splitOf).map(({row,name}) => ({row,name}));
     const booking = [...DEMO_SCHEDULE_CHANGES.values()].filter(e => e && [member.row,member.splitOf].includes(e.clientRow) && Date.parse(e.endsAt)>Date.now()).sort((a,b)=>a.startsAt.localeCompare(b.startsAt))[0];
     return { ...base, row: member.row, name: member.name, split: { members, pairRow: member.splitOf, pairName: member.splitName },
-      splitBooking: booking || null, nextTrainingDate: booking?.startsAt || null, nextTogether: booking?.clientRow === member.splitOf };
+      splitPersonal:member.splitPersonal, splitBooking: booking || null, nextTrainingDate: booking?.startsAt || null, nextTogether: booking?.clientRow === member.splitOf };
   }
   const c = CLIENTS.find((x) => x.row === Number(params.clientRow));
   if (!c || !c.online) return base;
@@ -1971,6 +1971,7 @@ const MOCK = {
   }),
 
   'trainer.split.create': ({ members }) => {
+    if (members?.length !== 2) throw new Error('В сплите ровно два участника.');
     const cards = members.map(m => {
       const row = m.row || MOCK['trainer.client.create'](m).row;
       return CLIENTS.find(c => c.row === row);
@@ -1982,7 +1983,36 @@ const MOCK = {
       splitBalance: 0, splitPayerName: cards[0].name, splitPayerRow: cards[0].row }));
     return { row: cards[0].row, pair };
   },
-  'trainer.split.save': (params) => ({ row: params.clientRow, name: '', members: params.members || [] }),
+  'trainer.split.quote': ({eventId}) => {
+    const event = DEMO_SCHEDULE_CHANGES.get(eventId);
+    if (!event) return null;
+    const solo = CLIENTS.find(c => c.row===event.clientRow && c.splitOf);
+    const cards = CLIENTS.filter(c => c.splitOf===(solo?.splitOf || event.clientRow));
+    const rates = cards[0]?.splitRates;
+    if (!rates) return null;
+    const payer = CLIENTS.find(c => c.row===rates.payer);
+    const rows = payer ? [payer] : solo ? [solo] : cards;
+    return {lines:rows.map(c => ({name:c.name, balance:c.balance, fee:solo ? solo.price : payer ? rates.total : c.splitUnitPrice})),
+      revision:rates.revision, row:event.clientRow, endsAt:event.endsAt, pairPrice:solo && payer ? rates.total : null};
+  },
+  'trainer.split.rates': ({ firstRow, secondRow, firstPrice, secondPrice, total, firstShare, payerRow, revision }) => {
+    const cards = [firstRow,secondRow].map(row => CLIENTS.find(c => c.row === row));
+    const pair = cards[0].splitOf;
+    const payer = CLIENTS.find(c => c.row === payerRow);
+    const account = !payer ? null : cards.includes(payer) ? pair : payerRow;
+    cards.forEach((c,i) => Object.assign(c, {
+      price: i ? secondPrice : firstPrice, splitPosition: i, splitPersonal: !payer,
+      splitRates: { revision:revision+1, total, first_share:firstShare, account, payer:payerRow },
+      splitUnitPrice: payer ? total : i ? total-firstShare : firstShare,
+      splitPayerName: payer?.name || c.name, splitPayerRow: payerRow ?? c.row,
+      splitPayer: !payer || payer === c, splitPayerExternal: !!payer && !cards.includes(payer),
+    }));
+    return { revision:revision+1 };
+  },
+  'trainer.split.save': (params) => {
+    if (params.members?.length && params.members.length !== 2) throw new Error('В сплите ровно два участника.');
+    return { row: params.clientRow, name: '', members: params.members || [] };
+  },
 
   'food.search': (params) => {
     const all = [
@@ -3047,7 +3077,8 @@ const MOCK = {
   }),
 
   'payment.list': (params) => ({
-    billingClientRow: CLIENTS.find((c) => c.row === Number(params.clientRow))?.splitOf || Number(params.clientRow),
+    billingClientRow: ((c) => c?.splitRates ? c.splitRates.account ?? c.row : c?.splitOf || Number(params.clientRow))(
+      CLIENTS.find(c => c.row === Number(params.clientRow))),
     billingBalance: CLIENTS.find((c) => c.row === Number(params.clientRow))?.balance || 0,
     pastTrainingCandidates: [],
     payments: [

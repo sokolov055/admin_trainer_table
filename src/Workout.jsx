@@ -14,7 +14,7 @@ import { clock, closeSets, serverTick, fromPlan, newExercise, reopenSession, sum
 import { SKIP_OPTIONS, skipText, canSkip, skipExercise, unskipExercise, postponeExercise, skippedList, sessionMinutes, COUNT_MIN_MINUTES } from './workout-skip.js';
 import { IconCheck, IconClose, IconLinkPair, IconSliders, IconPlus, IconDelta, IconChevron, IconMore, IconRefresh, IconPlay, IconSearch, IconTrash } from './icons.jsx';
 import { useBackGesture, useTabLock, reducedMotion } from './gestures.jsx';
-import { BackButton, Sheet } from './ui.jsx';
+import { BackButton, Sheet, Segmented, formatMoney } from './ui.jsx';
 import { ExerciseThumb } from './client/PlanCard.jsx';
 import MuscleEdit from './muscles/MuscleEdit.jsx';
 import { shownSetOf, viewSet, stripOf, stepValue, shownRoundOf, viewRound, roundsOf } from './workout-strip.js';
@@ -185,6 +185,24 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
   const storageFailed = useRef(false);
   const [conflict, setConflict] = useState(null);
   const [confirm, setConfirm] = useState('');
+  const [quote, setQuote] = useState(null);
+  const [pairPrice, setPairPrice] = useState(false);
+  const eventId = record?.session?.splitEventId;
+  useEffect(() => {
+    let active = true;
+    setQuote(null);
+    setPairPrice(false);
+    if (confirm==='complete' && clientRow && !clientView && eventId) {
+      setQuote({loading:true});
+      apiPublic('trainer.split.quote',{clientRow,eventId}).then(q => {
+        if (active) setQuote(q);
+      }).catch(error => {
+        console.warn('Тариф сплита', error);
+        if (active) setQuote({error:true});
+      });
+    }
+    return () => { active=false; };
+  },[confirm,clientRow,clientView,eventId]);
   // Меню ⋯ в шапке: «Выбрать упражнения», «Отменить занятие» (QA 20.10.2026)
   const [moreOpen, setMoreOpen] = useState(false);
   // Закрывается той же анимацией, что открывается, и по Escape (аудит
@@ -382,7 +400,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
   // Подходы к силовой с часов («Обзор», client/WatchSuggest.jsx): начало —
   // по часам, чтобы сервер совместил занятие с их тренировкой
   // deload — лёгкая неделя программы (plan-weeks.js): сервер не берёт её веса в «было»
-  const planned = l => ({ ...fromPlan(l.block, l.month, l.members || []), ...(l.together ? { together:true } : {}), ...(l.startedAt ? { startedAt: l.startedAt } : {}), ...(l.deload ? { deload: true } : {}) });
+  const planned = l => ({ ...fromPlan(l.block, l.month, l.members || []), ...(l.splitEventId ? {splitEventId:l.splitEventId} : {}), ...(l.together ? { together:true } : {}), ...(l.startedAt ? { startedAt: l.startedAt } : {}), ...(l.deload ? { deload: true } : {}) });
 
   useEffect(() => {
     mounted.current = true;
@@ -1348,7 +1366,9 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
     }
     // finishedAt — когда завершили на самом деле: без сети занятие дойдёт
     // до сервера позже, и время отправки его бы сдвинуло (FT-566)
-    change(v => ({ ...v, status: kind === 'complete' ? 'completed' : 'cancelled', restUntil: 0, finishedAt: new Date().toISOString(), exercises: closeSets(v.exercises) }));
+    change(v => ({ ...v, ...(kind==='complete' && pairPrice && quote?.pairPrice ? {
+      pairPriceChoice:{revision:quote.revision,row:quote.row,endsAt:quote.endsAt}
+    } : {}), status: kind === 'complete' ? 'completed' : 'cancelled', restUntil: 0, finishedAt: new Date().toISOString(), exercises: closeSets(v.exercises) }));
     setConfirm('');
     save();
   };
@@ -2641,9 +2661,20 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
         </div>
         {editable && confirm && <div className="workout__confirm" role="alertdialog" aria-label={confirm === 'complete' ? 'Завершить тренировку' : 'Отменить занятие'}>
           <p>{confirmText}</p>
+          {quote?.loading && <p>Проверяем цену…</p>}
+          {quote?.error && <p>Цена недоступна. Повторите позже или завершите по тарифу записи.</p>}
+          {quote?.pairPrice && <Segmented label="Как списать занятие?" value={pairPrice} onChange={setPairPrice}
+            items={[{value:false,label:'Личный тариф'},{value:true,label:'Цена пары'}]} />}
+          {quote?.lines?.map((line,i) => {
+            const fee = line.gift ? 0 : pairPrice ? quote.pairPrice : line.fee;
+            return <div className="workout__bill" key={i}>
+              <strong>{line.name}</strong><b>{line.gift?'Подарок · −1':'−'+formatMoney(fee)}</b>
+              <small>Остаток {formatMoney(line.balance)} → {formatMoney(line.balance-fee)}</small>
+            </div>;
+          })}
           <div className="workout__confirm-actions">
             {/* Отмена меняет черновик сразу; save отправит её после текущего запроса. */}
-            <button type="button" className={'button ' + (confirm === 'complete' ? 'button--primary' : 'button--critical')} disabled={!!conflict || (confirm === 'complete' && (busy || !stats.done))} onClick={() => finishAs(confirm)}>{confirm === 'complete' ? 'Завершить' : 'Отменить занятие'}</button>
+            <button type="button" className={'button ' + (confirm === 'complete' ? 'button--primary' : 'button--critical')} disabled={!!conflict || (confirm === 'complete' && (busy || quote?.loading || !stats.done))} onClick={() => finishAs(confirm)}>{confirm === 'complete' ? 'Завершить' : 'Отменить занятие'}</button>
             {/* «Отменить / Продолжить» читалось двояко — что отменить? (аудит 24.10.2026) */}
             <button type="button" className="button button--ghost" onClick={() => setConfirm('')}>{confirm === 'complete' ? (stats.pending ? 'Продолжить' : 'Ещё не всё') : 'Не отменять'}</button>
           </div>
@@ -2830,7 +2861,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
       </fieldset>
       {/* Главная кнопка после завершения — уйти к программе: занятие закончено,
           «Продолжить» — на случай ошибки, а не следующий шаг (QA 20.10.2026) */}
-      {!editable && <div className="workout__finish"><h3>{labels[s.status]}</h3><p>{setsWord(stats.done)} · {Math.round(stats.volume).toLocaleString('ru-RU')} кг рабочего объёма</p>{skippedList(s.exercises).length > 0 && <p className="small workout__finish-skip">Пропущено: {skippedList(s.exercises).join(', ')}</p>}{s.status === 'completed' && sessionMinutes(s) < COUNT_MIN_MINUTES && <p className="small muted">Занятие короче {COUNT_MIN_MINUTES} минут — в серию и награды не войдёт.</p>}<p className="small muted">Оплаты и учёт занятий по календарю не изменены.</p><button className="button button--primary" disabled={busy} onClick={async () => { if ((record.dirty || record.pending) && !(await park(state.current))) return; store(null); list().catch(e => setMessage(e.message)); }}>{backLabel}</button><button className="button" disabled={busy || !!conflict} onClick={() => change(s => ({ ...s, status: 'paused' }))}>Исправить результат</button><button className="button" disabled={busy || !!conflict} onClick={resume}>Продолжить тренировку</button>{/* Итог тренеру одной кнопкой (FT-808, этап 2) */}{asClient && s.status === 'completed' && <SendToTrainer sessionId={s.id} />}{/* Игры — после тренировки, не на отдыхе (владелец, 11.11.2026) */}{asClient && openGames && s.status === 'completed' && <button className="button" onClick={openGames}>Игры</button>}</div>}
+      {!editable && <div className="workout__finish"><h3>{labels[s.status]}</h3><p>{setsWord(stats.done)} · {Math.round(stats.volume).toLocaleString('ru-RU')} кг рабочего объёма</p>{skippedList(s.exercises).length > 0 && <p className="small workout__finish-skip">Пропущено: {skippedList(s.exercises).join(', ')}</p>}{s.status === 'completed' && sessionMinutes(s) < COUNT_MIN_MINUTES && <p className="small muted">Занятие короче {COUNT_MIN_MINUTES} минут — в серию и награды не войдёт.</p>}<p className="small muted">{s.splitEventId ? 'Расчёт по записи в расписании.' : 'Оплаты и учёт занятий по календарю не изменены.'}</p><button className="button button--primary" disabled={busy} onClick={async () => { if ((record.dirty || record.pending) && !(await park(state.current))) return; store(null); list().catch(e => setMessage(e.message)); }}>{backLabel}</button><button className="button" disabled={busy || !!conflict} onClick={() => change(s => ({ ...s, status: 'paused' }))}>Исправить результат</button><button className="button" disabled={busy || !!conflict} onClick={resume}>Продолжить тренировку</button>{/* Итог тренеру одной кнопкой (FT-808, этап 2) */}{asClient && s.status === 'completed' && <SendToTrainer sessionId={s.id} />}{/* Игры — после тренировки, не на отдыхе (владелец, 11.11.2026) */}{asClient && openGames && s.status === 'completed' && <button className="button" onClick={openGames}>Игры</button>}</div>}
       {/* Пропустить или отложить упражнение (20.11.2026, макет
           progress-skip-chat-2026-11-19): «Позже» — в конец списка; пропуск —
           с причиной по желанию одним касанием */}

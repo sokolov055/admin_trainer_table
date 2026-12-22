@@ -1427,3 +1427,7 @@ button.wk-skip-opt:active { transform: scale(.985); }
 .workout__finish > h3 { font-size: 20px; }
 .workout__finish > .button { flex: 1 1 140px; margin: 0; }
 .workout__finish > .button--primary { flex-basis: 100%; margin-top: var(--space-2); }
+
+.workout__bill { margin: var(--space-3) 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); flex-wrap: wrap; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.workout__bill b { margin-left: auto; }
+.workout__bill small { flex-basis: 100%; color: var(--text-secondary); text-align: right; }

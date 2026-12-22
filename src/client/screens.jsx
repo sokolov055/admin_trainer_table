@@ -525,9 +525,9 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
     if (target.sessionId) { openWorkout({ sessionId: target.sessionId }); return; }
     const live = sessions.find((x) => x.status === 'active' || x.status === 'paused');
     if (live) { openWorkout({ sessionId: live.id }); return; }
-    if (!target.blockId) { openWorkout({ block: FREE_BLOCK, month: '', members: target.solo ? [target.solo] : data.members || [] }); return; }
+    if (!target.blockId) { openWorkout({ block: FREE_BLOCK, month: '', splitEventId: target.splitEventId, members: target.solo ? [target.solo] : data.members || [] }); return; }
     const block = [...(data.blocks || []), ...(data.programBlocks || [])].find((b) => b.id === target.blockId);
-    if (block) startBlock(block, target.solo);
+    if (block) startBlock(block, target.solo, target.splitEventId);
   }, [loading, error, data, workout, clientRow, journalReady]);
 
   // Выход из журнала — перечитать и программу: тренер мог переименовать
@@ -631,12 +631,12 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
   const freeWorkout = () => openWorkout({ block: FREE_BLOCK, month: '' });
   // «Было» — с учётом занятий, ещё не дошедших до сервера (FT-566): без
   // связи вторая подряд тренировка подсказывала бы вес двухнедельной давности
-  const startBlock = async (block, solo) => {
+  const startBlock = async (block, solo, splitEventId) => {
     const local = familyRow ? [] : await localWorkouts(clientRow).catch(() => []);
     // Лёгкая тренировка программы — занятие с пометкой: «было» для обычных
     // берётся не с неё (сервер, exercise-history.js). Долг прошлого месяца —
     // занятие его программы (block.month)
-    openWorkout({ block: withLocalWeights(block, local), month: block.month || data.month, members: typeof solo === 'string' ? [solo] : data.members || [], ...(block.load === 'light' ? { deload: true } : {}) });
+    openWorkout({ block: withLocalWeights(block, local), month: block.month || data.month, splitEventId, members: typeof solo === 'string' ? [solo] : data.members || [], ...(block.load === 'light' ? { deload: true } : {}) });
   };
   // Нет связи — честно: что на экране и от какого числа
   const savedAt = journalOffline ? apiStoredAt('client.plan', params) : 0;
@@ -957,7 +957,7 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
       {splitStart && <SplitStart launch={splitStart} plan={data} onClose={() => setSplitStart(null)}
         onStart={value => { setSplitStart(null); openWorkout(value); }} />}
       {arrivalBlock && <Deferred fallback={waiting}><SplitArrival clientRow={clientRow} block={arrivalBlock}
-        onClose={() => setArrivalBlock(null)} onStart={solo => { setArrivalBlock(null); startBlock(arrivalBlock, solo); }} /></Deferred>}
+        onClose={() => setArrivalBlock(null)} onStart={(solo,id) => { setArrivalBlock(null); startBlock(arrivalBlock, solo, id); }} /></Deferred>}
       {/* Журнал тренировок — в боковом меню (решение владельца 28.09.2026:
           один журнал, а не два). Здесь — только незакрытое занятие: это
           первое, что человек должен узнать на этом экране. */}

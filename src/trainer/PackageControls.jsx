@@ -10,8 +10,8 @@ export function PaymentAvatar({ name }) {
 }
 
 export function PackageBalance({ client, balance, free, shared }) {
-  const payer = client.splitPayerName || client.payer || client.name;
-  const left = client.splitOf ? (client.splitPayerExternal ? null : client.splitTrainingsLeft)
+  const payer = client.splitPersonal ? client.name : client.splitPayerName || client.payer || client.name;
+  const left = client.splitRates ? Math.floor(balance / client.splitUnitPrice) : client.splitOf ? (client.splitPayerExternal ? null : client.splitTrainingsLeft)
     : client.price > 0 ? Math.floor(balance / client.price) : null;
   return (
     <div className={'lead pkg-balance' + (balance < 0 ? ' lead--critical' : balance > 0 ? ' lead--good' : '')}>
@@ -19,8 +19,8 @@ export function PackageBalance({ client, balance, free, shared }) {
         <span><IconWallet size={18} />Баланс</span><b>{shared ? 'Общий' : 'Личный'}</b>
       </div>
       <div className="lead__value">{formatMoney(balance)}</div>
-      <div className="pkg-owner"><PaymentAvatar name={payer} /><strong>{(client.payer || client.splitPayerExternal) && 'Платит · '}{payer}</strong></div>
-      {client.splitPayerExternal && <div className="lead__hint">Баланс плательщика · {formatMoney(client.splitBalance)}</div>}
+      <div className="pkg-owner"><PaymentAvatar name={payer} /><strong>{(!client.splitOf && client.payer || client.splitPayerExternal) && 'Платит · '}{payer}</strong></div>
+      {!client.splitRates && client.splitPayerExternal && <div className="lead__hint">Баланс плательщика · {formatMoney(client.splitBalance)}</div>}
       {(left > 0 || free > 0) && <div className="pkg-line lead__hint">
         {left > 0 && <span>Осталось занятий · {left}</span>}
         {free > 0 && <span>Бесплатно · {free}</span>}

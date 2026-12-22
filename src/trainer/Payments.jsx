@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { apiMutate } from '../api.js';
 import { useData } from '../useData.js';
@@ -7,6 +7,7 @@ import {
   formatMoney, formatDate, plural,
 } from '../ui.jsx';
 import { IconMoney, IconClose, IconGift, IconWallet, IconSliders, IconChevron } from '../icons.jsx';
+import { SplitRates, shortName } from './SplitRates.jsx';
 import { PackageBalance, PaymentAvatar, PackageCounter } from './PackageControls.jsx';
 import { usePendingDelete } from '../pendingDelete.jsx';
 import { onlineDaysLeft, onlineDay, addOnlineMonths } from '../online.js';
@@ -27,11 +28,24 @@ import { onlineDaysLeft, onlineDay, addOnlineMonths } from '../online.js';
  *   способ однажды не заметить расхождения.
  */
 export function Payments({ client, clients = [] }) {
+  const [selected, setSelected] = useState(client.row);
+  const pair = client.splitOf ? clients.filter(c => c.splitOf === client.splitOf)
+    .sort((a,b) => a.splitPosition - b.splitPosition) : [];
+  const current = client.splitPersonal ? pair.find(c => c.row === selected) || client : client;
+  return <PaymentForm key={current.row + ':' + (current.splitRates?.revision || 0)}
+    client={current} clients={clients} pair={pair} select={setSelected} />;
+}
+
+function PaymentForm({ client, clients, pair, select }) {
   const [editing, setEditing] = useState(false);
-  const members = client.splitOf ? clients.filter(c => c.splitOf === client.splitOf).map(c => c.name)
+  const [packagePrice, setPackagePrice] = useState(false);
+  const members = client.splitOf ? pair.map(c => c.name)
     : (client.members || []).map(m => typeof m === 'string' ? m : m.name).filter(Boolean);
-  const shared = Boolean(client.splitOf || members.length > 1);
-  const [price, setPrice] = useState(String(client.price || ''));
+  const shared = !client.splitPersonal && Boolean(client.splitOf || members.length > 1);
+  const rates = client.splitRates;
+  const hasPair = pair.length === 2;
+  const showPrices = () => { setPackagePrice(false); setEditing(true); };
+  const [price, setPrice] = useState(String((rates ? client.splitUnitPrice : client.price) || ''));
   const [count, setCount] = useState(String(client.count || '4'));
   const [selectedTrainingIds, setSelectedTrainingIds] = useState([]);
   useEffect(() => { setSelectedTrainingIds([]); }, [client.row]);
@@ -62,7 +76,7 @@ export function Payments({ client, clients = [] }) {
 
   const priceValue = Number(price);
   const amount = priceValue * Number(count);
-  const billingRow = client.splitOf || client.row;
+  const billingRow = rates ? rates.account ?? client.row : client.splitOf || client.row;
   const freshBilling = history.data?.billingClientRow === billingRow;
   const pastTrainings = freshBilling ? (history.data.pastTrainingCandidates || []) : [];
   const selectedIds = selectedTrainingIds.filter((id) => pastTrainings.some((t) => t.id === id));
@@ -72,14 +86,26 @@ export function Payments({ client, clients = [] }) {
   const freeAmount = Number(freeCount);
   const canGive = Number.isSafeInteger(freeAmount) && freeAmount > 0 && freeAmount <= 200 && !busy;
 
+  // При потере ответа повтор той же операции должен вернуть прежнюю квитанцию.
+  const receipts = useRef(new Map());
+  const submit = async (action, params) => {
+    if (!rates) return apiMutate(action, params);
+    const key = JSON.stringify([action, params]);
+    if (!receipts.current.has(key)) receipts.current.set(key, crypto.randomUUID());
+    const result = await apiMutate(action, { ...params, requestId: receipts.current.get(key) });
+    receipts.current.delete(key);
+    return result;
+  };
+
   const pay = async () => {
     setBusy(true);
     setError(null);
     setDone(null);
 
     try {
-      const res = await apiMutate('payment.create', {
+      const res = await submit('payment.create', {
         clientRow: client.row,
+        ...(rates && { splitRevision: rates.revision }),
         price: priceValue,
         count: Number(count),
         trainingEventIds: selectedIds,
@@ -101,8 +127,9 @@ export function Payments({ client, clients = [] }) {
     setError(null);
     setDone(null);
     try {
-      const res = await apiMutate('payment.free.create', {
+      const res = await submit('payment.free.create', {
         clientRow: client.row,
+        ...(rates && { splitRevision: rates.revision }),
         count: freeAmount,
       });
       setConfirmFree(false);
@@ -162,10 +189,16 @@ export function Payments({ client, clients = [] }) {
           <span>{(members.length ? members : [client.name]).map((name, i) => <PaymentAvatar name={name} key={i} />)}</span>
         </div>
         <div className="pkg-tabs" role="group" aria-label="Управление пакетом">
-          <button type="button" aria-pressed={editing} disabled={busy} onClick={() => setEditing(true)}><IconSliders size={18} />Цены</button>
+          <button type="button" aria-pressed={editing} disabled={busy} onClick={showPrices}><IconSliders size={18} />Цены</button>
           <button type="button" aria-pressed={!editing} disabled={busy} onClick={() => setEditing(false)}><IconWallet size={18} />Оплаты</button>
         </div>
-        {editing ? (
+        {!editing && client.splitPersonal && hasPair && <div className="pkg-tabs rates-visits-personal" role="group" aria-label="Чей счёт">
+          {pair.map(c => <button type="button" key={c.row} aria-pressed={client.row===c.row} disabled={busy}
+            aria-label={c.name} title={c.name} onClick={() => select(c.row)}>{shortName(c,pair)}</button>)}
+        </div>}
+        {editing && hasPair && !packagePrice ? (
+          <SplitRates client={client} pair={pair} clients={clients} onSaved={() => setEditing(false)} />
+        ) : editing ? (
           <Panel pad>
             <label className="pay-field">
               <span className="pay-field__label">Цена занятия в этом пакете, ₽</span>
@@ -187,11 +220,11 @@ export function Payments({ client, clients = [] }) {
             <button type="button" aria-pressed={packageKind === 'free'} disabled={busy}
               onClick={() => { setPackageKind('free'); setError(null); }}><IconGift size={20} />Подарок</button>
           </div>
-          {packageKind === 'paid' && (client.splitPayerExternal || client.payer) && (
+          {packageKind === 'paid' && !rates && (client.splitPayerExternal || (!client.splitOf && client.payer)) && (
             <p className="small muted">Зачисление · {client.splitName || client.name}</p>
           )}
           <div className="pkg-line"><strong>Занятия</strong>
-            {packageKind === 'paid' ? <button type="button" className="pkg-price" disabled={busy} onClick={() => setEditing(true)}>
+            {packageKind === 'paid' ? <button type="button" className="pkg-price" disabled={busy} onClick={() => { setPackagePrice(true); setEditing(true); }}>
               {priceValue ? formatMoney(priceValue) + ' / занятие' : 'Указать цену'}<IconChevron size={16} />
             </button> : <span className="small muted">Бесплатно</span>}
           </div>
@@ -260,8 +293,8 @@ export function Payments({ client, clients = [] }) {
           {failed(packageKind === 'free' ? 'free' : 'pay') && <div className="pay-note"><Note tone="critical">Не получилось: {failed(packageKind === 'free' ? 'free' : 'pay').message}</Note></div>}
 
         </Panel>
-        <button className="button button--ghost pkg-link" type="button" disabled={busy} onClick={() => setEditing(true)}>
-          <IconSliders size={18} />Цена занятия<IconChevron size={16} />
+        <button className="button button--ghost pkg-link" type="button" disabled={busy} onClick={showPrices}>
+          <IconSliders size={18} />{hasPair ? 'Цены и плательщик' : 'Цена занятия'}<IconChevron size={16} />
         </button>
         </>}
       </div>

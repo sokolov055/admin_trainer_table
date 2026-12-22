@@ -753,7 +753,7 @@ function EventSheet({ event, clients, chat, onClose, onEdit, onCopy, onRemovePer
         });
       }
       const solo = group?.members.find(c => Number(c.row) === Number(arrived));
-      openWorkout(group ? arrived : session.row, { blockId: session.id, solo: solo?.name });
+      openWorkout(group ? arrived : session.row, { blockId: session.id, solo: solo?.name, splitEventId: group ? event.id : undefined });
     } catch (error) {
       setStartError(error.message || 'Не удалось отметить явку. Обновите расписание.');
       setStarting(false);

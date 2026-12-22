@@ -537,17 +537,11 @@ function AddSplit({ clients, onCreated }) {
             </label>
             {!m.row && <Field label="Имя" value={m.name} disabled={busy}
               placeholder={i === 0 ? 'Соня' : 'Юля'} onChange={name => change(i, { name })} />}
-            {i > 1 && <button type="button" disabled={busy} className="button button--ghost"
-              onClick={() => setMembers(prev => prev.filter((_, index) => index !== i))}>Убрать участника</button>}
           </div>
         ))}
-        {members.length < 4 && (
-          <button type="button" disabled={busy} className="button button--ghost"
-            onClick={() => setMembers(prev => [...prev, { name: '' }])}>Добавить участника</button>
-        )}
         <p className="small muted" style={{ margin: 0 }}>
           У каждого свой вход. Программа и журнал сплита начнутся с нуля. Участники увидят имена и результаты друг друга в общей тренировке.
-          Личные деньги остаются на своих счетах. Оставшиеся бесплатные занятия станут общими. Сначала за всех платит первый участник.
+          Личные деньги остаются на своих счетах. Оставшиеся бесплатные занятия станут общими. Сначала за обоих платит первый участник.
         </p>
         {error && <div className="access-reset__error" role="alert">{error.message || 'Не получилось'}</div>}
         <div className="library__actions">
@@ -629,7 +623,6 @@ function ClientSplit({ client }) {
         {(saved.length === 0 || changed) && (
           <button className="button button--ghost" disabled={busy} onClick={() => setDraft(saved.length ? saved : null)}>Отмена</button>
         )}
-        {draft.length < 4 && <button className="button button--ghost" disabled={busy} onClick={() => setDraft((p) => [...p, ''])}>Ещё участник</button>}
         {saved.length > 0 && <button className="button button--ghost danger" disabled={busy} onClick={() => save([])}>Убрать сплит</button>}
       </div>
       {saved.length > 1 && !changed && <SeparateSplit client={client} members={saved} />}
@@ -700,6 +693,10 @@ function SplitMember({ client }) {
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
 
+  if (client.splitRates) return <div className="client-split">
+    <strong>Сплит · {client.splitName}</strong>
+    <p className="small muted">{client.splitPersonal ? 'Каждый платит за себя' : 'Платит ' + client.splitPayerName} · Настройки в «Оплаты → Цены»</p>
+  </div>;
   const all = (data && data.clients) || [];
   // Сначала участники этой пары, затем остальные клиенты — кто платит за
   // пару как в семье (например, родитель за двоих детей)
@@ -1097,7 +1094,8 @@ function ClientEdit({ client }) {
       <Field label="ФИО" inputMode="text" value={form.name} onChange={(v) => set('name', v)} disabled={busy} />
 
       <div className="field-row">
-        <Field label="Цена за тренировку" inputMode="numeric" value={form.price} onChange={(v) => set('price', v)} disabled={busy} />
+        {client.splitRates ? <span className="small muted">Цена в «Оплаты → Цены»</span> :
+          <Field label="Цена за тренировку" inputMode="numeric" value={form.price} onChange={(v) => set('price', v)} disabled={busy} />}
         <Field label="Размер пакета" inputMode="numeric" value={form.packageCount} onChange={(v) => set('packageCount', v)} disabled={busy} />
       </div>
 
