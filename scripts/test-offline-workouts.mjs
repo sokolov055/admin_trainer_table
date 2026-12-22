@@ -293,3 +293,15 @@ test('связь пропала посреди тренировки: снача�
   assert.notEqual(fake.saved[1].requestId, 'lost-request-0001');
   assert.equal(fake.db.outbox.size, 0);
 });
+
+test('FT-831: фоновая отправка сохраняет предупреждение только для тренера и этой карточки', async () => {
+  start({ ...ME, role:'trainer' });
+  fake.answer = p => ({ session:{ ...p.session, revision:1 }, pairPriceApplied:false });
+  await m.enqueueWorkout(3, record('split-fee'));
+  assert.deepEqual(await m.flushOutbox(), { sent:1, left:0 });
+  assert.equal(m.priceSkipped(3,'split-fee'),true);
+  assert.equal(m.priceSkipped(4,'split-fee'),false);
+  assert.equal(m.priceSkipped(null,'split-fee'),false);
+  m.setOfflineAccount(OTHER);
+  assert.equal(m.priceSkipped(3,'split-fee'),false);
+});

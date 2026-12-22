@@ -65,6 +65,16 @@ function changed() {
 onOfflineAccount(() => changed());
 
 /** Подтверждённые сервером за этот запуск — пометка «Синхронизировано» */
+// Предупреждение тренеру живёт только в этом запуске и не попадает в общий журнал.
+const skippedPrices = new Set();
+export const priceWarning = 'Цена пары не применена. Тренировка сохранена. Проверьте списание в оплатах.';
+export const priceSkipped = (row, id) => !!row && skippedPrices.has(scope(row) + id);
+export function rememberSkippedPrice(row, id) {
+  if (!row || !id) return;
+  skippedPrices.add(scope(row) + id);
+  changed();
+}
+
 const synced = new Set();
 export const justSynced = (id) => synced.has(String(id));
 
@@ -269,6 +279,7 @@ async function send(key, entry) {
       return 'conflict';
     }
 
+    if (result?.pairPriceApplied === false && entry.clientRow) skippedPrices.add(key);
     const saved = result && result.session;
     if (!saved || record.pending.edit === record.edit) {
       await dbDelete('outbox', key);

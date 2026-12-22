@@ -6,7 +6,7 @@ import { SplitTurns, PartnerStatus } from './SplitTurns.jsx';
 import { GamesNav } from './client/GamesHub.jsx';
 import { flushSync, createPortal } from 'react-dom';
 import { apiStale, apiPublic, apiMutate, apiWait } from './api.js';
-import { dropLocalWorkout, enqueueWorkout, journalGet, journalList, peekLocalWorkout, settleClosed } from './workout-outbox.js';
+import { priceSkipped, priceWarning, rememberSkippedPrice, dropLocalWorkout, enqueueWorkout, journalGet, journalList, peekLocalWorkout, settleClosed } from './workout-outbox.js';
 import { localWrites } from './offline-writes.js';
 import { storageKey } from './workout-draft.js';
 import { haptic } from './telegram.js';
@@ -170,6 +170,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
   // после сбоя автосохранение ждёт следующей правки; плашка при этом стоит,
   // пока не сохранится, не нажмут «Повторить» или крестик
   const [message, setMessageState] = useState(null);
+  const [dismissedPrice, dismissPrice] = useState(null);
   const [held, setHeld] = useState(false);
   const [networkRetry, setNetworkRetry] = useState(false);
   const setMessage = (text, retry = true, network = false) => {
@@ -542,6 +543,7 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
       const quiet = r.pending.revision > 0 && r.pending.session.status === 'active'
         && r.pending.session.title === r.pending.baseTitle;
       const result = await apiMutate('workout.save', { ...params, ...r.pending }, { quiet });
+      if (!asClient && result.pairPriceApplied === false) rememberSkippedPrice(clientRow, r.session.id);
       if (result.conflict || result.activeConflict) {
         conflictRef.current = result;
         if (mounted.current) setConflict(result);
@@ -2587,7 +2589,8 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
   // (workout.css). Теперь шапка занятия на странице всегда первая.
   // «Повторить» — только у ошибок связи и сохранения
   const retry = () => { setMessage(''); if (record?.dirty) save(); else list().catch(e => setMessage(e.message)); };
-  const alerts = (storageError || message || conflict) && (dom ? (node) => createPortal(node, document.body) : (node) => node)(
+  const warnPrice = !asClient && s?.status === 'completed' && dismissedPrice !== s.id && priceSkipped(clientRow, s.id);
+  const alerts = (storageError || message || conflict || warnPrice) && (dom ? (node) => createPortal(node, document.body) : (node) => node)(
     // Всегда на виду — подводить к ним экран незачем (data-reveal="off"), а
     // их высоту reveal.js учитывает, как у панелей внизу (data-reveal-bottom)
     <div className="workout__alerts" data-reveal="off" data-reveal-bottom="">
@@ -2598,6 +2601,10 @@ export default function WorkoutJournal({ clientRow, clientView = false, launch, 
           <button className="button" onClick={exportDraft}>Скачать мой черновик</button>
           <button className="button" onClick={useRemote}>Открыть актуальное занятие</button>
         </div>
+      </div>}
+      {warnPrice && <div role="alert" className="workout__alert">
+        <p>{priceWarning}</p>
+        <button type="button" className="icon-button workout__alert-close" aria-label="Скрыть сообщение" onClick={() => dismissPrice(s.id)}><IconClose size={18} /></button>
       </div>}
       {storageError && <div role="alert" className="workout__alert"><p>Устройство не сохранило черновик. Не закрывайте экран до сохранения в облаке.</p></div>}
       {message && <div role="alert" className="workout__alert">

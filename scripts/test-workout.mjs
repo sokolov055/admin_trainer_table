@@ -1866,3 +1866,40 @@ test('FT-831: одиночная явка оставляет личные под
   assert.deepEqual(newExercise(solo).sets.map(s => s.who), ['Вадим']);
   assert.equal(fromPlan(block, '', ['Вера','Вадим']).exercises[0].sets.length, 4);
 });
+
+test('FT-831: тренер видит отказ от цены пары без предложения повторить сохранение', async () => {
+  const api = globalThis.__workoutApi;
+  try {
+    for (const applied of [false, undefined]) {
+      data.clear();
+      if (tree) tree.unmount();
+      let completed = 0;
+      globalThis.__workoutApi = async (action, params) => {
+        if (action === 'trainer.split.quote') return { pairPrice:2400, revision:1, row:3, endsAt:'2026-12-22T12:00:00Z', lines:[] };
+        const result = await api(action, params);
+        if (action === 'workout.save' && params.session.status === 'completed') {
+          completed++;
+          return { ...result, pairPriceApplied:applied };
+        }
+        return result;
+      };
+      await act(async () => {
+        tree = renderer.create(React.createElement(Workout, { clientRow:3, launch:{block, splitEventId:'booking'}, onClose() {} }));
+        await delay();
+      });
+      await click('Норм');
+      await click('Завершить');
+      await click('Завершить');
+      await saveNow();
+      assert.equal(completed,1);
+      assert.ok(button('Исправить результат'));
+      assert.equal(!!button('Повторить'),false);
+      const warning = () => tree.root.findAll(n => n.props.role === 'alert' && text(n).includes('Цена пары не применена'));
+      assert.equal(warning().length,applied === false ? 1 : 0);
+      if (applied === false) {
+        await click('Скрыть сообщение');
+        assert.equal(warning().length,0);
+      }
+    }
+  } finally { globalThis.__workoutApi = api; }
+});

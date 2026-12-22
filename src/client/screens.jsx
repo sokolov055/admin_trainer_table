@@ -8,7 +8,7 @@ import { apiBatch, apiMutate, apiPublic, apiStoredAt } from '../api.js';
 import { dateKey, nextMonday, programSize, addDays, isOnce } from '../program-timeline.js';
 import { addedToWeek, freeDay, firstOpenDay, reorderedWeek, weekItems } from '../week-edits.js';
 import { planExerciseForSave } from '../plan-payload.js';
-import { journalList, onOutboxChange, justSynced, localWorkouts, withLocalWeights } from '../workout-outbox.js';
+import { priceSkipped, priceWarning, journalList, onOutboxChange, justSynced, localWorkouts, withLocalWeights } from '../workout-outbox.js';
 import { isOffline, localWrites, onWritesChange, queueWrite, withLocalMeasures } from '../offline-writes.js';
 import { LineChart } from '../charts.jsx';
 import Steps from './Steps.jsx';
@@ -1229,7 +1229,7 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
             done={s.done}
             planned={source ? planSets(source.exercises) : 0}
             volume={volume ? kg(volume) : ''}
-            sync={<SyncMark session={s} />}
+            sync={<SyncMark session={s} trainerRow={!clientView && !familyRow ? clientRow : null} />}
             onOpen={familyRow ? null : () => openWorkout({ sessionId: s.id })}
           />
         );
@@ -1680,7 +1680,8 @@ function PlanBlockSwipe({ enabled, block, index, done, onDelete, children }) {
  * Где занятие (FT-566): ещё только на телефоне, не принято сервером или
  * только что ушло. Обычное занятие с сервера — без пометки.
  */
-function SyncMark({ session: s }) {
+function SyncMark({ session: s, trainerRow }) {
+  if (priceSkipped(trainerRow, s.id)) return <span className="plan__sync plan__sync--problem">{priceWarning}</span>;
   if (s.local === 'conflict') return <span className="plan__sync plan__sync--problem">Не отправлено: тренировку изменили на другом устройстве. Откройте, чтобы выбрать версию.</span>;
   if (s.local === 'error') return <span className="plan__sync plan__sync--problem">Не отправлено: {s.localError || 'сервер не принял тренировку'}. Откройте, чтобы исправить.</span>;
   if (s.local) return <span className="plan__sync">Сохранено на телефоне · отправится, когда появится связь</span>;
