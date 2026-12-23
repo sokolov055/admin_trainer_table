@@ -2331,6 +2331,24 @@ const MOCK = {
 
     return { sheetName: 'Показатели', date, values, replaced: !!existing };
   },
+  'measure.move': (params) => {
+    const from = String(params.from || '').slice(0, 10);
+    const to = String(params.to || '').slice(0, 10);
+    const existing = MEASURE_ROWS.find((r) => String(r.date).slice(0, 10) === from);
+    if (!existing) throw new Error('Замера за эту дату нет.');
+    if (from !== to && MEASURE_ROWS.some((r) => String(r.date).slice(0, 10) === to)) {
+      throw new Error('На эту дату замер уже есть.');
+    }
+    existing.date = to;
+    return { moved: from !== to, date: to };
+  },
+  'measure.delete': (params) => {
+    const date = String(params.date || '').slice(0, 10);
+    const index = MEASURE_ROWS.findIndex((r) => String(r.date).slice(0, 10) === date);
+    if (index < 0) throw new Error('Замера за эту дату нет.');
+    MEASURE_ROWS.splice(index, 1);
+    return { deleted: true, date, count: 1 };
+  },
 
   // Видимость месяцев живёт здесь же: демо должно показывать оба состояния
   // кнопки, иначе проверить её нечем.
