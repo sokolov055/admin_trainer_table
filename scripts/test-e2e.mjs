@@ -7,6 +7,47 @@ import { join, extname } from 'node:path';
 import { chromium } from 'playwright';
 import { fromPlan } from '../src/workout-model.js';
 
+test('замер удаляется после явного подтверждения на 320/390 px в обеих темах', { timeout: 180000 }, async () => {
+  for (const width of [320, 390]) for (const colorScheme of ['light', 'dark']) {
+    const context = await browser.newContext({
+      viewport: { width, height: 844 }, locale: 'ru-RU', colorScheme,
+      reducedMotion: 'reduce', hasTouch: true, isMobile: true,
+    });
+    try {
+      const phone = await context.newPage();
+      const errors = [];
+      phone.on('pageerror', error => errors.push(String(error)));
+      await phone.addInitScript(scheme => {
+        localStorage.setItem('auth_token_v1', 'demo-session');
+        localStorage.setItem('app_theme_v1', scheme);
+      }, colorScheme);
+      await phone.goto(origin + '/?mockRole=client');
+      await phone.getByRole('button', { name: 'Прогресс', exact: true }).click();
+      await phone.getByRole('button', { name: /Все замеры/ }).click();
+
+      const dates = phone.locator('.progress__pane.is-active table button.link-button');
+      const beforeDelete = await dates.count();
+      assert.ok(beforeDelete > 0);
+      const deletedDate = (await dates.first().innerText()).trim();
+      await dates.first().click();
+
+      const sheet = phone.getByRole('dialog', { name: `Замер за ${deletedDate}` });
+      await sheet.getByRole('button', { name: 'Удалить замер' }).click();
+      await phone.screenshot({ path: `/tmp/measure-delete-${width}-${colorScheme}.png`, fullPage: true });
+      await sheet.getByRole('button', { name: 'Удалить', exact: true }).click();
+      await sheet.waitFor({ state: 'detached' });
+
+      await dates.first().waitFor({ state: 'visible', timeout: 20000 });
+      assert.equal(await dates.count(), beforeDelete - 1);
+      assert.equal(await dates.filter({ hasText: deletedDate }).count(), 0);
+      assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('FT-839: питание на 320/390 px в обеих темах', { timeout: 180000 }, async () => {
   for (const width of [320, 390]) for (const colorScheme of ['light', 'dark']) {
     const context = await browser.newContext({ viewport: { width, height: 844 }, locale: 'ru-RU', colorScheme, hasTouch: true, isMobile: true });
@@ -1748,6 +1789,11 @@ test('глазами клиента — из карточки, и обратно
     await phone.getByRole('button', { name: 'Глазами клиента' }).click();
     await phone.getByText('Вы смотрите как клиент').waitFor({ timeout: 10000 });
     assert.equal(await phone.getByRole('button', { name: 'Сменить' }).count(), 0, 'из карточки менять некого');
+    await phone.getByRole('button', { name: 'Прогресс', exact: true }).click();
+    await phone.getByRole('button', { name: /Все замеры/ }).click();
+    assert.equal(await phone.getByRole('button', { name: 'Записать замер', exact: true }).count(), 0);
+    assert.equal(await phone.locator('.progress__pane.is-active table button.link-button').count(), 0, 'в предпросмотре дату менять нельзя');
+    await phone.getByRole('button', { name: 'Обзор', exact: true }).click();
     await phone.waitForTimeout(500);
 
     await swipe(phone, { x: 60, y: 420 }, { x: 330, y: 430 });
