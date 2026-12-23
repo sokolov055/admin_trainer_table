@@ -460,7 +460,7 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
   useEffect(() => onOutboxChange(() => setJournalTick((t) => t + 1)), []);
   // «+» нижнего меню (quick-actions.js): только свой кабинет и «глазами
   // клиента» — у семьи и в карточке клиента у тренера запросов нет
-  const quickHere = !familyRow && !clientRow;
+  const quickHere = !familyRow && (!clientRow || clientView);
 
   // «Начать занятие» из «+» — то же, что кнопки этого экрана: идёт занятие —
   // вернуться к нему, иначе тренировка из листа (или первая в очереди), а
@@ -1919,7 +1919,7 @@ export function Progress({ clientRow, clientView = false, familyRow = null, self
   // после записи закрывается сама и просит перечитать замеры.
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(null);
-  // Правка замера — перенос даты или удаление: { from, values, sheetName }
+  // Перенос замера на другую дату — лист (MeasureMove): { from, sheetName }
   const [moving, setMoving] = useState(null);
 
   // «Вес» и «Замеры» из «+» нижнего меню (quick-actions.js): открыть форму
@@ -1967,11 +1967,10 @@ export function Progress({ clientRow, clientView = false, familyRow = null, self
   const strength = (progress && progress.strength) || null;
   const grew = lifts.filter((l) => l.delta > 0);
   const hasRows = series.some((s) => s.rows.length > 0);
-  const canEditMeasures = !familyRow && !clientView;
 
   // Замер вносят с телефона сразу после весов, поэтому вход в форму стоит
   // первым на экране, а не под таблицами: до низа в этот момент не листают.
-  const addMeasure = !canEditMeasures ? null : adding
+  const addMeasure = familyRow ? null : adding
     ? (
       <Section title="Новый замер">
         <MeasureForm
@@ -2181,13 +2180,9 @@ export function Progress({ clientRow, clientView = false, familyRow = null, self
               <Panel pad>
                 {/* Ошиблись датой (годом) — перенести замер целиком: лист с
                     выбором даты вместо window.prompt (аудит 24.10.2026) */}
-                <MeasureTable rows={s.rows} fields={fields} onMove={!canEditMeasures ? null : (from) => {
+                <MeasureTable rows={s.rows} fields={fields} onMove={familyRow ? null : (from) => {
                   haptic();
-                  setMoving({
-                    from: from.date,
-                    values: from,
-                    sheetName: (measureSeries[i] && measureSeries[i].sheetName) || '',
-                  });
+                  setMoving({ from, sheetName: (measureSeries[i] && measureSeries[i].sheetName) || '' });
                 }} />
               </Panel>
             </Section>
@@ -2274,8 +2269,8 @@ export function Progress({ clientRow, clientView = false, familyRow = null, self
       </div>
 
       {moving && (
-        <MeasureMove from={moving.from} values={moving.values} sheetName={moving.sheetName} clientRow={clientRow}
-          onClose={() => setMoving(null)} onChanged={reload} />
+        <MeasureMove from={moving.from} sheetName={moving.sheetName} clientRow={clientRow}
+          onClose={() => setMoving(null)} onMoved={reload} />
       )}
 
     </>
@@ -2530,7 +2525,7 @@ function MeasureTable({ rows, fields, onMove = null }) {
             <tr key={i}>
               <td className="sticky nowrap">
                 {onMove
-                  ? <button type="button" className="link-button" title="Изменить или удалить замер" onClick={() => onMove(r)}>{formatDate(r.date)}</button>
+                  ? <button type="button" className="link-button" title="Исправить дату" onClick={() => onMove(r.date)}>{formatDate(r.date)}</button>
                   : formatDate(r.date)}
               </td>
               {used.map((f) => (
