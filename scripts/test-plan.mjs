@@ -264,3 +264,13 @@ test('FT-791: объём занятия и доля сделанного', async
   assert.equal(doneShare(5, 0), 1, 'свободная — полное кольцо');
   assert.equal(shortName('Жим, лёжа'), 'Жим');
 });
+
+test('FT-852: месяц по дате занятия между текущим и программой, без дублей', async () => {
+  const { trainingMonths } = await import('../src/client/training-months.js');
+  const session = { status: 'completed', month: 'Октябрь 2026', startedAt: '2026-11-02T12:00:00Z' };
+  assert.deepEqual(trainingMonths(['Октябрь 2026'], 'Декабрь 2026', [
+    session, session, { ...session, startedAt: 'bad' },
+    { ...session, status: 'active', startedAt: '2026-09-10' },
+    { ...session, startedAt: null, updatedAt: '2025-12-04T12:00:00Z' },
+  ]), ['Декабрь 2026', 'Ноябрь 2026', 'Октябрь 2026', 'Декабрь 2025']);
+});

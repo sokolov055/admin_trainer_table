@@ -1,3 +1,4 @@
+import { currentMonthLabel, inMonthLabel, trainingMonths } from './training-months.js';
 import { SplitStart } from '../SplitTurns.jsx';
 import { SplitResults } from '../SplitHistory.jsx';
 import { useChatInbox } from '../chat/chat-context.js';
@@ -347,6 +348,7 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
     setWorkout(value);
   };
   const [month, setMonth] = useState('');
+  const [archive, setArchive] = useState('');
   const params = {
     ...(clientRow ? { clientRow } : {}),
     ...(clientView ? { clientView: true } : {}),
@@ -544,7 +546,7 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
     {loading ? <Loading lead={false} rows={4} /> : <ErrorState error={error} onRetry={reload} />}
   </>;
 
-  const months = data.available || [];
+  const months = (data.available || []).filter(m => !data.historyMonths?.includes(m));
   const blocks = data.blocks || [];
   const shownBlocks = draft && draft.month === data.month ? draft.blocks : blocks;
   // Цвет тренировки программы (макет colors-mockup, 18.11.2026): тот же, что
@@ -611,23 +613,20 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
   // Какого месяца: открыли лист программы сами — того месяца; иначе —
   // текущего календарного, даже если программа ещё прошлого (решение
   // владельца: в октябре сентябрьские занятия по умолчанию не показываем)
-  const doneLabel = month ? data.month : currentMonthLabel();
+  const doneLabel = archive || (month ? data.month : currentMonthLabel());
   // Листа текущего месяца ещё нет (в октябре программа сентябрьская) — в
   // переключателе всё равно есть «Октябрь 2026»: по умолчанию выбран он
   // («Выполненные» за октябрь), а «Сентябрь 2026» открывает сентябрьские.
   // Иначе с одним листом переключателя не было, и прошлый месяц не открыть
   const nowLabel = currentMonthLabel();
-  const monthChips = [
-    ...(months.indexOf(nowLabel) === -1 ? [{ value: '', label: nowLabel }] : []),
-    ...months.map((m) => ({
-      value: m,
+  const monthChips = trainingMonths(months, nowLabel, sessions).map((m) => ({
+      value: m === nowLabel && !months.includes(m) ? '' : m,
       // Пометка прямо в подписи, а не значком: тренер листает месяцы
       // глазами, и «скрыт» должно читаться, не требуя расшифровки.
       // С 14.11.2026 — перечёркнутый глаз вместо «· скрыт» (макет week-zone-mockup-v2.html)
       label: hiddenMonths.indexOf(m) !== -1 ? <span className="plan__month-hidden">{m}<EyeOff /></span> : m,
-    })),
-  ];
-  const chipValue = !month && months.indexOf(nowLabel) === -1 ? '' : data.month;
+    }));
+  const chipValue = archive || (!month && !months.includes(nowLabel) ? '' : data.month);
   const doneSessions = sessions
     .filter((s) => s.status === 'completed' && inMonthLabel(s.startedAt || s.updatedAt, doneLabel))
     .sort((a, b) => String(b.startedAt || b.updatedAt).localeCompare(String(a.startedAt || a.updatedAt)));
@@ -955,6 +954,23 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
     }
   };
 
+  const doneRows = (archive || planTab === 'done') && doneSessions.map((s) => {
+        const source = !archive && s.sourceBlockId ? shownBlocks.find((b) => b.id === s.sourceBlockId) : null;
+        const volume = sessionVolume(s);
+        return (
+          <DoneRow
+            key={s.id}
+            title={!archive && canEdit ? <BlockTitle title={s.title} onRename={(title) => renameSession(s, title)} /> : s.title}
+            when={formatDate(s.startedAt || s.updatedAt)}
+            done={s.done}
+            planned={source ? planSets(source.exercises) : 0}
+            volume={volume ? kg(volume) : ''}
+            sync={<SyncMark session={s} trainerRow={!clientView && !familyRow ? clientRow : null} />}
+            onOpen={familyRow ? null : () => openWorkout({ sessionId: s.id })}
+          />
+        );
+      });
+
   return (
     <>
       {splitStart && <SplitStart launch={splitStart} plan={data} onClose={() => setSplitStart(null)}
@@ -975,13 +991,13 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
       {/* Пожелания клиента (FT-498) — тренеру до того, как он возьмётся
           править программу: их ради этого и пишут. Заявку на программу из
           «Программ тренера» (FT-497) назначают отсюда — открываем её месяц */}
-      {clientRow && !clientView && !familyRow && !data.self && <Wishes clientRow={clientRow} trainer onAssigned={(m) => setMonth(m)} />}
+      {clientRow && !clientView && !familyRow && !data.self && <Wishes clientRow={clientRow} trainer onAssigned={(m) => { setArchive(''); setMonth(m); }} />}
 
       {/* Месяцы: «+» слева — новый месяц; тап по выбранному — переименовать
           (владелец, 03.10.2026: вместо меню «Изменить программу») */}
       {(monthChips.length > 1 || canEdit) && renamingMonth === null && (
         <div className="plan__months">
-          {canEdit && (
+          {canEdit && !archive && (
             <button type="button" className="plan__month-add" aria-label="Новый месяц" disabled={creating} onClick={addMonth}>
               <IconPlus size={18} />
             </button>
@@ -990,12 +1006,25 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
             items={monthChips}
             value={chipValue}
             onChange={(v) => {
+              if (v && !months.includes(v)) {
+                setArchive(v);
+                setPlanTab('done');
+                return;
+              }
+              setArchive('');
               if (canEdit && v === chipValue && data.month && v === data.month) { setRenamingMonth(data.month); return; }
               setMonth(v);
             }}
           />
         </div>
       )}
+      {archive ? <>
+        <div className="plan__tabs-row">
+          <PlanTabs items={[{ value: 'done', label: 'Сделано', count: doneSessions.length, tone: 'good' }]}
+            value="done" onChange={() => {}} />
+        </div>
+        {doneRows}
+      </> : <>
       {renamingMonth !== null && (
         <form className="plan__month-rename" onSubmit={(e) => { e.preventDefault(); renameMonth(); }}>
           <input className="field__input" aria-label="Название месяца" autoFocus value={renamingMonth} maxLength={40} onChange={(e) => setRenamingMonth(e.target.value)} />
@@ -1221,22 +1250,7 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
         );
       })()}
 
-      {planTab === 'done' && doneSessions.map((s) => {
-        const source = s.sourceBlockId ? shownBlocks.find((b) => b.id === s.sourceBlockId) : null;
-        const volume = sessionVolume(s);
-        return (
-          <DoneRow
-            key={s.id}
-            title={canEdit ? <BlockTitle title={s.title} onRename={(title) => renameSession(s, title)} /> : s.title}
-            when={formatDate(s.startedAt || s.updatedAt)}
-            done={s.done}
-            planned={source ? planSets(source.exercises) : 0}
-            volume={volume ? kg(volume) : ''}
-            sync={<SyncMark session={s} trainerRow={!clientView && !familyRow ? clientRow : null} />}
-            onOpen={familyRow ? null : () => openWorkout({ sessionId: s.id })}
-          />
-        );
-      })}
+      {planTab === 'done' && doneRows}
 
       {planTab === 'queue' && queueBlocks.length === 0 && shownBlocks.length > 0 && (
         <Empty
@@ -1392,6 +1406,7 @@ export function Plan({ clientRow, clientView = false, familyRow = null }) {
           нельзя */}
       {!clientRow && !familyRow && !data.self && !trainerChat && <Wishes />}
       </>
+      </>}
     </>
   );
 
@@ -1644,24 +1659,6 @@ function BlockTitle({ title, onRename, request = 0 }) {
 
 /** Заготовка свободной тренировки — как в журнале (Workout.jsx) */
 const FREE_BLOCK = { title: 'Свободная тренировка', exercises: [{ name: 'Первое упражнение', sets: 3 }] };
-
-const MONTH_NAMES = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
-  'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
-
-/** «Октябрь 2026» — текущий месяц, как называются листы программы */
-function currentMonthLabel(now = new Date()) {
-  const name = MONTH_NAMES[now.getMonth()];
-  return name[0].toUpperCase() + name.slice(1) + ' ' + now.getFullYear();
-}
-
-/** Дата занятия в месяце «Сентябрь 2026»; непонятное название — да (не терять) */
-function inMonthLabel(iso, label) {
-  const m = /^(\S+)\s+(\d{4})$/.exec(String(label || '').trim());
-  const d = new Date(iso);
-  if (!m || isNaN(d.getTime())) return !label;
-  const idx = MONTH_NAMES.indexOf(m[1].toLowerCase());
-  return idx === d.getMonth() && Number(m[2]) === d.getFullYear();
-}
 
 /** Свайп живёт вокруг карточки, а удержание переставляет эту же обёртку. */
 function PlanBlockSwipe({ enabled, block, index, done, onDelete, children }) {

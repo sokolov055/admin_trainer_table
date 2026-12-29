@@ -3375,3 +3375,25 @@ test('FT-831: сплит из существующей и новой карто�
     }
   }
 });
+
+test('FT-852: восемь занятий без программы открываются из переключателя месяцев', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
+  try {
+    await page.addInitScript(() => {
+      localStorage.setItem('auth_token_v1', 'demo-session');
+      const sessions = Array.from({ length: 8 }, (_, i) => ({
+        id: 'history-' + i, status: 'completed', month: 'Октябрь 2020',
+        title: 'Занятие архива ' + i, startedAt: '2020-11-0' + (i + 1) + 'T12:00:00Z', exercises: [],
+      }));
+      localStorage.setItem('workout_demo_server:3', JSON.stringify(sessions));
+    });
+    await page.goto(origin + '/?mockRole=client');
+    await page.getByRole('button', { name: 'Тренировки', exact: true }).click();
+    const months = page.locator('.plan__months');
+    await months.getByText('Ноябрь 2020', { exact: true }).click({ timeout: 12000 });
+    await page.getByText('Занятие архива 7', { exact: true }).waitFor({ timeout: 5000 });
+    assert.equal(await page.getByRole('button', { name: 'Посмотреть веса' }).count(), 8);
+    await months.locator('button').first().click();
+    await page.getByText('Занятие архива 7', { exact: true }).waitFor({ state: 'hidden' });
+  } finally { await page.close(); }
+});
